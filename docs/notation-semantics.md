@@ -151,6 +151,10 @@ formatter 新增 `formatBangAaValue`：识别去层形状 `[[x],[1,0×k,1]]`（k
 
 理由：序数行无法反推 BEAF 的迭代次数 `b`，静默降级会掩盖信息丢失。
 
+**字母记法的次单位形式**：`fromString` 同样接受后缀 `<expr>⁻¹`（`<expr>` 的倒数，符号规则与 `1/<expr>` 相同）。
+`toString()` 对低于 `E-` 区间的次单位值输出此形式（`1/F500` → `E^498 10000000000⁻¹`），`format()` 在
+`smallNotationUseE=false` 时也输出它（`1.000F500⁻¹`）；此前这些字符串读回为 0。回归向量见 `test_mixed.js` G10.50。
+
 ---
 
 ## 5. 决策 5 · 小数量级 `pow`

@@ -6859,6 +6859,20 @@
       return x;
     }
 
+    // "<expr>⁻¹": the reciprocal of <expr>. toString() writes a sub-unit value
+    // below the E- range this way ("E^498 10000000000⁻¹" for 1/F500), and so
+    // does format(); without this branch they all read back as 0. Same sign
+    // rule as the "1/<expr>" form below.
+    if (s.length > 2 && s.slice(-2) === "\u207B\u00B9") {
+      var supInner = Q.fromString(s.slice(0, -2).trim());
+      if (!supInner.isNaN() && !supInner.eq(MetaNum.ZERO)) {
+        var supResult = supInner.clone();
+        supResult.sign = supResult.sign === 1 ? 2 : supResult.sign === 2 ? 1 : supResult.sign === -1 ? -2 : -1;
+        if (negateIt) supResult.sign = -supResult.sign;
+        return supResult.normalize();
+      }
+    }
+
     // Hyper-E argument form: Ea#b = b applications of 10^ to a
     // (E16 = 10^16, E100#2 = 10^10^100, E1#16 = 10^^16).
     var hMatch = s.match(/^E([0-9]+(?:\.[0-9]+)?)#([0-9]+)$/);

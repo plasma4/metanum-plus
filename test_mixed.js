@@ -5504,6 +5504,33 @@ console.log("\n=== G10.47: huge * (1/huge) cancellation ===");
   var e500 = new MetaNum("1e500");
   var invE500 = e500.clone(); invE500.sign = 2;
   checkBool("G10.47 1e500 * 1e-500 == 1", e500.mul(invE500).eq(1), true);
+// G10.50: toString() reciprocal form "<expr>⁻¹" parses back
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.50: toString() reciprocal form parses back ===");
+(function () {
+  function recipOf(v) { var r = v.clone(); r.sign = 2; return r; }
+  var cases = [
+    ["1/F500", MetaNum("1/F500")],
+    ["1/G5", MetaNum("1/G5")],
+    ["-1/F500", MetaNum("-1/F500")],
+    ["1/Aa5", MetaNum("1/Aa5")],
+    ["1/10{30}5", recipOf(MetaNum(10).arrow(30)(5))],
+    ["1/10.expande(3)", recipOf(MetaNum(10).expande(3))],
+    ["1/10.megote(3)", recipOf(MetaNum(10).megote(3))],
+    ["1/10.epsilonate(5)", recipOf(MetaNum(10).epsilonate(5))]
+  ];
+  for (var i = 0; i < cases.length; i++) {
+    var v = cases[i][1];
+    var str = v.toString();
+    var back = MetaNum(str);
+    checkBool("G10.50 " + cases[i][0] + " prints with the reciprocal mark", str.slice(-2) === "\u207B\u00B9", true);
+    checkBool("G10.50 " + cases[i][0] + " toString() parses back", back.eq(v) && back.sign === v.sign, true);
+  }
+  checkBool("G10.50 \"2\u207B\u00B9\" == 0.5", MetaNum("2\u207B\u00B9").eq(0.5), true);
+  checkBool("G10.50 \"-5\u207B\u00B9\" == -0.2", MetaNum("-5\u207B\u00B9").eq(-0.2), true);
+  checkBool("G10.50 format() small form parses (1.000F500\u207B\u00B9)", MetaNum("1.000F500\u207B\u00B9").eq(MetaNum("1/F500")), true);
+  checkBool("G10.50 E- forms unchanged", MetaNum("1E-400").eq(MetaNum("1/1e400")) && MetaNum("E-1E500").eq(MetaNum("1/ee500")), true);
+  checkBool("G10.50 BEAF reciprocal unchanged", MetaNum.fromBeaf("{10,320}\u207B\u00B9").eq(MetaNum("1e-320")), true);
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
