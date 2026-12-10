@@ -5531,6 +5531,26 @@ console.log("\n=== G10.50: toString() reciprocal form parses back ===");
   checkBool("G10.50 format() small form parses (1.000F500\u207B\u00B9)", MetaNum("1.000F500\u207B\u00B9").eq(MetaNum("1/F500")), true);
   checkBool("G10.50 E- forms unchanged", MetaNum("1E-400").eq(MetaNum("1/1e400")) && MetaNum("E-1E500").eq(MetaNum("1/ee500")), true);
   checkBool("G10.50 BEAF reciprocal unchanged", MetaNum.fromBeaf("{10,320}\u207B\u00B9").eq(MetaNum("1e-320")), true);
+// G10.51: x.format() under Node without a global MetaNum
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.51: format() under Node without a global MetaNum ===");
+(function () {
+  // This file assigns the global on line 1, so the plain-require case needs a fresh process.
+  if (typeof require !== "function" || typeof process === "undefined" || !process.execPath) {
+    console.log("SKIP | G10.51 needs Node (child process)");
+    return;
+  }
+  var script = "var M = require('./metanum.js');" +
+    "var out = [typeof MetaNum, M(5).format(), M('G600').format(), M.hardy(4166).format()," +
+    " require('./format-metanum.js').format(M(1234567.5))];" +
+    "process.stdout.write(out.join('|'));";
+  var got;
+  try {
+    got = require("child_process").execFileSync(process.execPath, ["-e", script], { cwd: __dirname, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  } catch (e) {
+    got = "threw: " + String(e.stderr || e.message).split("\n").filter(function (l) { return /Error/.test(l); })[0];
+  }
+  checkBool("G10.51 require('./metanum.js') then x.format(): " + got, got === "undefined|5.000|1.000G600|2.397G5|1,234,567", true);
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
