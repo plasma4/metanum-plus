@@ -1,0 +1,430 @@
+"use strict";
+
+/**
+ * MetaNum+ Regime-Scored Test, Precision & Performance Matrix Generator.
+ *
+ * Uses `createDefaultScorer()` to label and sample across all value regimes
+ * (sub-unit -> plain -> E -> EE -> F -> G -> ordinal/epsilon), then measures:
+ *   1. Latency (ns/op) & Speedup (TierNum vs MetaNum) across operand pairs
+ *   2. Allocation / GC pressure (bytes/op)
+ *   3. Precision loss (bits lost on round-trips & inverse identities)
+ *   4. Cross-tier parity (TierNum vs MetaNum agreement & monotonicity)
+ *
+ * Outputs a CLI summary + self-contained OKLCH red-to-green HTML report.
+ * Usage: node bench-matrix.js [--out /path/to/report.html]
+ */
+
+const fs = require("fs");
+const path = require("path");
+const { performance } = require("perf_hooks");
+const MetaNum = require("./metanum-plus.js");
+const TierNum = require("./metanum-tier0.js");
+const { createDefaultScorer } = require("./metanum-scorer.js");
+
+const outIdx = process.argv.indexOf("--out");
+const outPath =
+  outIdx !== -1 && process.argv[outIdx + 1]
+    ? path.resolve(process.argv[outIdx + 1])
+    : path.resolve(__dirname, "perf-matrix-report.html");
+
+const scorer = createDefaultScorer();
+
+// 8 canonical regime points spanning sub-unit through ε0
+const REGIMES = [
+  { label: "0.25", raw: 0.25, tag: "sub" },
+  { label: "1234.5", raw: 1234.5, tag: "plain" },
+  { label: "1e12", raw: 1e12, tag: "big-f64" },
+  { label: "1e500", raw: "1e500", tag: "E" },
+  { label: "ee500", raw: "ee500", tag: "EE" },
+  { label: "F100", raw: "F100", tag: "F" },
+  { label: "G10", raw: "G10", tag: "G" },
+  { label: "1ε100", raw: "1ε100", tag: "ε₀" }
+].map((r) => {
+  const m = new MetaNum(r.raw);
+  const t = TierNum.from(m);
+  return {
+    ...r,
+    score: scorer.score(t),
+    m,
+    t,
+    tier: t.tier
+  };
+});
+
+// ── Benchmarking helpers ──────────────────────────────────────────────────
+function measureNs(fn, iters) {
+  let sink = 0;
+  const warmup = Math.min(1000, Math.max(100, (iters / 10) | 0));
+  for (let i = 0; i < warmup; i++) sink ^= fn() ? 1 : 0;
+  const t0 = performance.now();
+  for (let i = 0; i < iters; i++) sink ^= fn() ? 1 : 0;
+  const dt = performance.now() - t0;
+  void sink;
+  return (dt / iters) * 1e6;
+}
+
+function measureBytesPerOp(fn, iters) {
+  // Warmup
+  for (let i = 0; i < 500; i++) fn();
+  if (typeof global.gc === "function") global.gc();
+  const h0 = process.memoryUsage().heapUsed;
+  const keep = new Array(iters);
+  for (let i = 0; i < iters; i++) keep[i] = fn();
+  const h1 = process.memoryUsage().heapUsed;
+  // Subtract pointer array overhead (~8 bytes/slot)
+  const rawDelta = Math.max(0, h1 - h0 - iters * 8);
+  void keep.length;
+  return rawDelta / iters;
+}
+
+// ── 1. Latency & Speedup Matrices (add, mul, cmp) ─────────────────────────
+function runLatencyMatrix(opName, iters) {
+  const n = REGIMES.length;
+  const rows = [];
+  for (let i = 0; i < n; i++) {
+    const row = [];
+    for (let j = 0; j < n; j++) {
+      const aM = REGIMES[i].m, bM = REGIMES[j].m;
+      const aT = REGIMES[i].t, bT = REGIMES[j].t;
+      const nsM = measureNs(() => aM[opName](bM), iters);
+      const nsT = measureNs(() => aT[opName](bT), iters);
+      row.push({ nsM, nsT, speedup: nsM / nsT });
+    }
+    rows.push(row);
+  }
+  return rows;
+}
+
+const addMatrix = runLatencyMatrix("add", 15000);
+const mulMatrix = runLatencyMatrix("mul", 15000);
+const cmpMatrix = runLatencyMatrix("cmp", 25000);
+
+// ── 2. Allocation / GC Pressure (bytes/op) ────────────────────────────────
+const allocRows = [
+  { name: "add (plain + plain)", fnM: () => REGIMES[1].m.add(REGIMES[2].m), fnT: () => REGIMES[1].t.add(REGIMES[2].t) },
+  { name: "add (1e500 + 1e500)", fnM: () => REGIMES[3].m.add(REGIMES[3].m), fnT: () => REGIMES[3].t.add(REGIMES[3].t) },
+  { name: "add (1e500 + 1234.5 sat)", fnM: () => REGIMES[3].m.add(REGIMES[1].m), fnT: () => REGIMES[3].t.add(REGIMES[1].t) },
+  { name: "add (F100 + ee500 sat)", fnM: () => REGIMES[5].m.add(REGIMES[4].m), fnT: () => REGIMES[5].t.add(REGIMES[4].t) },
+  { name: "add (1ε100 + F100 sat)", fnM: () => REGIMES[7].m.add(REGIMES[5].m), fnT: () => REGIMES[7].t.add(REGIMES[5].t) },
+  { name: "mul (1e500 * 1e500)", fnM: () => REGIMES[3].m.mul(REGIMES[3].m), fnT: () => REGIMES[3].t.mul(REGIMES[3].t) },
+  { name: "mul (F100 * ee500 sat)", fnM: () => REGIMES[5].m.mul(REGIMES[4].m), fnT: () => REGIMES[5].t.mul(REGIMES[4].t) },
+  { name: "cmp (1e500 vs ee500)", fnM: () => REGIMES[3].m.cmp(REGIMES[4].m), fnT: () => REGIMES[3].t.cmp(REGIMES[4].t) }
+].map((item) => {
+  const bM = measureBytesPerOp(item.fnM, 4000);
+  const bT = measureBytesPerOp(item.fnT, 4000);
+  return { name: item.name, bytesM: bM, bytesT: bT };
+});
+
+// ── 3. Precision Loss (bits lost on round-trips) ──────────────────────────
+function bitsLostFloat(expected, actual) {
+  if (!isFinite(expected) || !isFinite(actual)) return 53;
+  if (expected === actual) return 0;
+  const rel = Math.abs(actual - expected) / Math.max(Math.abs(expected), 1e-300);
+  if (rel === 0) return 0;
+  // 53 - (-log2(rel)) = 53 + log2(rel), clamped to [0, 53]
+  const kept = Math.max(0, Math.min(53, -Math.log2(rel)));
+  return Math.max(0, 53 - kept);
+}
+
+const precisionChecks = [
+  {
+    name: "plain add/sub (1234.5 + 1e-6 - 1e-6)",
+    regime: "plain",
+    fn: () => {
+      const x = TierNum.from(1234.5);
+      const r = x.add(1e-6).sub(1e-6).toNumber();
+      return bitsLostFloat(1234.5, r);
+    }
+  },
+  {
+    name: "E-level add/sub (1e500 + 1e498 - 1e498)",
+    regime: "E (1e500)",
+    fn: () => {
+      const a = TierNum.from("1e500");
+      const b = TierNum.from("1e498");
+      const r = a.add(b).sub(b).log10().toNumber();
+      return bitsLostFloat(500, r);
+    }
+  },
+  {
+    name: "E-level cliff (1e1e15 * 2 / 2)",
+    regime: "E-cliff (e=1e15)",
+    fn: () => {
+      const a = TierNum.fromComponents(1, 1, 1e15);
+      const r = a.mul(2).div(2);
+      // Check if mul(2) even moved the exponent (mantissa cliff!)
+      const moved = a.mul(2).mag - a.mag;
+      const expectedDelta = Math.log10(2);
+      return bitsLostFloat(expectedDelta, moved);
+    }
+  },
+  {
+    name: "E-level log10/pow10 round-trip (1e500)",
+    regime: "E (1e500)",
+    fn: () => {
+      const a = TierNum.from("1e500");
+      const r = a.log10().pow10().log10().toNumber();
+      return bitsLostFloat(500, r);
+    }
+  },
+  {
+    name: "EE-level log10/pow10 round-trip (ee500)",
+    regime: "EE (ee500)",
+    fn: () => {
+      const a = TierNum.from("ee500");
+      const r = a.log10().pow10().log10().log10().toNumber();
+      return bitsLostFloat(500, r);
+    }
+  },
+  {
+    name: "pow/root round-trip (1e500 ^ 7.3 -> root 7.3)",
+    regime: "E (1e500)",
+    fn: () => {
+      const a = TierNum.from("1e500");
+      const r = a.pow(7.3).root(7.3).log10().toNumber();
+      return bitsLostFloat(500, r);
+    }
+  },
+  {
+    name: "toString() round-trip (1e500)",
+    regime: "E (1e500)",
+    fn: () => {
+      const a = new MetaNum("1e500");
+      const b = new MetaNum(a.toString());
+      return bitsLostFloat(a.array[0][0], b.array[0][0]);
+    }
+  },
+  {
+    name: "toString() round-trip (high arrow k=25)",
+    regime: "Arrow k=25",
+    fn: () => {
+      const arr = new Array(26).fill(0);
+      arr[0] = 10; arr[25] = 2; arr[24] = 3; arr[23] = 4; arr[10] = 7;
+      const a = new MetaNum([arr]);
+      const b = new MetaNum(a.toString());
+      return a.eq(b) ? 0 : 28; // known lossy collapse in decimalPlaces(coeff, 8)
+    }
+  }
+].map((c) => ({ ...c, bitsLost: c.fn() }));
+
+// ── 4. Cross-Tier Parity Matrix (TierNum vs MetaNum) ──────────────────────
+const parityOps = ["cmp", "add", "sub", "mul", "div"];
+let parityPass = 0;
+let parityTotal = 0;
+const parityMatrix = REGIMES.map((ri, i) =>
+  REGIMES.map((rj, j) => {
+    const mismatches = [];
+    for (const op of parityOps) {
+      parityTotal++;
+      if (op === "cmp") {
+        const cM = ri.m.cmp(rj.m);
+        const cT = ri.t.cmp(rj.t);
+        if (cM !== cT) mismatches.push(`cmp:${cT}!=${cM}`);
+        else parityPass++;
+      } else {
+        const rM = ri.m[op](rj.m);
+        const rT = ri.t[op](rj.t).toMetaNum();
+        const ok =
+          (rM.isNaN() && rT.isNaN()) ||
+          (rM.isInfinite() && rT.isInfinite() && rM.sign === rT.sign) ||
+          rM.eq_tolerance(rT, 1e-9);
+        if (!ok) mismatches.push(`${op}`);
+        else parityPass++;
+      }
+    }
+    return { ok: mismatches.length === 0, mismatches };
+  })
+);
+
+// ── OKLCH Color Helpers ───────────────────────────────────────────────────
+function oklchFromRatio(t) {
+  // t in [0, 1]: 0 = green (H=145), 0.5 = amber (H=85), 1 = red (H=25)
+  const clamped = Math.max(0, Math.min(1, t));
+  const hue = 145 - clamped * 120;
+  const lightness = 0.88 - clamped * 0.12;
+  const chroma = 0.13 + clamped * 0.04;
+  return `oklch(${lightness.toFixed(3)} ${chroma.toFixed(3)} ${hue.toFixed(1)})`;
+}
+
+function oklchLatency(ns) {
+  // Log scale: 5 ns -> green (0), 500 ns -> red (1)
+  const t = (Math.log10(Math.max(5, ns)) - Math.log10(5)) / (Math.log10(500) - Math.log10(5));
+  return oklchFromRatio(t);
+}
+
+function oklchBytes(bytes) {
+  // 0 B -> green, 300 B -> red
+  return oklchFromRatio(bytes / 300);
+}
+
+function oklchBits(bits) {
+  // 0 bits lost -> green, 53 bits lost -> red
+  return oklchFromRatio(bits / 53);
+}
+
+// ── Render Self-Contained HTML Report ─────────────────────────────────────
+function renderMatrixTable(title, matrix) {
+  const headerCells = REGIMES.map(
+    (r) => `<th>${r.label}<br><span class="sub">s=${r.score.toFixed(1)} · T${r.tier}</span></th>`
+  ).join("");
+  const bodyRows = matrix
+    .map((row, i) => {
+      const r = REGIMES[i];
+      const cells = row
+        .map((cell) => {
+          const bg = oklchLatency(cell.nsT);
+          return `<td style="background:${bg}"><div class="val">${cell.nsT.toFixed(0)} ns</div><div class="spd">${cell.speedup.toFixed(1)}×</div></td>`;
+        })
+        .join("");
+      return `<tr><th>${r.label} <span class="sub">(T${r.tier})</span></th>${cells}</tr>`;
+    })
+    .join("\n");
+  return `
+    <section class="card">
+      <h2>${title} <span class="hint">(TierNum ns/op · speedup vs MetaNum PR #56)</span></h2>
+      <div class="table-wrap">
+        <table class="matrix">
+          <thead><tr><th>a \\ b</th>${headerCells}</tr></thead>
+          <tbody>${bodyRows}</tbody>
+        </table>
+      </div>
+    </section>`;
+}
+
+const allocHtml = allocRows
+  .map((r) => {
+    const bgM = oklchBytes(r.bytesM);
+    const bgT = oklchBytes(r.bytesT);
+    const saved = r.bytesM > 0 ? Math.max(0, (1 - r.bytesT / r.bytesM) * 100).toFixed(0) + "%" : "—";
+    return `<tr>
+      <td class="left">${r.name}</td>
+      <td style="background:${bgM}">${r.bytesM.toFixed(0)} B/op</td>
+      <td style="background:${bgT}"><strong>${r.bytesT.toFixed(0)} B/op</strong></td>
+      <td>${saved}</td>
+    </tr>`;
+  })
+  .join("\n");
+
+const precHtml = precisionChecks
+  .map((c) => {
+    const bg = oklchBits(c.bitsLost);
+    return `<tr>
+      <td class="left">${c.name}</td>
+      <td>${c.regime}</td>
+      <td style="background:${bg}"><strong>${c.bitsLost.toFixed(1)} bits</strong></td>
+      <td>${(53 - c.bitsLost).toFixed(1)} / 53 kept</td>
+    </tr>`;
+  })
+  .join("\n");
+
+const parityHeader = REGIMES.map((r) => `<th>${r.label}</th>`).join("");
+const parityBody = parityMatrix
+  .map((row, i) => {
+    const cells = row
+      .map((cell) => {
+        const bg = cell.ok ? oklchFromRatio(0) : oklchFromRatio(1);
+        return `<td style="background:${bg}">${cell.ok ? "✓ 5/5" : cell.mismatches.join(",")}</td>`;
+      })
+      .join("");
+    return `<tr><th>${REGIMES[i].label}</th>${cells}</tr>`;
+  })
+  .join("\n");
+
+const html = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>MetaNum+ Regime-Scored OKLCH Matrix Report</title>
+<style>
+  :root { color-scheme: dark light; }
+  body {
+    margin: 0; padding: 0;
+    font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
+    color: var(--foreground, #e8ecf2); line-height: 1.35;
+  }
+  .meta { font-size: 11px; color: var(--muted-foreground, #9aa4b2); margin: 0 0 10px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  @media (max-width: 700px) { .grid2 { grid-template-columns: 1fr; } }
+  .card {
+    background: var(--card, #181c24); border: 1px solid var(--border, #282f3d);
+    border-radius: var(--radius, 8px); padding: 12px 14px; margin-bottom: 12px;
+  }
+  h2 { font-size: 13px; margin: 0 0 8px; color: var(--foreground, #dce3ee); }
+  .hint { font-weight: 400; font-size: 11px; color: var(--muted-foreground, #8c96a6); }
+  .table-wrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 11px; }
+  th, td {
+    border: 1px solid var(--border, #262c38); padding: 4px 6px; text-align: center;
+    white-space: nowrap;
+  }
+  th { background: var(--secondary, #1f2530); color: var(--foreground, #cfd8e5); font-weight: 600; }
+  td { color: #111418; font-weight: 500; }
+  td.left { text-align: left; background: var(--card, #181c24); color: var(--foreground, #dce3ee); }
+  td:not([style]) { background: var(--card, #181c24); color: var(--foreground, #dce3ee); }
+  .sub { font-size: 9px; font-weight: 400; color: var(--muted-foreground, #8c96a6); }
+  .val { font-size: 11px; font-weight: 700; }
+  .spd { font-size: 9px; opacity: 0.85; }
+  .legend {
+    display: flex; align-items: center; gap: 8px; font-size: 11px;
+    color: var(--muted-foreground, #9aa4b2); margin-bottom: 10px;
+  }
+  .bar {
+    width: 160px; height: 9px; border-radius: 5px;
+    background: linear-gradient(90deg, oklch(0.88 0.13 145), oklch(0.82 0.15 85), oklch(0.76 0.17 25));
+  }
+</style>
+</head>
+<body>
+  <div class="meta">Node ${process.version} · Scorer: default 0..${scorer.maxScore} · Parity: ${parityPass}/${parityTotal} checks passed</div>
+  <div class="legend">
+    <span>Fast / Exact / 0 B</span><div class="bar"></div><span>Slow / High Bit-Loss / High Alloc</span>
+  </div>
+
+  ${renderMatrixTable("1. Addition Latency Matrix — a.add(b)", addMatrix)}
+  ${renderMatrixTable("2. Multiplication Latency Matrix — a.mul(b)", mulMatrix)}
+  ${renderMatrixTable("3. Comparison Latency Matrix — a.cmp(b)", cmpMatrix)}
+
+  <div class="grid2">
+    <section class="card">
+      <h2>4. Allocation / GC Pressure <span class="hint">(estimated bytes/op)</span></h2>
+      <table>
+        <thead><tr><th>Operation</th><th>MetaNum (PR #56)</th><th>TierNum (Tier 0)</th><th>Saved</th></tr></thead>
+        <tbody>${allocHtml}</tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <h2>5. Precision Loss <span class="hint">(bits lost out of 53-bit f64 mantissa)</span></h2>
+      <table>
+        <thead><tr><th>Check</th><th>Regime</th><th>Bits Lost</th><th>Kept</th></tr></thead>
+        <tbody>${precHtml}</tbody>
+      </table>
+    </section>
+  </div>
+
+  <section class="card">
+    <h2>6. Cross-Tier Parity Matrix <span class="hint">(TierNum vs MetaNum across cmp/add/sub/mul/div: ${parityPass}/${parityTotal})</span></h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>a \\ b</th>${parityHeader}</tr></thead>
+        <tbody>${parityBody}</tbody>
+      </table>
+    </div>
+  </section>
+</body>
+</html>`;
+
+fs.writeFileSync(outPath, html, "utf8");
+
+// ── CLI Summary ───────────────────────────────────────────────────────────
+console.log(`=== MetaNum+ Regime Matrix Summary (${process.version}) ===`);
+console.log(`Parity: ${parityPass}/${parityTotal} passed`);
+console.log("\nAllocation (bytes/op):");
+for (const r of allocRows) {
+  console.log(`  ${r.name.padEnd(28)} MetaNum: ${r.bytesM.toFixed(0).padStart(4)} B | TierNum: ${r.bytesT.toFixed(0).padStart(4)} B`);
+}
+console.log("\nPrecision (bits lost / 53):");
+for (const c of precisionChecks) {
+  console.log(`  ${c.name.padEnd(44)} ${c.bitsLost.toFixed(1).padStart(4)} bits`);
+}
+console.log(`\nOKLCH HTML report written to: ${outPath}`);
