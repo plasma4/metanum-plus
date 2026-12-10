@@ -17,8 +17,9 @@
 const fs = require("fs");
 const path = require("path");
 const { performance } = require("perf_hooks");
-const MetaNum = require("./metanum-plus.js");
-const TierNum = require("./metanum-tier0.js");
+const CoreMetaNum = require("./metanum.js");
+const TierNum = require("./metanum-plus.js");
+const MetaNum = CoreMetaNum;
 const { createDefaultScorer } = require("./metanum-scorer.js");
 
 const outIdx = process.argv.indexOf("--out");
@@ -29,21 +30,30 @@ const outPath =
 
 const scorer = createDefaultScorer();
 
-// 8 canonical regime points spanning sub-unit through ε0
+// 16 canonical regime points spanning tiny reciprocals (1/F100) through ε0
 const REGIMES = [
-  { label: "0.25", raw: 0.25, tag: "sub" },
-  { label: "1234.5", raw: 1234.5, tag: "plain" },
-  { label: "1e12", raw: 1e12, tag: "big-f64" },
-  { label: "1e500", raw: "1e500", tag: "E" },
-  { label: "ee500", raw: "ee500", tag: "EE" },
-  { label: "F100", raw: "F100", tag: "F" },
-  { label: "G10", raw: "G10", tag: "G" },
-  { label: "1ε100", raw: "1ε100", tag: "ε₀" }
+  { label: "1/F100", build: () => new MetaNum("F100").rec(), tag: "1/F" },
+  { label: "1/ee500", build: () => new MetaNum("ee500").rec(), tag: "1/EE" },
+  { label: "1e-500", build: () => MetaNum.TEN.pow(-500), tag: "1/E" },
+  { label: "0.25", build: () => new MetaNum(0.25), tag: "sub" },
+  { label: "12.5", build: () => new MetaNum(12.5), tag: "small" },
+  { label: "1234.5", build: () => new MetaNum(1234.5), tag: "plain" },
+  { label: "1e12", build: () => new MetaNum(1e12), tag: "big-f64" },
+  { label: "1e50", build: () => new MetaNum("1e50"), tag: "E50" },
+  { label: "1e500", build: () => new MetaNum("1e500"), tag: "E500" },
+  { label: "1e1e12", build: () => new MetaNum([[1e12, 1]]), tag: "E1e12" },
+  { label: "ee500", build: () => new MetaNum("ee500"), tag: "EE" },
+  { label: "F10", build: () => new MetaNum("F10"), tag: "F10" },
+  { label: "F100", build: () => new MetaNum("F100"), tag: "F100" },
+  { label: "G10", build: () => new MetaNum("G10"), tag: "G10" },
+  { label: "Graham", build: () => MetaNum.GRAHAMS_NUMBER.clone(), tag: "G64" },
+  { label: "1ε100", build: () => new MetaNum("1ε100"), tag: "ε₀" }
 ].map((r) => {
-  const m = new MetaNum(r.raw);
+  const m = r.build();
   const t = TierNum.from(m);
   return {
-    ...r,
+    label: r.label,
+    tag: r.tag,
     score: scorer.score(t),
     m,
     t,
@@ -95,25 +105,42 @@ function runLatencyMatrix(opName, iters) {
   return rows;
 }
 
-const addMatrix = runLatencyMatrix("add", 15000);
-const mulMatrix = runLatencyMatrix("mul", 15000);
-const cmpMatrix = runLatencyMatrix("cmp", 25000);
+const addMatrix = runLatencyMatrix("add", 6000);
+const mulMatrix = runLatencyMatrix("mul", 6000);
+const cmpMatrix = runLatencyMatrix("cmp", 10000);
 
 // ── 2. Allocation / GC Pressure (bytes/op) ────────────────────────────────
 const allocRows = [
-  { name: "add (plain + plain)", fnM: () => REGIMES[1].m.add(REGIMES[2].m), fnT: () => REGIMES[1].t.add(REGIMES[2].t) },
-  { name: "add (1e500 + 1e500)", fnM: () => REGIMES[3].m.add(REGIMES[3].m), fnT: () => REGIMES[3].t.add(REGIMES[3].t) },
-  { name: "add (1e500 + 1234.5 sat)", fnM: () => REGIMES[3].m.add(REGIMES[1].m), fnT: () => REGIMES[3].t.add(REGIMES[1].t) },
-  { name: "add (F100 + ee500 sat)", fnM: () => REGIMES[5].m.add(REGIMES[4].m), fnT: () => REGIMES[5].t.add(REGIMES[4].t) },
-  { name: "add (1ε100 + F100 sat)", fnM: () => REGIMES[7].m.add(REGIMES[5].m), fnT: () => REGIMES[7].t.add(REGIMES[5].t) },
-  { name: "mul (1e500 * 1e500)", fnM: () => REGIMES[3].m.mul(REGIMES[3].m), fnT: () => REGIMES[3].t.mul(REGIMES[3].t) },
-  { name: "mul (F100 * ee500 sat)", fnM: () => REGIMES[5].m.mul(REGIMES[4].m), fnT: () => REGIMES[5].t.mul(REGIMES[4].t) },
-  { name: "cmp (1e500 vs ee500)", fnM: () => REGIMES[3].m.cmp(REGIMES[4].m), fnT: () => REGIMES[3].t.cmp(REGIMES[4].t) }
+  { name: "add (plain + plain)", fnM: () => REGIMES[5].m.add(REGIMES[6].m), fnT: () => REGIMES[5].t.add(REGIMES[6].t) },
+  { name: "add (1e500 + 1e500)", fnM: () => REGIMES[8].m.add(REGIMES[8].m), fnT: () => REGIMES[8].t.add(REGIMES[8].t) },
+  { name: "add (1e500 + 1234.5 sat)", fnM: () => REGIMES[8].m.add(REGIMES[5].m), fnT: () => REGIMES[8].t.add(REGIMES[5].t) },
+  { name: "add (F100 + ee500 sat)", fnM: () => REGIMES[12].m.add(REGIMES[10].m), fnT: () => REGIMES[12].t.add(REGIMES[10].t) },
+  { name: "add (1ε100 + F100 sat)", fnM: () => REGIMES[15].m.add(REGIMES[12].m), fnT: () => REGIMES[15].t.add(REGIMES[12].t) },
+  { name: "mul (1e500 * 1e500)", fnM: () => REGIMES[8].m.mul(REGIMES[8].m), fnT: () => REGIMES[8].t.mul(REGIMES[8].t) },
+  { name: "mul (F100 * ee500 sat)", fnM: () => REGIMES[12].m.mul(REGIMES[10].m), fnT: () => REGIMES[12].t.mul(REGIMES[10].t) },
+  { name: "mul (1e500 * 1.05 raw-num)", fnM: () => REGIMES[8].m.mul(1.05), fnT: () => REGIMES[8].t.mul(1.05) },
+  { name: "cmp (1e500 vs ee500)", fnM: () => REGIMES[8].m.cmp(REGIMES[10].m), fnT: () => REGIMES[8].t.cmp(REGIMES[10].t) }
 ].map((item) => {
   const bM = measureBytesPerOp(item.fnM, 4000);
   const bT = measureBytesPerOp(item.fnT, 4000);
   return { name: item.name, bytesM: bM, bytesT: bT };
 });
+
+// ── 2b. Inverses Latency & Accuracy Matrix ────────────────────────────────
+const inverseBench = [
+  { name: "sqrt(1e500)", fn: () => REGIMES[8].t.sqrt(), check: () => REGIMES[8].t.sqrt().sqr().eq_tolerance(REGIMES[8].t, 1e-9), iters: 40000 },
+  { name: "log10(ee500)", fn: () => REGIMES[10].t.log10(), check: () => REGIMES[10].t.log10().pow10().eq(REGIMES[10].t), iters: 50000 },
+  { name: "slog(1e500)", fn: () => REGIMES[8].t.slog(), check: () => Math.abs(REGIMES[8].t.slog().toNumber() - 2.4312) < 0.01, iters: 4000 },
+  { name: "slog(F10)", fn: () => REGIMES[11].t.slog(), check: () => Math.abs(REGIMES[11].t.slog().toNumber() - 10) < 1e-6, iters: 4000 },
+  { name: "hyper_log(10^^5.5, 10, 2)", fn: () => TierNum.TEN.tetr(5.5).hyper_log(10)(2), check: () => Math.abs(TierNum.TEN.tetr(5.5).hyper_log(10)(2).toNumber() - 5.5) < 1e-9, iters: 400 },
+  { name: "hyper_root(3^^3, 3, 2)", fn: () => TierNum.from(3).tetr(3).hyper_root(3)(2), check: () => Math.abs(TierNum.from(3).tetr(3).hyper_root(3)(2).toNumber() - 3) < 1e-6, iters: 400 },
+  { name: "inv_aperiote(10{ω}5, 10)", fn: () => TierNum.TEN.aperiote(5).inv_aperiote(10), check: () => TierNum.TEN.aperiote(5).inv_aperiote(10).eq(5), iters: 300 },
+  { name: "inv_expande(10{ω+1}4, 10)", fn: () => TierNum.TEN.expande(4).inv_expande(10), check: () => TierNum.TEN.expande(4).inv_expande(10).eq(4), iters: 300 }
+].map((inv) => ({
+  name: inv.name,
+  ns: measureNs(inv.fn, inv.iters),
+  ok: inv.check()
+}));
 
 // ── 3. Precision Loss (bits lost on round-trips) ──────────────────────────
 function bitsLostFloat(expected, actual) {
@@ -353,6 +380,14 @@ const parityBody = parityMatrix
   })
   .join("\n");
 
+const invHtml = inverseBench
+  .map((inv) => `<tr>
+      <td class="left">${inv.name}</td>
+      <td style="background:${oklchLatency(inv.ns / 10)}"><strong>${inv.ns >= 1000 ? (inv.ns / 1000).toFixed(1) + " µs" : inv.ns.toFixed(0) + " ns"}</strong></td>
+      <td style="background:${inv.ok ? oklchFromRatio(0) : oklchFromRatio(1)}">${inv.ok ? "✓ exact" : "✗ fail"}</td>
+    </tr>`)
+  .join("\n");
+
 const worstHtml = worstCases
   .map((w) => `<tr>
       <td class="left">${w.name}</td>
@@ -451,8 +486,18 @@ const html = `<!doctype html>
     <h2>7. Worst-Case Large Arrays <span class="hint">(multi-row ordinal cascades &amp; max-width rows)</span></h2>
     <div class="table-wrap">
       <table>
-        <thead><tr><th>Structure</th><th>Shape</th><th>cmp</th><th>clone</th><th>TierNum add(F100)</th><th>MetaNum add(self)</th><th>toString</th></tr></thead>
+        <thead><tr><th>Structure</th><th>Shape</th><th>cmp</th><th>clone</th><th>MetaNum+ add(F100)</th><th>Core add(self)</th><th>toString</th></tr></thead>
         <tbody>${worstHtml}</tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>8. Inverses Latency &amp; Accuracy <span class="hint">(sqrt, log10, slog, hyper_log, hyper_root, ordinal inverses)</span></h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Inverse Operation</th><th>Latency</th><th>Verification</th></tr></thead>
+        <tbody>${invHtml}</tbody>
       </table>
     </div>
   </section>
@@ -462,8 +507,13 @@ const html = `<!doctype html>
 fs.writeFileSync(outPath, html, "utf8");
 
 // ── CLI Summary ───────────────────────────────────────────────────────────
-console.log(`=== MetaNum+ Regime Matrix Summary (${process.version}) ===`);
+console.log(`=== MetaNum+ 16×16 Regime Matrix Summary (${process.version}) ===`);
 console.log(`Parity: ${parityPass}/${parityTotal} passed`);
+console.log("\nInverses:");
+for (const inv of inverseBench) {
+  const tStr = inv.ns >= 1000 ? (inv.ns / 1000).toFixed(1) + " µs" : inv.ns.toFixed(0) + " ns";
+  console.log(`  ${inv.name.padEnd(28)} ${tStr.padStart(9)}  ${inv.ok ? "PASS" : "FAIL"}`);
+}
 console.log("\nWorst-Case Large Arrays:");
 for (const w of worstCases) {
   console.log(`  ${w.name.padEnd(28)} cmp:${w.cmpNs.toFixed(0).padStart(4)}ns  clone:${w.cloneNs.toFixed(0).padStart(4)}ns  T0-sat:${w.addSatNs.toFixed(0).padStart(3)}ns  addSelf:${w.addSameNs.toFixed(0).padStart(4)}ns  toStr:${w.toStrNs.toFixed(0).padStart(6)}ns`);

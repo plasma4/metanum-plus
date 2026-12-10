@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>MetaNum+ Cross-Browser Benchmark (Chrome / Firefox / Safari)</title>
+<style>
+  :root { color-scheme: dark; }
+  body {
+    margin: 0; padding: 24px; max-width: 960px; margin-inline: auto;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: #111318; color: #e8ecf2; line-height: 1.45;
+  }
+  h1 { font-size: 20px; margin: 0 0 6px; }
+  .meta { font-size: 12px; color: #9aa4b2; margin-bottom: 16px; }
+  button {
+    background: #2f6feb; color: #fff; border: 0; border-radius: 6px;
+    padding: 8px 16px; font-size: 13px; font-weight: 600; cursor: pointer;
+    margin-bottom: 16px;
+  }
+  button:disabled { opacity: 0.5; cursor: wait; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; margin-top: 8px; }
+  th, td { border: 1px solid #262c38; padding: 7px 10px; text-align: right; }
+  th { background: #1f2530; color: #cfd8e5; }
+  td:first-child, th:first-child { text-align: left; }
+  .note { font-size: 12px; color: #8c96a6; margin-top: 12px; }
+</style>
+</head>
+<body>
+  <h1>MetaNum+ Cross-Browser Engine &amp; ES6 Class Benchmark</h1>
+  <div class="meta" id="ua"></div>
+  <button id="runBtn">Run Benchmark (Firefox / Safari / Chrome)</button>
+  <div id="status" class="meta">Click "Run Benchmark" to compare Prototype vs ES6 Class vs Core MetaNum vs 2-Tier MetaNum+.</div>
+  <div id="out"></div>
+  <p class="note">Open this file directly in Firefox (SpiderMonkey), Safari (JavaScriptCore), and Chrome/Chromium (V8) to verify ES6 class overhead and Tier-0 speed across engines.</p>
+
+  <script src="./metanum.js"></script>
+  <script>window.CoreMetaNum = window.MetaNum;</script>
+  <script src="./metanum-plus.js"></script>
+  <script>
+    document.getElementById("ua").textContent = "Browser: " + navigator.userAgent;
+
+    const MAX_SAFE = 9007199254740991;
+    const MAX_E = Math.log10(MAX_SAFE);
+
+    function ProtoFlat(sign, eLayer, mag, inner) {
+      this.sign = sign; this.eLayer = eLayer; this.mag = mag; this.inner = inner;
+    }
+    ProtoFlat.prototype.add = function (o) {
+      if (this.eLayer === 0 && o.eLayer === 0) return new ProtoFlat(1, 0, this.mag + o.mag, null);
+      const diff = this.mag - o.mag;
+      if (diff > MAX_E) return this;
+      return new ProtoFlat(1, 1, this.mag + Math.log10(1 + Math.pow(10, -diff)), null);
+    };
+
+    class ClassFlat {
+      constructor(sign, eLayer, mag, inner) {
+        this.sign = sign; this.eLayer = eLayer; this.mag = mag; this.inner = inner;
+      }
+      add(o) {
+        if (this.eLayer === 0 && o.eLayer === 0) return new ClassFlat(1, 0, this.mag + o.mag, null);
+        const diff = this.mag - o.mag;
+        if (diff > MAX_E) return this;
+        return new ClassFlat(1, 1, this.mag + Math.log10(1 + Math.pow(10, -diff)), null);
+      }
+    }
+
+    function benchNs(fn, iters) {
+      let sink = 0;
+      for (let i = 0; i < 3000; i++) sink ^= fn() ? 1 : 0;
+      const t0 = performance.now();
+      for (let i = 0; i < iters; i++) sink ^= fn() ? 1 : 0;
+      const dt = performance.now() - t0;
+      void sink;
+      return (dt / iters) * 1e6;
+    }
+
+    function oklchLatency(ns) {
+      const t = Math.max(0, Math.min(1, (Math.log10(Math.max(5, ns)) - Math.log10(5)) / (Math.log10(500) - Math.log10(5))));
+      const hue = 145 - t * 120;
+      return `oklch(${(0.88 - t * 0.12).toFixed(3)} ${(0.13 + t * 0.04).toFixed(3)} ${hue.toFixed(1)})`;
+    }
+
+    document.getElementById("runBtn").addEventListener("click", () => {
+      const btn = document.getElementById("runBtn");
+      btn.disabled = true;
+      document.getElementById("status").textContent = "Running benchmarks...";
+      setTimeout(() => {
+        const Core = window.CoreMetaNum;
+        const Plus = window.MetaNum;
+
+        const pA = new ProtoFlat(1, 0, 1234.5, null), pB = new ProtoFlat(1, 0, 6789.1, null);
+        const pE1 = new ProtoFlat(1, 1, 500, null), pE2 = new ProtoFlat(1, 1, 498, null), pE3 = new ProtoFlat(1, 1, 100, null);
+        const cA = new ClassFlat(1, 0, 1234.5, null), cB = new ClassFlat(1, 0, 6789.1, null);
+        const cE1 = new ClassFlat(1, 1, 500, null), cE2 = new ClassFlat(1, 1, 498, null), cE3 = new ClassFlat(1, 1, 100, null);
+
+        const mA = new Core(1234.5), mB = new Core(6789.1);
+        const mE1 = new Core("1e500"), mE2 = new Core("1e498"), mE3 = new Core("1e100");
+        const mF1 = new Core("F100"), mF2 = new Core("F95");
+
+        const tA = new Plus(1234.5), tB = new Plus(6789.1);
+        const tE1 = new Plus("1e500"), tE2 = new Plus("1e498"), tE3 = new Plus("1e100");
+        const tF1 = new Plus("F100"), tF2 = new Plus("F95");
+
+        const N = 250000;
+        const rows = [
+          ["ProtoFlat add (plain)", benchNs(() => pA.add(pB), N)],
+          ["ClassFlat add (plain)", benchNs(() => cA.add(cB), N)],
+          ["ProtoFlat add (1e500+1e498)", benchNs(() => pE1.add(pE2), N)],
+          ["ClassFlat add (1e500+1e498)", benchNs(() => cE1.add(cE2), N)],
+          ["ProtoFlat add (1e500+1e100 sat)", benchNs(() => pE1.add(pE3), N)],
+          ["ClassFlat add (1e500+1e100 sat)", benchNs(() => cE1.add(cE3), N)],
+          ["Core MetaNum add (plain)", benchNs(() => mA.add(mB), N)],
+          ["MetaNum+ (2-tier) add (plain)", benchNs(() => tA.add(tB), N)],
+          ["Core MetaNum add (1e500+1e498)", benchNs(() => mE1.add(mE2), N)],
+          ["MetaNum+ (2-tier) add (1e500+1e498)", benchNs(() => tE1.add(tE2), N)],
+          ["Core MetaNum add (F100+F95 sat)", benchNs(() => mF1.add(mF2), N)],
+          ["MetaNum+ (2-tier) add (F100+F95 sat)", benchNs(() => tF1.add(tF2), N)],
+          ["Core MetaNum game-loop tick", benchNs(() => { let x = mE1.mul(1.05).add(mE2); if (x.gt(mE1)) x = x.sub(mE3); return x.div(2); }, 60000)],
+          ["MetaNum+ (2-tier) game-loop tick", benchNs(() => { let x = tE1.mul(1.05).add(tE2); if (x.gt(tE1)) x = x.sub(tE3); return x.div(2); }, 60000)]
+        ];
+
+        const trs = rows.map(([name, ns]) => {
+          const mops = (1e9 / ns / 1e6).toFixed(2);
+          return `<tr><td>${name}</td><td style="background:${oklchLatency(ns)};color:#111;font-weight:700">${ns.toFixed(1)} ns</td><td>${mops} M/s</td></tr>`;
+        }).join("");
+
+        document.getElementById("out").innerHTML =
+          `<table><thead><tr><th>Benchmark</th><th>Latency</th><th>Throughput</th></tr></thead><tbody>${trs}</tbody></table>`;
+        document.getElementById("status").textContent = "Done! Compare ProtoFlat vs ClassFlat to check ES6 class overhead in this browser.";
+        btn.disabled = false;
+      }, 30);
+    });
+  </script>
+</body>
+</html>

@@ -103,10 +103,31 @@ check("fromValue / fromValue_noAlloc", () => {
 
 check("fromMantissaExponent", () => {
   assert.ok(Math.abs(MetaNum.fromMantissaExponent(2.5, 4).toNumber() - 25000) < 1e-9);
-  assert.ok(Math.abs(MetaNum.fromMantissaExponent(3, 500).array[0][0] - (500 + Math.log10(3))) < 1e-12);
+  assert.ok(Math.abs(MetaNum.fromMantissaExponent(3, 500).log10().toNumber() - (500 + Math.log10(3))) < 1e-12);
   assert.ok(MetaNum.fromMantissaExponent(-3, 500).isNeg());
   assert.ok(MetaNum.fromMantissaExponent(0, 500).isZero());
   assert.ok(MetaNum.fromMantissaExponent(5, -3).eq_tolerance(0.005, 1e-12));
+});
+
+check("class name is MetaNum, trig/hyperbolic, huge * 1/huge, and core forwarding", () => {
+  assert.strictEqual(MetaNum.name, "MetaNum");
+  assert.ok(Math.abs(new MetaNum(Math.PI / 2).sin().toNumber() - 1) < 1e-12);
+  assert.ok(Math.abs(new MetaNum(0).cos().toNumber() - 1) < 1e-12);
+  assert.ok(new MetaNum(1000).sinh().gt(new MetaNum("1e400")));
+  assert.ok(new MetaNum(1000).cosh().eq(new MetaNum(1000).sinh()));
+  assert.strictEqual(new MetaNum(1000).tanh().toNumber(), 1);
+  assert.ok(new MetaNum("1e500").asinh().log10().gt(2));
+  // Huge * (1/huge) == 1
+  assert.ok(new MetaNum("F100").mul(new MetaNum("F100").rec()).eq(1));
+  assert.ok(new MetaNum("1ε100").mul(new MetaNum("1ε100").rec()).eq(1));
+  // Raw number fast paths
+  assert.ok(new MetaNum("1e500").add(0).eq("1e500"));
+  assert.ok(new MetaNum("1e500").mul(1).eq("1e500"));
+  assert.ok(new MetaNum("1e500").mul(2).div(2).eq_tolerance("1e500", 1e-12));
+  // Core hyperop forwarding
+  assert.ok(new MetaNum(10).expande(5).gt("G10"));
+  assert.ok(new MetaNum("1e500").slog().gt(2));
+  assert.ok(new MetaNum(5).factorial().eq(120));
 });
 
 check("fromComponents", () => {

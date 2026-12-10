@@ -1,273 +1,984 @@
 /**
- * MetaNum+ — Fork extension layer on top of core metanum.js.
+ * MetaNum+ (Unified 2-Tier `MetaNum` Engine)
  *
- * Design principle:
- *   Keep metanum.js upstream-clean so bug fixes and core perf wins can be
- *   cherry-picked directly onto dlsdl/metanum PR branches. Fork-only API
- *   extensions (BreakEternity/OmegaNum parity, future formatter compiler,
- *   scoring system, and Tier-0 experiments) live here and in dedicated modules.
+ * Based on MetaNum (https://github.com/dlsdl/metanum) by dlsdl, with
+ * substantial contributions from Pixel5222, MarchBeta2087, and zwork.
+ *
+ * Architecture:
+ *   - Main class/type remains `MetaNum` (branding is "MetaNum+" in docs only).
+ *   - Tier 0 (tier === 0, inner === null): flat monomorphic break_eternity-style
+ *     f64 representation up to F(9e15) with zero array allocations, zero-alloc
+ *     raw-number fast paths, and O(1) saturation.
+ *   - Tier 1 (tier === 1, inner: CoreMetaNum): delegates seamlessly to the
+ *     upstream-clean core `metanum.js` engine for values > F(9e15), finite
+ *     arrows k >= 3, ordinal rows, layer >= 1, and all 470+ core hyperops,
+ *     automatically demoting results back to Tier 0 whenever they fit.
+ *   - Includes BreakEternity / OmegaNum API parity (predicates, logs, clamping,
+ *     fast constructors, trig & hyperbolic functions).
  */
 (function (globalScope) {
   "use strict";
 
-  var MetaNum =
+  var CoreMetaNum =
     typeof module !== "undefined" && module.exports
       ? require("./metanum.js")
       : globalScope.MetaNum;
 
-  if (!MetaNum) {
-    throw new Error("[MetaNum+] Core MetaNum must be loaded before metanum-plus.js");
+  if (!CoreMetaNum) {
+    throw new Error("[MetaNum+] Core metanum.js must be loaded before metanum-plus.js");
   }
 
-  var P = MetaNum.prototype;
-  var LOG2_10 = Math.LOG2E * Math.LN10; // log2(10) ≈ 3.321928094887362
   var MAX_SAFE_INTEGER = 9007199254740991;
-  var MAX_E = Math.log10(MAX_SAFE_INTEGER);
+  var MAX_E = Math.log10(MAX_SAFE_INTEGER); // ~15.954589770191003
+  var LOG10_E = Math.LOG10E;
+  var LOG2_10 = Math.LOG2E * Math.LN10;
+  var LN10 = Math.LN10;
+  var LN2 = Math.LN2;
 
-  function toMeta(x) {
-    return x instanceof MetaNum ? x : new MetaNum(x);
+  function makeFlat(sign, eLayer, mag) {
+    return new MetaNum(0, sign, eLayer, mag, null, _INTERNAL);
   }
 
-  function defineMethod(name, fn, staticFn) {
-    P[name] = fn;
-    MetaNum[name] =
-      staticFn ||
-      function (x) {
-        var args = new Array(arguments.length - 1);
-        for (var i = 1; i < arguments.length; i++) args[i - 1] = arguments[i];
-        return fn.apply(toMeta(x), args);
-      };
+  function makeTier1(core) {
+    return new MetaNum(1, core.sign, Infinity, 0, core, _INTERNAL);
   }
 
-  function defineAlias(alias, target) {
-    P[alias] = P[target];
-    MetaNum[alias] = MetaNum[target];
-  }
+  var _INTERNAL = {};
 
-  // ── 1. Naming aliases (BreakEternity / OmegaNum / ExpantaNum parity) ──
-  defineAlias("isPos", "isPositive");
-  defineAlias("isNeg", "isNegative");
-  defineAlias("isInt", "isInteger");
-  defineAlias("isNan", "isNaN");
-  defineAlias("recip", "reciprocate");
-  defineAlias("fmod", "mod");
-
-  // ── 2. Predicates & sign ──────────────────────────────────────────────
-  defineMethod(
-    "isZero",
-    function () {
-      return (
-        this.layer === 0 &&
-        this.array.length === 1 &&
-        this.array[0].length === 1 &&
-        this.array[0][0] === 0
-      );
-    },
-    function (x) {
-      return toMeta(x).isZero();
+  function normalizeFlat(sign, eLayer, mag) {
+    if (isNaN(sign) || isNaN(mag) || isNaN(eLayer)) return T_NAN;
+    if (sign === 0 || (eLayer === 0 && mag === 0)) return T_ZERO;
+    var sgn = sign < 0 ? -1 : 1;
+    if (!isFinite(mag) || !isFinite(eLayer)) {
+      if (mag === -Infinity) return T_ZERO;
+      return sgn < 0 ? T_NEG_INF : T_POS_INF;
     }
-  );
-
-  defineMethod(
-    "sgn",
-    function () {
-      if (this.isNaN()) return NaN;
-      if (this.isZero()) return 0;
-      return this.sign === 1 || this.sign === 2 ? 1 : -1;
-    },
-    function (x) {
-      return toMeta(x).sgn();
+    if (eLayer === 0) {
+      if (mag < 0) {
+        mag = -mag;
+        sgn = -sgn;
+      }
+      if (mag === 0) return T_ZERO;
+      if (mag > MAX_SAFE_INTEGER || mag < 1e-308) {
+        return makeFlat(sgn, 1, Math.log10(mag));
+      }
+      return makeFlat(sgn, 0, mag);
     }
-  );
-
-  // ── 3. Core convenience math & logs ───────────────────────────────────
-  defineMethod(
-    "log2",
-    function () {
-      if (this.isNaN() || this.sign === -1 || this.sign === -2) return MetaNum.NaN.clone();
-      if (this.isZero()) return MetaNum.NEGATIVE_INFINITY.clone();
-      if (this.isInfinite()) return this.clone();
-      // Fast path for plain finite numbers (including sub-unit sign=2)
-      if (this.layer === 0 && this.array.length === 1) {
-        var r0 = this.array[0];
-        if (r0.length === 1 && isFinite(r0[0])) {
-          var val = this.sign === 2 ? 1 / r0[0] : r0[0];
-          var lv = Math.log2(val);
-          if (isFinite(lv)) return new MetaNum(lv);
-        } else if (r0.length === 2 && r0[1] === 1 && isFinite(r0[0])) {
-          // 10^e (or 10^-e for sign=2): log2(10^e) = e * log2(10)
-          var eVal = this.sign === 2 ? -r0[0] : r0[0];
-          var prod = eVal * LOG2_10;
-          if (isFinite(prod)) return new MetaNum(prod);
+    while (eLayer > 1 && mag < MAX_E) {
+      mag = Math.pow(10, mag);
+      eLayer--;
+    }
+    if (eLayer === 1) {
+      if (mag >= -308 && mag <= MAX_E) {
+        var v = Math.pow(10, mag);
+        if (v === 0) return T_ZERO;
+        if (isFinite(v) && v >= 1e-308 && v <= MAX_SAFE_INTEGER) {
+          return makeFlat(sgn, 0, v);
         }
       }
-      return this.log10().mul(LOG2_10);
-    },
-    function (x) {
-      return toMeta(x).log2();
+      if (mag > MAX_SAFE_INTEGER) {
+        return makeFlat(sgn, 2, Math.log10(mag));
+      }
+      if (mag < -MAX_SAFE_INTEGER) {
+        return makeTier1(new CoreMetaNum([[Math.log10(-mag), 2]], sgn < 0 ? -2 : 2, 0));
+      }
+      return makeFlat(sgn, 1, mag);
     }
-  );
-
-  defineMethod(
-    "pLog10",
-    function () {
-      if (this.isNaN()) return MetaNum.NaN.clone();
-      if (this.lte(MetaNum.ZERO)) return MetaNum.ZERO.clone();
-      return this.log10();
-    },
-    function (x) {
-      return toMeta(x).pLog10();
+    while (mag > MAX_SAFE_INTEGER) {
+      mag = Math.log10(mag);
+      eLayer++;
     }
-  );
-
-  defineMethod(
-    "absLog10",
-    function () {
-      if (this.isNaN()) return MetaNum.NaN.clone();
-      if (this.isZero()) return MetaNum.NEGATIVE_INFINITY.clone();
-      return this.abs().log10();
-    },
-    function (x) {
-      return toMeta(x).absLog10();
+    if (eLayer > MAX_SAFE_INTEGER) {
+      return makeTier1(new CoreMetaNum([[mag, eLayer]], sgn, 0));
     }
-  );
+    return makeFlat(sgn, eLayer, mag);
+  }
 
-  defineMethod(
-    "pow10",
-    function () {
-      return MetaNum.TEN.pow(this);
-    },
-    function (x) {
-      return MetaNum.TEN.pow(toMeta(x));
+  function fromCore(m) {
+    if (m instanceof MetaNum) return m;
+    if (!(m instanceof CoreMetaNum)) m = new CoreMetaNum(m);
+    if (m.isNaN()) return T_NAN;
+    if (m.isInfinite()) {
+      return m.sign === -1 || m.sign === -2 ? T_NEG_INF : T_POS_INF;
     }
-  );
-
-  defineMethod(
-    "pow_base",
-    function (base) {
-      return toMeta(base).pow(this);
-    },
-    function (x, base) {
-      return toMeta(base).pow(toMeta(x));
-    }
-  );
-
-  defineMethod(
-    "sqr",
-    function () {
-      return this.mul(this);
-    },
-    function (x) {
-      var m = toMeta(x);
-      return m.mul(m);
-    }
-  );
-  defineAlias("square", "sqr");
-
-  defineMethod(
-    "trunc",
-    function () {
-      if (this.isNaN() || this.isInfinite()) return this.clone();
-      if (this.sign === 2 || this.sign === -2) return MetaNum.ZERO.clone();
-      if (this.layer > 0 || this.array.length > 1 || this.array[0].length > 1) return this.clone();
-      var v = this.sign === -1 ? -this.array[0][0] : this.array[0][0];
-      return new MetaNum(Math.trunc(v));
-    },
-    function (x) {
-      return toMeta(x).trunc();
-    }
-  );
-
-  // ── 4. Clamping & magnitude comparison ────────────────────────────────
-  defineMethod("clamp", function (minVal, maxVal) {
-    return this.max(minVal).min(maxVal);
-  });
-
-  defineMethod("clampMin", function (minVal) {
-    return this.max(minVal);
-  });
-
-  defineMethod("clampMax", function (maxVal) {
-    return this.min(maxVal);
-  });
-
-  defineMethod("cmpabs", function (other) {
-    return this.abs().cmp(toMeta(other).abs());
-  });
-
-  defineMethod("minabs", function (other) {
-    var o = toMeta(other);
-    return this.cmpabs(o) <= 0 ? this.clone() : o.clone();
-  });
-
-  defineMethod("maxabs", function (other) {
-    var o = toMeta(other);
-    return this.cmpabs(o) >= 0 ? this.clone() : o.clone();
-  });
-
-  // ── 5. BreakEternity-compatible static constructors ───────────────────
-  MetaNum.fromValue = function (x) {
-    return new MetaNum(x);
-  };
-
-  MetaNum.fromValue_noAlloc = function (x) {
-    return x instanceof MetaNum ? x : new MetaNum(x);
-  };
-
-  MetaNum.fromMantissaExponent = function (mantissa, exponent) {
-    if (isNaN(mantissa) || isNaN(exponent)) return MetaNum.NaN.clone();
-    if (mantissa === 0) return MetaNum.ZERO.clone();
-    if (!isFinite(mantissa) || !isFinite(exponent)) {
-      if (exponent === -Infinity) return MetaNum.ZERO.clone();
-      return mantissa < 0 ? MetaNum.NEGATIVE_INFINITY.clone() : MetaNum.POSITIVE_INFINITY.clone();
-    }
-    var neg = mantissa < 0;
-    var am = neg ? -mantissa : mantissa;
-    var exp10 = exponent + Math.log10(am);
-    if (!isFinite(exp10)) return neg ? MetaNum.NEGATIVE_INFINITY.clone() : MetaNum.POSITIVE_INFINITY.clone();
-    var res;
-    if (exp10 >= 0 && exp10 < MAX_E) {
-      res = new MetaNum(Math.pow(10, exp10));
-    } else if (exp10 >= MAX_E) {
-      res = new MetaNum([[exp10, 1]], 1, 0);
-    } else {
-      // exp10 < 0: sub-unit
-      res = MetaNum.TEN.pow(exp10);
-    }
-    return neg ? res.neg() : res;
-  };
-
-  MetaNum.fromComponents = function (sign, layer, mag) {
-    if (isNaN(sign) || isNaN(layer) || isNaN(mag)) return MetaNum.NaN.clone();
-    if (sign === 0) return MetaNum.ZERO.clone();
-    var neg = sign < 0;
-    if (!isFinite(mag)) {
-      if (mag === -Infinity) return MetaNum.ZERO.clone();
-      return neg ? MetaNum.NEGATIVE_INFINITY.clone() : MetaNum.POSITIVE_INFINITY.clone();
-    }
-    var l = Math.floor(layer);
-    var res;
-    if (l <= 0) {
-      res = new MetaNum(Math.abs(mag));
-    } else if (l === 1) {
-      res = MetaNum.TEN.pow(mag);
-    } else {
-      // BreakEternity layer >= 2: 10^(10^(...^mag)) with l nested 10^
-      if (mag < 0) {
-        // 10^(negative) at layer >= 2: peel one layer
-        res = MetaNum.TEN.pow(MetaNum.fromComponents(1, l - 1, mag));
-      } else {
-        res = new MetaNum([[mag, l]], 1, 0);
+    if (m.layer === 0 && m.array.length === 1) {
+      var r0 = m.array[0];
+      if (r0.length === 1) {
+        var v0 = r0[0];
+        if (v0 === 0) return T_ZERO;
+        if (m.sign === 1 || m.sign === -1) {
+          return normalizeFlat(m.sign, 0, v0);
+        }
+        var sgn = m.sign === -2 ? -1 : 1;
+        if (v0 <= 1e308) {
+          var inv = 1 / v0;
+          if (inv >= 1e-308) return makeFlat(sgn, 0, inv);
+        }
+        return normalizeFlat(sgn, 1, -Math.log10(v0));
+      }
+      if (r0.length === 2) {
+        var eVal = r0[0];
+        var eLvl = r0[1];
+        if (m.sign === 1 || m.sign === -1) {
+          if (eLvl <= MAX_SAFE_INTEGER) {
+            return normalizeFlat(m.sign, eLvl, eVal);
+          }
+        } else if (eLvl === 1 && eVal <= MAX_SAFE_INTEGER) {
+          return normalizeFlat(m.sign === -2 ? -1 : 1, 1, -eVal);
+        }
       }
     }
-    return neg ? res.neg() : res;
-  };
+    return makeTier1(m);
+  }
 
-  MetaNum.PLUS_VERSION = "0.1.0";
+  function toCore(t) {
+    if (t.tier === 1) return t.inner;
+    if (isNaN(t.sign)) return CoreMetaNum.NaN.clone();
+    if (t.sign === 0) return CoreMetaNum.ZERO.clone();
+    if (!isFinite(t.mag)) {
+      return t.sign < 0 ? CoreMetaNum.NEGATIVE_INFINITY.clone() : CoreMetaNum.POSITIVE_INFINITY.clone();
+    }
+    if (t.eLayer === 0) {
+      return new CoreMetaNum(t.sign < 0 ? -t.mag : t.mag);
+    }
+    if (t.eLayer === 1) {
+      if (t.mag < 0) {
+        return new CoreMetaNum([[-t.mag, 1]], t.sign < 0 ? -2 : 2, 0);
+      }
+      return new CoreMetaNum([[t.mag, 1]], t.sign, 0);
+    }
+    return new CoreMetaNum([[t.mag, t.eLayer]], t.sign, 0);
+  }
+
+  function coerce(x) {
+    if (x instanceof MetaNum) return x;
+    if (typeof x === "number") {
+      if (x === 0) return T_ZERO;
+      if (isFinite(x)) {
+        var ax = x < 0 ? -x : x;
+        var sgn = x < 0 ? -1 : 1;
+        if (ax >= 1e-308 && ax <= MAX_SAFE_INTEGER) {
+          return makeFlat(sgn, 0, ax);
+        }
+        return makeFlat(sgn, 1, Math.log10(ax));
+      }
+      if (isNaN(x)) return T_NAN;
+      return x < 0 ? T_NEG_INF : T_POS_INF;
+    }
+    return fromCore(x);
+  }
+
+  function cmpPosFlat(a, b) {
+    var aSub = a.eLayer === 1 && a.mag < 0;
+    var bSub = b.eLayer === 1 && b.mag < 0;
+    if (aSub !== bSub) return aSub ? -1 : 1;
+    if (a.eLayer !== b.eLayer) return a.eLayer > b.eLayer ? 1 : -1;
+    if (a.mag !== b.mag) return a.mag > b.mag ? 1 : -1;
+    return 0;
+  }
+
+  function isHugeTier1(t) {
+    if (t.tier !== 1) return false;
+    var m = t.inner;
+    return m.sign === 1 && (m.layer > 0 || m.array.length > 1 || m.array[0].length >= 3);
+  }
+
+  function isTinySubTier1(t) {
+    if (t.tier !== 1) return false;
+    return t.inner.sign === 2 || t.inner.sign === -2;
+  }
+
+  function isSubUnit(t) {
+    if (t.tier === 0) {
+      if (t.sign === 0 || isNaN(t.sign) || !isFinite(t.mag)) return false;
+      if (t.eLayer === 0) return t.mag < 1;
+      return t.eLayer === 1 && t.mag < 0;
+    }
+    return t.inner.sign === 2 || t.inner.sign === -2;
+  }
+
+  class MetaNum {
+    constructor(input, input2, input3, input4, input5, tag) {
+      if (tag === _INTERNAL) {
+        this.tier = input;
+        this.sign = input2;
+        this.eLayer = input3;
+        this.mag = input4;
+        this.inner = input5;
+        return;
+      }
+      if (input === undefined || input === null) {
+        this.tier = 0;
+        this.sign = 0;
+        this.eLayer = 0;
+        this.mag = 0;
+        this.inner = null;
+        return;
+      }
+      if (typeof input === "number" && input2 === undefined) {
+        this.tier = 0;
+        this.inner = null;
+        if (input === 0) {
+          this.sign = 0; this.eLayer = 0; this.mag = 0;
+        } else if (isFinite(input)) {
+          var ax = input < 0 ? -input : input;
+          this.sign = input < 0 ? -1 : 1;
+          if (ax >= 1e-308 && ax <= MAX_SAFE_INTEGER) {
+            this.eLayer = 0; this.mag = ax;
+          } else {
+            this.eLayer = 1; this.mag = Math.log10(ax);
+          }
+        } else if (isNaN(input)) {
+          this.sign = NaN; this.eLayer = 0; this.mag = NaN;
+        } else {
+          this.sign = input < 0 ? -1 : 1; this.eLayer = Infinity; this.mag = Infinity;
+        }
+        return;
+      }
+      var res =
+        input instanceof MetaNum
+          ? input
+          : fromCore(input2 !== undefined ? new CoreMetaNum(input, input2, input3) : input);
+      this.tier = res.tier;
+      this.sign = res.sign;
+      this.eLayer = res.eLayer;
+      this.mag = res.mag;
+      this.inner = res.inner ? res.inner.clone() : null;
+    }
+
+    static from(x) { return coerce(x); }
+    static fromValue(x) { return new MetaNum(x); }
+    static fromValue_noAlloc(x) { return x instanceof MetaNum ? x : coerce(x); }
+    static fromCore(m) { return fromCore(m); }
+    static fromMetaNum(m) { return fromCore(m); }
+    static fromNumber(n) { return coerce(n); }
+    static fromString(s) { return fromCore(CoreMetaNum.fromString(s)); }
+    static fromJSON(j) { return fromCore(CoreMetaNum.fromJSON(j)); }
+    static fromObject(o) { return fromCore(CoreMetaNum.fromObject(o)); }
+    static fromArray(a, s, l) { return fromCore(CoreMetaNum.fromArray(a, s, l)); }
+    static fromBigInt(b) { return fromCore(CoreMetaNum.fromBigInt(b)); }
+    static fromBeaf(s) { return fromCore(CoreMetaNum.fromBeaf(s)); }
+    static fromHyperE(s) { return fromCore(CoreMetaNum.fromHyperE(s)); }
+
+    static fromComponents(sign, layer, mag) {
+      return normalizeFlat(sign, layer, mag);
+    }
+
+    static fromMantissaExponent(m, e) {
+      if (isNaN(m) || isNaN(e)) return T_NAN;
+      if (m === 0) return T_ZERO;
+      var sgn = m < 0 ? -1 : 1;
+      var am = sgn < 0 ? -m : m;
+      return normalizeFlat(sgn, 1, e + Math.log10(am));
+    }
+
+    toCore() { return toCore(this); }
+    toMetaNum() { return toCore(this); }
+
+    clone() {
+      if (this.tier === 0) return makeFlat(this.sign, this.eLayer, this.mag);
+      return makeTier1(this.inner.clone());
+    }
+
+    // ── Predicates ────────────────────────────────────────────────────────
+    isNaN() { return this.tier === 0 ? isNaN(this.sign) : this.inner.isNaN(); }
+    isNan() { return this.isNaN(); }
+    isZero() { return this.tier === 0 ? this.sign === 0 : this.inner.isZero(); }
+    isFinite() { return this.tier === 0 ? isFinite(this.mag) && !isNaN(this.sign) : this.inner.isFinite(); }
+    isInfinite() { return this.tier === 0 ? this.mag === Infinity : this.inner.isInfinite(); }
+    isPositive() { return this.tier === 0 ? this.sign === 1 : this.inner.isPositive(); }
+    isPos() { return this.isPositive(); }
+    ispos() { return this.isPositive(); }
+    isNegative() { return this.tier === 0 ? this.sign === -1 : this.inner.isNegative(); }
+    isNeg() { return this.isNegative(); }
+    isneg() { return this.isNegative(); }
+
+    sgn() {
+      if (this.tier === 0) return this.sign;
+      if (this.inner.isNaN()) return NaN;
+      if (this.inner.eq(CoreMetaNum.ZERO)) return 0;
+      return this.inner.sign === 1 || this.inner.sign === 2 ? 1 : -1;
+    }
+
+    isInteger() {
+      if (this.tier === 1) return this.inner.isInteger();
+      if (isNaN(this.sign) || !isFinite(this.mag)) return false;
+      if (this.sign === 0) return true;
+      if (this.eLayer === 0) return Number.isInteger(this.mag);
+      if (this.eLayer === 1 && this.mag < 0) return false;
+      return true;
+    }
+    isInt() { return this.isInteger(); }
+    isint() { return this.isInteger(); }
+
+    // ── Sign / Unary ──────────────────────────────────────────────────────
+    abs() {
+      if (this.tier === 0) {
+        return this.sign === -1 ? makeFlat(1, this.eLayer, this.mag) : this;
+      }
+      return fromCore(this.inner.abs());
+    }
+    absoluteValue() { return this.abs(); }
+
+    neg() {
+      if (this.tier === 0) {
+        if (this.sign === 0 || isNaN(this.sign)) return this;
+        return makeFlat(-this.sign, this.eLayer, this.mag);
+      }
+      return fromCore(this.inner.neg());
+    }
+    negate() { return this.neg(); }
+
+    rec() {
+      if (this.tier === 0) {
+        if (isNaN(this.sign) || this.sign === 0) return T_NAN;
+        if (!isFinite(this.mag)) return T_ZERO;
+        if (this.eLayer === 0) {
+          var inv = 1 / this.mag;
+          if (isFinite(inv) && inv >= 1e-308 && inv <= MAX_SAFE_INTEGER) {
+            return makeFlat(this.sign, 0, inv);
+          }
+          return normalizeFlat(this.sign, 1, -Math.log10(this.mag));
+        }
+        if (this.eLayer === 1) {
+          return normalizeFlat(this.sign, 1, -this.mag);
+        }
+        return makeTier1(new CoreMetaNum([[this.mag, this.eLayer]], this.sign < 0 ? -2 : 2, 0));
+      }
+      return fromCore(this.inner.rec());
+    }
+    recip() { return this.rec(); }
+    reciprocate() { return this.rec(); }
+
+    // ── Comparison (with zero-alloc raw-number fast path) ─────────────────
+    cmp(other) {
+      if (typeof other === "number") {
+        if (this.tier === 0) {
+          if (isNaN(this.sign) || isNaN(other)) return NaN;
+          if (other === 0) return this.sign;
+          var oSgn = other < 0 ? -1 : 1;
+          if (this.sign !== oSgn) return this.sign > oSgn ? 1 : -1;
+          var oAbs = other < 0 ? -other : other;
+          if (!isFinite(oAbs)) {
+            if (!isFinite(this.mag)) return 0;
+            return this.sign === 1 ? -1 : 1;
+          }
+          if (!isFinite(this.mag)) return this.sign === 1 ? 1 : -1;
+          if (this.eLayer === 0) {
+            if (this.mag === oAbs) return 0;
+            var c0 = this.mag > oAbs ? 1 : -1;
+            return this.sign === 1 ? c0 : -c0;
+          }
+          if (this.eLayer === 1) {
+            var oE = Math.log10(oAbs);
+            if (this.mag === oE) return 0;
+            var c1 = this.mag > oE ? 1 : -1;
+            return this.sign === 1 ? c1 : -c1;
+          }
+          return this.sign === 1 ? 1 : -1;
+        }
+        if (isHugeTier1(this) && isFinite(other)) return 1;
+      }
+      var o = coerce(other);
+      if (this.tier === 0 && o.tier === 0) {
+        if (isNaN(this.sign) || isNaN(o.sign)) return NaN;
+        if (this.sign !== o.sign) return this.sign > o.sign ? 1 : -1;
+        if (this.sign === 0) return 0;
+        var c = cmpPosFlat(this, o);
+        return c === 0 ? 0 : this.sign === 1 ? c : -c;
+      }
+      if (this.tier === 0 && isHugeTier1(o) && this.isFinite()) return -1;
+      if (o.tier === 0 && isHugeTier1(this) && o.isFinite()) return 1;
+      return toCore(this).cmp(toCore(o));
+    }
+    compareTo(other) { return this.cmp(other); }
+    eq(other) { return this.cmp(other) === 0; }
+    equal(other) { return this.cmp(other) === 0; }
+    equalsTo(other) { return this.cmp(other) === 0; }
+    neq(other) { return this.cmp(other) !== 0; }
+    notEqual(other) { return this.cmp(other) !== 0; }
+    gt(other) { return this.cmp(other) === 1; }
+    greaterThan(other) { return this.cmp(other) === 1; }
+    gte(other) { var c = this.cmp(other); return c === 1 || c === 0; }
+    greaterThanOrEqualTo(other) { return this.gte(other); }
+    lt(other) { return this.cmp(other) === -1; }
+    lessThan(other) { return this.cmp(other) === -1; }
+    lte(other) { var c = this.cmp(other); return c === -1 || c === 0; }
+    lessThanOrEqualTo(other) { return this.lte(other); }
+    min(other) { var o = coerce(other); return this.cmp(o) <= 0 ? this : o; }
+    minimum(other) { return this.min(other); }
+    max(other) { var o = coerce(other); return this.cmp(o) >= 0 ? this : o; }
+    maximum(other) { return this.max(other); }
+    clamp(lo, hi) { return this.max(lo).min(hi); }
+    clampMin(lo) { return this.max(lo); }
+    clampMax(hi) { return this.min(hi); }
+    cmpabs(other) { return this.abs().cmp(coerce(other).abs()); }
+    minabs(other) { var o = coerce(other); return this.cmpabs(o) <= 0 ? this : o; }
+    maxabs(other) { var o = coerce(other); return this.cmpabs(o) >= 0 ? this : o; }
+
+    // ── Arithmetic (Tier-0 flat + zero-alloc raw-number + O(1) saturation) ──
+    add(other) {
+      // Zero-alloc raw-number fast path for plain & saturated Tier 0
+      if (typeof other === "number") {
+        if (other === 0) return this.isNaN() ? T_NAN : this;
+        if (this.tier === 0 && isFinite(other) && isFinite(this.mag) && !isNaN(this.sign)) {
+          if (this.sign === 0) return coerce(other);
+          if (this.eLayer === 0) {
+            var sum0 = (this.sign === 1 ? this.mag : -this.mag) + other;
+            return coerce(sum0);
+          }
+          if (this.eLayer >= 2) return this;
+          // eLayer === 1: if other is absorbed, return this with 0 allocations
+          var oAbs = other < 0 ? -other : other;
+          var oE = Math.log10(oAbs);
+          if (this.mag - oE > MAX_E) return this;
+        }
+        if (isHugeTier1(this) && isFinite(other)) return this;
+      }
+      var o = coerce(other);
+      if (this.tier === 0 && o.tier === 0) {
+        if (isNaN(this.sign) || isNaN(o.sign)) return T_NAN;
+        if (this.sign === 0) return o;
+        if (o.sign === 0) return this;
+        if (this.sign !== o.sign) {
+          return this.sign === 1 ? this.sub(o.neg()) : o.sub(this.neg());
+        }
+        var sgn = this.sign;
+        if (!isFinite(this.mag)) return this;
+        if (!isFinite(o.mag)) return o;
+        if (this.eLayer === 0 && o.eLayer === 0) {
+          var s = this.mag + o.mag;
+          if (s <= MAX_SAFE_INTEGER) return makeFlat(sgn, 0, s);
+          return makeFlat(sgn, 1, Math.log10(s));
+        }
+        if (this.eLayer >= 2 || o.eLayer >= 2) {
+          return cmpPosFlat(this, o) >= 0 ? this : o;
+        }
+        var eA = this.eLayer === 1 ? this.mag : Math.log10(this.mag);
+        var eB = o.eLayer === 1 ? o.mag : Math.log10(o.mag);
+        var aBig = eA >= eB;
+        var hi = aBig ? eA : eB;
+        var lo = aBig ? eB : eA;
+        var diff = hi - lo;
+        if (diff > MAX_E || hi > MAX_SAFE_INTEGER) return aBig ? this : o;
+        return normalizeFlat(sgn, 1, hi + Math.log10(1 + Math.pow(10, -diff)));
+      }
+      if (this.tier === 0 && isHugeTier1(o) && this.isFinite()) return o;
+      if (o.tier === 0 && isHugeTier1(this) && o.isFinite()) return this;
+      return fromCore(toCore(this).add(toCore(o)));
+    }
+    plus(other) { return this.add(other); }
+
+    sub(other) {
+      if (typeof other === "number") {
+        if (other === 0) return this.isNaN() ? T_NAN : this;
+        if (this.tier === 0 && isFinite(other) && isFinite(this.mag) && !isNaN(this.sign)) {
+          if (this.sign === 0) return coerce(-other);
+          if (this.eLayer === 0) {
+            return coerce((this.sign === 1 ? this.mag : -this.mag) - other);
+          }
+          if (this.eLayer >= 2) return this;
+          var oAbs = other < 0 ? -other : other;
+          if (this.mag - Math.log10(oAbs) > MAX_E) return this;
+        }
+        if (isHugeTier1(this) && isFinite(other)) return this;
+      }
+      var o = coerce(other);
+      if (this.tier === 0 && o.tier === 0) {
+        if (isNaN(this.sign) || isNaN(o.sign)) return T_NAN;
+        if (o.sign === 0) return this;
+        if (this.sign === 0) return o.neg();
+        if (this.sign !== o.sign) return this.add(o.neg());
+        if (!isFinite(this.mag) && !isFinite(o.mag)) return T_NAN;
+        if (!isFinite(this.mag)) return this;
+        if (!isFinite(o.mag)) return o.neg();
+        var c = cmpPosFlat(this, o);
+        if (c === 0) return T_ZERO;
+        var aBig = c > 0;
+        var resSign = aBig ? this.sign : -this.sign;
+        var hiObj = aBig ? this : o;
+        var loObj = aBig ? o : this;
+        if (hiObj.eLayer === 0 && loObj.eLayer === 0) {
+          return normalizeFlat(resSign, 0, hiObj.mag - loObj.mag);
+        }
+        if (hiObj.eLayer >= 2) {
+          return resSign === hiObj.sign ? hiObj : makeFlat(resSign, hiObj.eLayer, hiObj.mag);
+        }
+        var hi = hiObj.eLayer === 1 ? hiObj.mag : Math.log10(hiObj.mag);
+        var lo = loObj.eLayer === 1 ? loObj.mag : Math.log10(loObj.mag);
+        var diff = hi - lo;
+        if (diff > MAX_E || hi > MAX_SAFE_INTEGER) {
+          return resSign === hiObj.sign ? hiObj : makeFlat(resSign, hiObj.eLayer, hiObj.mag);
+        }
+        return normalizeFlat(resSign, 1, hi + Math.log10(-Math.expm1(-diff * LN10)));
+      }
+      if (this.tier === 0 && isHugeTier1(o) && this.isFinite()) return o.neg();
+      if (o.tier === 0 && isHugeTier1(this) && o.isFinite()) return this;
+      return fromCore(toCore(this).sub(toCore(o)));
+    }
+    minus(other) { return this.sub(other); }
+
+    mul(other) {
+      // Zero-alloc raw-number fast path
+      if (typeof other === "number") {
+        if (other === 1) return this.isNaN() ? T_NAN : this;
+        if (other === -1) return this.neg();
+        if (other === 0) return this.isNaN() || this.isInfinite() ? T_NAN : T_ZERO;
+        if (this.tier === 0 && isFinite(other) && isFinite(this.mag) && !isNaN(this.sign)) {
+          if (this.sign === 0) return T_ZERO;
+          var oSgn = other < 0 ? -1 : 1;
+          var oAbs = other < 0 ? -other : other;
+          var rSgn = this.sign * oSgn;
+          if (this.eLayer === 0) {
+            var p0 = this.mag * oAbs;
+            if (p0 >= 1e-308 && p0 <= MAX_SAFE_INTEGER) return makeFlat(rSgn, 0, p0);
+            return normalizeFlat(rSgn, 1, Math.log10(this.mag) + Math.log10(oAbs));
+          }
+          if (this.eLayer === 1) {
+            return normalizeFlat(rSgn, 1, this.mag + Math.log10(oAbs));
+          }
+          if (this.eLayer >= 3) {
+            return rSgn === this.sign ? this : makeFlat(rSgn, this.eLayer, this.mag);
+          }
+        }
+        if (isHugeTier1(this) && isFinite(other)) {
+          return other < 0 ? this.neg() : this;
+        }
+      }
+      var o = coerce(other);
+      if (this.tier === 0 && o.tier === 0) {
+        if (isNaN(this.sign) || isNaN(o.sign)) return T_NAN;
+        if ((this.sign === 0 && !isFinite(o.mag)) || (!isFinite(this.mag) && o.sign === 0)) return T_NAN;
+        if (this.sign === 0 || o.sign === 0) return T_ZERO;
+        var resSign = this.sign * o.sign;
+        if (!isFinite(this.mag) || !isFinite(o.mag)) return resSign < 0 ? T_NEG_INF : T_POS_INF;
+        if (this.eLayer === 0 && o.eLayer === 0) {
+          var p = this.mag * o.mag;
+          if (p >= 1e-308 && p <= MAX_SAFE_INTEGER) return makeFlat(resSign, 0, p);
+          return normalizeFlat(resSign, 1, Math.log10(this.mag) + Math.log10(o.mag));
+        }
+        if (this.eLayer <= 1 && o.eLayer <= 1) {
+          var eA = this.eLayer === 1 ? this.mag : Math.log10(this.mag);
+          var eB = o.eLayer === 1 ? o.mag : Math.log10(o.mag);
+          return normalizeFlat(resSign, 1, eA + eB);
+        }
+        if (this.eLayer >= 3 || o.eLayer >= 3) {
+          var dom = cmpPosFlat(this, o) >= 0 ? this : o;
+          return dom.sign === resSign ? dom : makeFlat(resSign, dom.eLayer, dom.mag);
+        }
+        var logSum = this.abs().log10().add(o.abs().log10());
+        var res = logSum.pow10();
+        return resSign < 0 ? res.neg() : res;
+      }
+      // Exact huge * (1/huge) handling: a * (1/b) = a / b (fixes F100 * (1/F100) == 1!)
+      var aSub = isSubUnit(this);
+      var bSub = isSubUnit(o);
+      if (aSub !== bSub) {
+        return aSub ? o.div(this.rec()) : this.div(o.rec());
+      }
+      if (!aSub && !bSub) {
+        if (this.tier === 0 && isHugeTier1(o) && this.isFinite() && this.sign !== 0) {
+          return this.sign < 0 ? o.neg() : o;
+        }
+        if (o.tier === 0 && isHugeTier1(this) && o.isFinite() && o.sign !== 0) {
+          return o.sign < 0 ? this.neg() : this;
+        }
+      }
+      return fromCore(toCore(this).mul(toCore(o)));
+    }
+    times(other) { return this.mul(other); }
+
+    div(other) {
+      if (typeof other === "number") {
+        if (other === 1) return this.isNaN() ? T_NAN : this;
+        if (other === -1) return this.neg();
+        if (other === 0) return this.isZero() || this.isNaN() ? T_NAN : (this.isNegative() ? T_NEG_INF : T_POS_INF);
+        if (this.tier === 0 && isFinite(other) && isFinite(this.mag) && !isNaN(this.sign)) {
+          if (this.sign === 0) return T_ZERO;
+          var oSgn = other < 0 ? -1 : 1;
+          var oAbs = other < 0 ? -other : other;
+          var rSgn = this.sign * oSgn;
+          if (this.eLayer === 0) {
+            var q0 = this.mag / oAbs;
+            if (q0 >= 1e-308 && q0 <= MAX_SAFE_INTEGER) return makeFlat(rSgn, 0, q0);
+            return normalizeFlat(rSgn, 1, Math.log10(this.mag) - Math.log10(oAbs));
+          }
+          if (this.eLayer === 1) {
+            return normalizeFlat(rSgn, 1, this.mag - Math.log10(oAbs));
+          }
+        }
+      }
+      var o = coerce(other);
+      if (this.tier === 0 && o.tier === 0) {
+        if (isNaN(this.sign) || isNaN(o.sign)) return T_NAN;
+        if (o.sign === 0) {
+          if (this.sign === 0) return T_NAN;
+          return this.sign < 0 ? T_NEG_INF : T_POS_INF;
+        }
+        if (!isFinite(this.mag) && !isFinite(o.mag)) return T_NAN;
+        if (this.sign === 0 || !isFinite(o.mag)) return T_ZERO;
+        var resSign = this.sign * o.sign;
+        if (!isFinite(this.mag)) return resSign < 0 ? T_NEG_INF : T_POS_INF;
+        if (this.eLayer === 0 && o.eLayer === 0) {
+          var q = this.mag / o.mag;
+          if (q >= 1e-308 && q <= MAX_SAFE_INTEGER) return makeFlat(resSign, 0, q);
+          return normalizeFlat(resSign, 1, Math.log10(this.mag) - Math.log10(o.mag));
+        }
+        if (this.eLayer <= 1 && o.eLayer <= 1) {
+          var eA = this.eLayer === 1 ? this.mag : Math.log10(this.mag);
+          var eB = o.eLayer === 1 ? o.mag : Math.log10(o.mag);
+          return normalizeFlat(resSign, 1, eA - eB);
+        }
+        if (this.abs().eq(o.abs())) return resSign < 0 ? T_NEG_ONE : T_ONE;
+        var logDiff = this.abs().log10().sub(o.abs().log10());
+        var res = logDiff.pow10();
+        return resSign < 0 ? res.neg() : res;
+      }
+      return fromCore(toCore(this).div(toCore(o)));
+    }
+    divide(other) { return this.div(other); }
+
+    // ── Logs & Powers ─────────────────────────────────────────────────────
+    log10() {
+      if (this.tier === 0) {
+        if (isNaN(this.sign) || this.sign < 0) return T_NAN;
+        if (this.sign === 0) return T_NEG_INF;
+        if (!isFinite(this.mag)) return T_POS_INF;
+        if (this.eLayer === 0) return coerce(Math.log10(this.mag));
+        if (this.eLayer === 1) return coerce(this.mag);
+        return normalizeFlat(1, this.eLayer - 1, this.mag);
+      }
+      return fromCore(this.inner.log10());
+    }
+    generalLogarithm() { return this.log10(); }
+
+    pLog10() {
+      if (this.isNaN()) return T_NAN;
+      if (this.lte(0)) return T_ZERO;
+      return this.log10();
+    }
+
+    absLog10() {
+      if (this.isNaN()) return T_NAN;
+      if (this.isZero()) return T_NEG_INF;
+      return this.abs().log10();
+    }
+
+    ln() { return this.log10().mul(LN10); }
+    naturalLogarithm() { return this.ln(); }
+
+    log2() {
+      if (this.tier === 0 && this.sign === 1 && this.eLayer === 0 && isFinite(this.mag)) {
+        return coerce(Math.log2(this.mag));
+      }
+      return this.log10().mul(LOG2_10);
+    }
+
+    logBase(base) { return this.log10().div(coerce(base).log10()); }
+    log(base) { return this.logBase(base); }
+    logarithm(base) { return this.logBase(base); }
+
+    pow10() {
+      if (this.tier === 0) {
+        if (isNaN(this.sign)) return T_NAN;
+        if (this.sign === 0) return T_ONE;
+        if (!isFinite(this.mag)) return this.sign < 0 ? T_ZERO : T_POS_INF;
+        if (this.eLayer === 0) {
+          return normalizeFlat(1, 1, this.sign < 0 ? -this.mag : this.mag);
+        }
+        if (this.sign < 0) {
+          if (this.eLayer === 1 && this.mag <= MAX_E) {
+            return normalizeFlat(1, 1, -Math.pow(10, this.mag));
+          }
+          return makeTier1(new CoreMetaNum([[this.mag, this.eLayer + 1]], 2, 0));
+        }
+        return normalizeFlat(1, this.eLayer + 1, this.mag);
+      }
+      return fromCore(CoreMetaNum.TEN.pow(this.inner));
+    }
+
+    exp() { return this.mul(LOG10_E).pow10(); }
+    exponential() { return this.exp(); }
+
+    pow(other) {
+      if (typeof other === "number") {
+        if (other === 0) return this.isNaN() ? T_NAN : T_ONE;
+        if (other === 1) return this.isNaN() ? T_NAN : this;
+        if (other === -1) return this.rec();
+        if (other === 2) return this.mul(this);
+        if (this.tier === 0 && this.sign === 1 && isFinite(other) && isFinite(this.mag)) {
+          if (this.eLayer === 0) {
+            var pv = Math.pow(this.mag, other);
+            if (isFinite(pv) && pv >= 1e-308 && pv <= MAX_SAFE_INTEGER) return makeFlat(1, 0, pv);
+          } else if (this.eLayer === 1) {
+            return normalizeFlat(1, 1, this.mag * other);
+          }
+        }
+      }
+      var o = coerce(other);
+      if (this.tier === 0 && o.tier === 0) {
+        if (isNaN(this.sign) || isNaN(o.sign)) return T_NAN;
+        if (o.sign === 0) return T_ONE;
+        if (this.sign === 0) return o.sign > 0 ? T_ZERO : T_POS_INF;
+        if (this.sign === 1 && this.eLayer === 0 && this.mag === 1) return T_ONE;
+        if (o.sign === 1 && o.eLayer === 0 && o.mag === 1) return this;
+        if (this.sign < 0) {
+          if (!o.isInteger()) return T_NAN;
+          var absP = this.abs().pow(o);
+          var isOdd = o.eLayer === 0 && Math.abs(o.mag % 2) === 1;
+          return isOdd ? absP.neg() : absP;
+        }
+        if (this.eLayer === 0 && o.eLayer === 0) {
+          var v = Math.pow(this.mag, o.sign < 0 ? -o.mag : o.mag);
+          if (isFinite(v) && v >= 1e-308 && v <= MAX_SAFE_INTEGER) return makeFlat(1, 0, v);
+        }
+        if (this.eLayer === 0 && this.mag === 10) return o.pow10();
+        return this.log10().mul(o).pow10();
+      }
+      return fromCore(toCore(this).pow(toCore(o)));
+    }
+    toPower(other) { return this.pow(other); }
+    pow_base(base) { return coerce(base).pow(this); }
+    sqr() { return this.mul(this); }
+    square() { return this.mul(this); }
+    cube() { return this.pow(3); }
+    sqrt() { return this.pow(0.5); }
+    squareRoot() { return this.sqrt(); }
+    cbrt() { return this.sign < 0 ? this.abs().pow(1 / 3).neg() : this.pow(1 / 3); }
+    cubeRoot() { return this.cbrt(); }
+    root(other) { return this.pow(coerce(other).rec()); }
+
+    // ── Rounding & Modulo ─────────────────────────────────────────────────
+    floor() {
+      if (this.tier === 0) {
+        if (isNaN(this.sign) || !isFinite(this.mag) || this.sign === 0) return this;
+        if (this.eLayer === 0) return coerce(Math.floor(this.sign < 0 ? -this.mag : this.mag));
+        if (this.eLayer === 1 && this.mag < 0) return this.sign < 0 ? T_NEG_ONE : T_ZERO;
+        return this;
+      }
+      return fromCore(this.inner.floor());
+    }
+
+    ceil() {
+      if (this.tier === 0) {
+        if (isNaN(this.sign) || !isFinite(this.mag) || this.sign === 0) return this;
+        if (this.eLayer === 0) return coerce(Math.ceil(this.sign < 0 ? -this.mag : this.mag));
+        if (this.eLayer === 1 && this.mag < 0) return this.sign < 0 ? T_ZERO : T_ONE;
+        return this;
+      }
+      return fromCore(this.inner.ceil());
+    }
+    ceiling() { return this.ceil(); }
+
+    round() {
+      if (this.tier === 0) {
+        if (isNaN(this.sign) || !isFinite(this.mag) || this.sign === 0) return this;
+        if (this.eLayer === 0) return coerce(Math.round(this.sign < 0 ? -this.mag : this.mag));
+        if (this.eLayer === 1 && this.mag < 0) return T_ZERO;
+        return this;
+      }
+      return fromCore(this.inner.round());
+    }
+
+    trunc() {
+      if (this.tier === 0) {
+        if (isNaN(this.sign) || !isFinite(this.mag) || this.sign === 0) return this;
+        if (this.eLayer === 0) return coerce(Math.trunc(this.sign < 0 ? -this.mag : this.mag));
+        if (this.eLayer === 1 && this.mag < 0) return T_ZERO;
+        return this;
+      }
+      return fromCore(this.inner.trunc());
+    }
+
+    mod(other) {
+      var o = coerce(other);
+      if (this.tier === 0 && o.tier === 0 && this.eLayer === 0 && o.eLayer === 0) {
+        var a = this.toNumber(), b = o.toNumber();
+        if (b === 0) return T_NAN;
+        return coerce(a % b);
+      }
+      return fromCore(toCore(this).mod(toCore(o)));
+    }
+    fmod(other) { return this.mod(other); }
+    modular(other) { return this.mod(other); }
+
+    // ── BreakEternity Trig & Hyperbolic Parity ────────────────────────────
+    sin() {
+      if (this.isNaN() || this.isInfinite()) return T_NAN;
+      if (this.tier === 0 && this.eLayer === 0) return coerce(Math.sin(this.toNumber()));
+      return T_ZERO;
+    }
+    cos() {
+      if (this.isNaN() || this.isInfinite()) return T_NAN;
+      if (this.tier === 0 && this.eLayer === 0) return coerce(Math.cos(this.toNumber()));
+      return T_ZERO;
+    }
+    tan() {
+      if (this.isNaN() || this.isInfinite()) return T_NAN;
+      if (this.tier === 0 && this.eLayer === 0) return coerce(Math.tan(this.toNumber()));
+      return T_ZERO;
+    }
+    asin() { return coerce(Math.asin(this.toNumber())); }
+    acos() { return coerce(Math.acos(this.toNumber())); }
+    atan() {
+      if (this.isNaN()) return T_NAN;
+      if (this.tier === 0 && this.eLayer === 0) return coerce(Math.atan(this.toNumber()));
+      return coerce(this.sgn() * (Math.PI / 2));
+    }
+    sinh() {
+      if (this.isNaN()) return T_NAN;
+      if (this.tier === 0 && this.eLayer === 0 && this.mag < 700) return coerce(Math.sinh(this.toNumber()));
+      // Asymptotic: sinh(x) ≈ sgn(x) * 0.5 * e^|x|
+      var res = this.abs().exp().mul(0.5);
+      return this.isNegative() ? res.neg() : res;
+    }
+    cosh() {
+      if (this.isNaN()) return T_NAN;
+      if (this.tier === 0 && this.eLayer === 0 && this.mag < 700) return coerce(Math.cosh(this.toNumber()));
+      return this.abs().exp().mul(0.5);
+    }
+    tanh() {
+      if (this.isNaN()) return T_NAN;
+      if (this.tier === 0 && this.eLayer === 0 && this.mag < 20) return coerce(Math.tanh(this.toNumber()));
+      return coerce(this.sgn());
+    }
+    asinh() {
+      if (this.isNaN()) return T_NAN;
+      if (this.tier === 0 && this.eLayer === 0 && this.mag < 1e150) return coerce(Math.asinh(this.toNumber()));
+      var res = this.abs().ln().add(LN2);
+      return this.isNegative() ? res.neg() : res;
+    }
+    acosh() {
+      if (this.isNaN() || this.lt(1)) return T_NAN;
+      if (this.tier === 0 && this.eLayer === 0 && this.mag < 1e150) return coerce(Math.acosh(this.toNumber()));
+      return this.ln().add(LN2);
+    }
+    atanh() { return coerce(Math.atanh(this.toNumber())); }
+
+    // ── Conversions ───────────────────────────────────────────────────────
+    toNumber() {
+      if (this.tier === 0) {
+        if (isNaN(this.sign)) return NaN;
+        if (this.sign === 0) return 0;
+        if (!isFinite(this.mag)) return this.sign < 0 ? -Infinity : Infinity;
+        if (this.eLayer === 0) return this.sign < 0 ? -this.mag : this.mag;
+        if (this.eLayer === 1) {
+          if (this.mag > 308.2547155599167) return this.sign < 0 ? -Infinity : Infinity;
+          if (this.mag < -324) return 0;
+          return this.sign * Math.pow(10, this.mag);
+        }
+        return this.sign < 0 ? -Infinity : Infinity;
+      }
+      return this.inner.toNumber();
+    }
+
+    valueOf() { return this.toNumber(); }
+    toString() { return toCore(this).toString(); }
+    toJSON() { return toCore(this).toJSON(); }
+  }
+
+  // ── Curried hyperop methods (arrow, hyper_log, hyper_root) ──────────────
+  function wrapResult(val) {
+    if (val instanceof CoreMetaNum) return fromCore(val);
+    if (typeof val === "function") {
+      return function () {
+        var coreArgs = new Array(arguments.length);
+        for (var i = 0; i < arguments.length; i++) {
+          var a = arguments[i];
+          coreArgs[i] = a instanceof MetaNum ? toCore(a) : a;
+        }
+        return wrapResult(val.apply(this, coreArgs));
+      };
+    }
+    return val;
+  }
+
+  // Auto-forward all remaining ~420 prototype methods from CoreMetaNum
+  var coreProtoKeys = Object.keys(CoreMetaNum.prototype);
+  for (var ki = 0; ki < coreProtoKeys.length; ki++) {
+    var key = coreProtoKeys[ki];
+    if (key === "constructor" || key in MetaNum.prototype) continue;
+    (function (methodName) {
+      MetaNum.prototype[methodName] = function () {
+        var coreSelf = toCore(this);
+        var coreArgs = new Array(arguments.length);
+        for (var j = 0; j < arguments.length; j++) {
+          var a = arguments[j];
+          coreArgs[j] = a instanceof MetaNum ? toCore(a) : a;
+        }
+        return wrapResult(coreSelf[methodName].apply(coreSelf, coreArgs));
+      };
+    })(key);
+  }
+
+  // ── Constants ───────────────────────────────────────────────────────────
+  var T_ZERO = new MetaNum(0, 0, 0, 0, null, _INTERNAL);
+  var T_ONE = new MetaNum(0, 1, 0, 1, null, _INTERNAL);
+  var T_NEG_ONE = new MetaNum(0, -1, 0, 1, null, _INTERNAL);
+  var T_TWO = new MetaNum(0, 1, 0, 2, null, _INTERNAL);
+  var T_TEN = new MetaNum(0, 1, 0, 10, null, _INTERNAL);
+  var T_NAN = new MetaNum(0, NaN, 0, NaN, null, _INTERNAL);
+  var T_POS_INF = new MetaNum(0, 1, Infinity, Infinity, null, _INTERNAL);
+  var T_NEG_INF = new MetaNum(0, -1, Infinity, Infinity, null, _INTERNAL);
+
+  MetaNum.ZERO = T_ZERO;
+  MetaNum.ONE = T_ONE;
+  MetaNum.NEGATIVE_ONE = T_NEG_ONE;
+  MetaNum.TWO = T_TWO;
+  MetaNum.TEN = T_TEN;
+  MetaNum.NaN = T_NAN;
+  MetaNum.POSITIVE_INFINITY = T_POS_INF;
+  MetaNum.NEGATIVE_INFINITY = T_NEG_INF;
+  MetaNum.infinity = T_POS_INF;
+
+  // Forward static constants and static methods from CoreMetaNum
+  var coreStaticKeys = Object.keys(CoreMetaNum);
+  for (var si = 0; si < coreStaticKeys.length; si++) {
+    var sk = coreStaticKeys[si];
+    if (sk in MetaNum) continue;
+    var sv = CoreMetaNum[sk];
+    if (sv instanceof CoreMetaNum) {
+      MetaNum[sk] = fromCore(sv);
+    } else if (typeof sv === "function") {
+      (function (staticName) {
+        MetaNum[staticName] = function () {
+          var coreArgs = new Array(arguments.length);
+          for (var j = 0; j < arguments.length; j++) {
+            var a = arguments[j];
+            coreArgs[j] = a instanceof MetaNum ? toCore(a) : a;
+          }
+          return wrapResult(CoreMetaNum[staticName].apply(CoreMetaNum, coreArgs));
+        };
+      })(sk);
+    } else {
+      MetaNum[sk] = sv;
+    }
+  }
+
+  // Fast static wrappers for Tier-0 parity methods
+  var fastStatics = [
+    "isPos", "isNeg", "isInt", "isNan", "isZero", "sgn", "recip", "fmod",
+    "log2", "pLog10", "absLog10", "pow10", "pow_base", "sqr", "square", "trunc",
+    "clamp", "clampMin", "clampMax", "cmpabs", "minabs", "maxabs",
+    "sin", "cos", "tan", "asin", "acos", "atan", "sinh", "cosh", "tanh", "asinh", "acosh", "atanh"
+  ];
+  for (var fi = 0; fi < fastStatics.length; fi++) {
+    (function (fnName) {
+      MetaNum[fnName] = function (x) {
+        var args = new Array(arguments.length - 1);
+        for (var j = 1; j < arguments.length; j++) args[j - 1] = arguments[j];
+        return coerce(x)[fnName].apply(coerce(x), args);
+      };
+    })(fastStatics[fi]);
+  }
+
+  MetaNum.Core = CoreMetaNum;
+  MetaNum.TierNum = MetaNum; // backwards-compat alias
+  MetaNum.PLUS_VERSION = "0.2.0";
 
   if (typeof module !== "undefined" && module.exports) {
     module.exports = MetaNum;
   } else {
-    globalScope.MetaNumPlus = MetaNum;
+    globalScope.MetaNum = MetaNum;
   }
 })(typeof globalThis !== "undefined" ? globalThis : typeof window !== "undefined" ? window : global);

@@ -2,8 +2,9 @@
 
 const assert = require("assert");
 const { performance } = require("perf_hooks");
-const MetaNum = require("./metanum-plus.js");
-const TierNum = require("./metanum-tier0.js");
+const CoreMetaNum = require("./metanum.js");
+const TierNum = require("./metanum-plus.js");
+const MetaNum = CoreMetaNum;
 
 let passed = 0;
 let failed = 0;
