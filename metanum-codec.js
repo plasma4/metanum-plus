@@ -69,6 +69,11 @@
       core.layer = layer;
       return MetaNum.fromCore(core);
     }
+    // A Tier-0 plain value is written as its decimal: read it as that double.
+    // (Going through the core parser stores the reciprocal of a sub-unit
+    // number and changed about 7% of them by one ulp.)
+    var plain = Number(s);
+    if (s !== "" && isFinite(plain) && (plain !== 0 || !/[1-9]/.test(s.replace(/[eE].*$/, "")))) return MetaNum.from(plain);
     return new MetaNum(s);
   }
 

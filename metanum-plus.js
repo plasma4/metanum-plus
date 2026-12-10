@@ -35,6 +35,15 @@
   var LN10 = Math.LN10;
   var LN2 = Math.LN2;
 
+  var PLAIN_DECIMAL = /^[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?$/;
+  // Tier-0 spellings above the plain range: "E500", "E-400.5" (10^-400.5), "EE20.09", "E^6 21.32"
+  var NUM_TOKEN = "\\d+(?:\\.\\d+)?(?:e[-+]?\\d+)?";
+  var TIER0_E_REPEAT = new RegExp("^(-?)(E{1,3})(-?" + NUM_TOKEN + ")$");
+  var TIER0_E_COUNT = new RegExp("^(-?)E\\^(\\d+) (" + NUM_TOKEN + ")$");
+  function tryParseJSON(text) {
+    try { return JSON.parse(text); } catch (e) { return null; }
+  }
+
   function makeFlat(sign, eLayer, mag) {
     return new MetaNum(0, sign, eLayer, mag, null, _INTERNAL);
   }
@@ -243,7 +252,9 @@
       var res =
         input instanceof MetaNum
           ? input
-          : fromCore(input2 !== undefined ? new CoreMetaNum(input, input2, input3) : input);
+          : typeof input === "string" && input2 === undefined
+            ? MetaNum.fromString(input) // same exact reading as fromString (plain decimals, Tier-0 E forms)
+            : fromCore(input2 !== undefined ? new CoreMetaNum(input, input2, input3) : input);
       this.tier = res.tier;
       this.sign = res.sign;
       this.eLayer = res.eLayer;
@@ -257,8 +268,43 @@
     static fromCore(m) { return fromCore(m); }
     static fromMetaNum(m) { return fromCore(m); }
     static fromNumber(n) { return coerce(n); }
-    static fromString(s) { return fromCore(CoreMetaNum.fromString(s)); }
-    static fromJSON(j) { return fromCore(CoreMetaNum.fromJSON(j)); }
+    static fromString(s) {
+      if (typeof s === "string") {
+        var t = s.trim();
+        // A plain decimal is read as the double it names. The core stores a
+        // value below 1 as its reciprocal, and 1/(1/x) is not always x, so the
+        // detour through it changed about 7% of sub-unit doubles by one ulp.
+        if (PLAIN_DECIMAL.test(t)) {
+          var n = Number(t);
+          // Finite and not an underflow: "1e-500" is 0 as a double but not as a MetaNum
+          if (isFinite(n) && (n !== 0 || !/[1-9]/.test(t.replace(/[eE].*$/, "")))) return coerce(n);
+        }
+        // Tier-0 spellings written by toString(): "E<mag>", "EE<mag>", "E^n <mag>"
+        var er = TIER0_E_REPEAT.exec(t), ec = er ? null : TIER0_E_COUNT.exec(t);
+        if (er || ec) {
+          var layers = er ? er[2].length : Number(ec[2]);
+          var magE = Number(er ? er[3] : ec[3]);
+          if (isFinite(magE) && layers >= 1 && (magE >= 0 || layers === 1)) {
+            var flat = normalizeFlat((er || ec)[1] === "-" ? -1 : 1, layers, magE);
+            // Only when the text is already in normal form; otherwise let the
+            // core decide what it means.
+            if (flat.tier === 0 && flat.eLayer === layers && flat.mag === magE) return flat;
+          }
+        }
+      }
+      return fromCore(CoreMetaNum.fromString(s));
+    }
+    static fromJSON(j) {
+      var o = typeof j === "string" ? tryParseJSON(j) : j;
+      // Sub-unit plain doubles as toJSON() writes them: { sign: ±1, array: [[v]] } with 0 < v < 1
+      if (o && typeof o === "object" && !Array.isArray(o) && Array.isArray(o.array) && o.array.length === 1 &&
+          Array.isArray(o.array[0]) && o.array[0].length === 1 && !o.layer &&
+          typeof o.array[0][0] === "number" && o.array[0][0] > 0 && o.array[0][0] < 1 &&
+          (o.sign === 1 || o.sign === -1)) {
+        return coerce(o.sign * o.array[0][0]);
+      }
+      return fromCore(CoreMetaNum.fromJSON(j));
+    }
     static fromObject(o) { return fromCore(CoreMetaNum.fromObject(o)); }
     static fromArray(a, s, l) { return fromCore(CoreMetaNum.fromArray(a, s, l)); }
     static fromBigInt(b) { return fromCore(CoreMetaNum.fromBigInt(b)); }
@@ -916,8 +962,39 @@
     }
 
     valueOf() { return this.toNumber(); }
-    toString() { return toCore(this).toString(); }
-    toJSON() { return toCore(this).toJSON(); }
+
+    // Exact text: MetaNum.fromString(x.toString()) is x, to the last bit. It
+    // never rounds; use format() / createFormatter() for display.
+    toString() {
+      if (this.tier === 0) {
+        if (isNaN(this.sign)) return "NaN";
+        if (this.sign === 0) return "0";
+        if (!isFinite(this.mag)) return this.sign < 0 ? "-Infinity" : "Infinity";
+        var neg = this.sign < 0 ? "-" : "";
+        var text;
+        if (this.eLayer === 0) text = neg + String(this.mag);
+        else if (this.eLayer <= 3) text = neg + "EEE".slice(0, this.eLayer) + String(this.mag);
+        else text = neg + "E^" + this.eLayer + " " + String(this.mag);
+        var back = MetaNum.fromString(text);
+        if (back.tier === 0 && back.sign === this.sign && back.eLayer === this.eLayer && back.mag === this.mag) return text;
+        // Not in normal form (built by hand): the canonical codec spelling
+        return "M0:" + this.sign + ":" + this.eLayer + ":" + this.mag;
+      }
+      return this.inner.toExactString();
+    }
+    // The base MetaNum spelling, rounded to 6-8 significant digits.
+    toRoundedString() { return toCore(this).toString(); }
+
+    toJSON() {
+      // A plain double below 1 is written as itself. The core form holds its
+      // reciprocal, which does not always invert back to the same double.
+      if (this.tier === 0 && this.eLayer === 0 && this.sign !== 0 && !isNaN(this.sign) &&
+          this.mag < 1 && CoreMetaNum.serializeMode === 0) {
+        return { sign: this.sign, array: [[this.mag]], layer: 0 };
+      }
+      if (CoreMetaNum.serializeMode !== 0) return this.toString();
+      return toCore(this).toJSON();
+    }
 
     // ── Guarded hyperop overrides (resolving K01, K02, K04, K05 in MetaNum+) ──
     arrow(arrows) {

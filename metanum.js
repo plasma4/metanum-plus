@@ -6145,6 +6145,49 @@
     return this.toString();
   };
 
+  // toString() prints a readable, rounded spelling (6 to 8 significant digits,
+  // and above arrow level 23 one merged "cAaN" count). toExactString() prints
+  // the same spellings with every digit, and checks that the text reads back
+  // as the identical stored value. `_exactDigits` switches the digit count for
+  // the duration of one toExactString() call, including nested toString()s.
+  var _exactDigits = false;
+  function tsDigits(value, places) {
+    return _exactDigits ? String(value) : decimalPlaces(value, places);
+  }
+  function sameStored(a, b) {
+    if (a.sign !== b.sign || a.layer !== b.layer || a.array.length !== b.array.length) return false;
+    for (var i = 0; i < a.array.length; i++) {
+      var ra = a.array[i], rb = b.array[i];
+      if (ra.length !== rb.length) return false;
+      for (var j = 0; j < ra.length; j++) if (ra[j] !== rb[j]) return false;
+    }
+    return true;
+  }
+  function readsBackAs(text, x) {
+    try { return sameStored(Q.fromString(text), x); } catch (e) { return false; }
+  }
+
+  // A string that MetaNum.fromString() reads back as exactly this value: same
+  // sign, layer and array, to the last bit. It is the toString() spelling with
+  // full digits whenever that reads back exactly; a sub-unit value may fall
+  // back to "<reciprocal>⁻¹", and anything else to the JSON object text, which
+  // fromString() also accepts. Use toString() / format() for display.
+  P.toExactString = function () {
+    if (this.isNaN()) return "NaN";
+    if (this.isInfinite()) return this.sign < 0 ? "-Infinity" : "Infinity";
+    var prev = _exactDigits, text;
+    _exactDigits = true;
+    try { text = this.toString(); } finally { _exactDigits = prev; }
+    if (readsBackAs(text, this)) return text;
+    if (this.sign === 2 || this.sign === -2) {
+      var inv = this.clone();
+      inv.sign = 1;
+      var recipText = (this.sign === -2 ? "-" : "") + inv.toExactString() + "\u207B\u00B9";
+      if (readsBackAs(recipText, this)) return recipText;
+    }
+    return JSON.stringify({ sign: this.sign, array: this.array, layer: this.layer });
+  };
+
   P.toString = function () {
     function formatCount(pattern, count) {
       return count >= 4 ? pattern + "^" + count : pattern.repeat(count);
@@ -6176,7 +6219,7 @@
         if (Math.abs(coeff - Math.round(coeff)) < 1e-12 && Math.round(coeff) <= Number.MAX_SAFE_INTEGER) {
           coeffStr = String(Math.round(coeff));
         } else {
-          coeffStr = decimalPlaces(coeff, 8);
+          coeffStr = tsDigits(coeff, 8);
         }
         return coeffStr + "Aa" + level;
       }
@@ -6203,7 +6246,7 @@
       if (isSimple(num)) {
         var val = num.toNumber();
         if (isFinite(val) && val !== 0) {
-          return val.toExponential(6).replace(/\+/g, '');
+          return _exactDigits ? String(val) : val.toExponential(6).replace(/\+/g, '');
         }
       }
       if (num.layer === 0 && num.array.length === 1) {
@@ -6216,7 +6259,7 @@
           }
           var mant = Math.pow(10, m % 1);
           var exp = Math.floor(m);
-          return mant.toPrecision(6).replace(/0+$/, '').replace(/\.$/, '') + "E" + exp;
+          return (_exactDigits ? String(mant) : mant.toPrecision(6).replace(/0+$/, '').replace(/\.$/, '')) + "E" + exp;
         }
       }
       // Fallback: use native toString
@@ -6248,7 +6291,7 @@
           var frac = expVal - Math.floor(expVal);
           var mantissa = Math.pow(10, 1 - frac);
           var intExp = Math.floor(expVal) + 1;
-          var mantStr = mantissa.toPrecision(6).replace(/0+$/, '').replace(/\.$/, '');
+          var mantStr = _exactDigits ? String(mantissa) : mantissa.toPrecision(6).replace(/0+$/, '').replace(/\.$/, '');
           return mantStr + "E-" + intExp;
         }
       }
@@ -6448,7 +6491,7 @@
           if (Math.abs(coeff - Math.round(coeff)) < 1e-12 && Math.round(coeff) <= Number.MAX_SAFE_INTEGER) {
             coeffStr = String(Math.round(coeff));
           } else {
-            coeffStr = decimalPlaces(coeff, 8);
+            coeffStr = tsDigits(coeff, 8);
           }
           return coeffStr + "Aa" + level;
         }
@@ -6463,7 +6506,7 @@
             result += letter.repeat(r0[j]);
           }
         }
-        result += decimalPlaces(r0[0], 6);
+        result += tsDigits(r0[0], 6);
         return result;
       }
 
@@ -6481,7 +6524,7 @@
           result += r0[j] + "Aa" + j + " ";
         }
       }
-      result += decimalPlaces(r0[0], 6);
+      result += tsDigits(r0[0], 6);
       return result;
     }
 
@@ -6509,7 +6552,7 @@
         }
         var finOps = formatFiniteOps(this.array[0]);
         var hasAa = finOps && finOps.indexOf("Aa") !== -1;
-        var baseNum = hasAa ? "" : decimalPlaces(this.array[0][0], 6);
+        var baseNum = hasAa ? "" : tsDigits(this.array[0][0], 6);
         var tokStr = tokens.join(" ");
         if (tokStr !== "" && (finOps !== "" || baseNum !== "")) tokStr += " ";
         return tokStr + (finOps ? finOps : "") + baseNum;
@@ -6564,7 +6607,7 @@
         var finOps = formatFiniteOps(this.array[0]);
         var hasAa = finOps && finOps.indexOf("Aa") !== -1;
         var prefix = useExclaim ? "!" : "";
-        var baseNum = (useExclaim || hasAa) ? "" : decimalPlaces(this.array[0][0], 6);
+        var baseNum = (useExclaim || hasAa) ? "" : tsDigits(this.array[0][0], 6);
         // Tokens carrying an explicit "^count" are space-separated (same rule
         // as formatFiniteOps) so the parser can tell the count from the
         // trailing base digits: "Ijj^8 Iji^8 … Iib^8 10", not "Iib^810".
