@@ -223,14 +223,134 @@
     return terms.join("+");
   }
 
+  /**
+   * Parse an FGH (`f_α(n)`), Hardy (`H_α(n)`), or SGH (`g_α(n)`) string in
+   * ASCII, Unicode, or LaTeX back into a `MetaNum`.
+   *
+   * Supported examples:
+   *   - `f_{0}(42)`                     -> 42
+   *   - `f_{2}(500)`                    -> 1e500
+   *   - `f_{3}(100)` / `H_{ω³}(100)`    -> F100
+   *   - `f_{4}(10)`  / `H_{\omega^{4}}(10)` -> 10{3}10 (G-level)
+   *   - `f_{ω}(10)`  / `f_{w}(10)`      -> 10{ω}10 (aperiote)
+   *   - `f_{ω+1}(10)` / `f_{\omega+1}(10)` -> 10{ω+1}10 (expande)
+   *   - `f_{ω^2}(10)` / `f_{ω²}(10)`    -> CoreMetaNum([[10], [1, 0, 1]])
+   *   - `f_{ε₀}(99)` / `f_{e_0}(99)` / `f_{\varepsilon_0}(99)` -> 1ε99
+   */
+  function normalizeOrdinalInput(raw) {
+    var s = String(raw || "").trim();
+    // Convert LaTeX and Unicode symbols to canonical ASCII form
+    s = s.replace(/\\varepsilon_?\{?0\}?|ε₀|ε_0|e_0/g, "e0");
+    s = s.replace(/\\omega|ω/g, "w");
+    s = s.replace(/\\cdot\s*|·/g, "*");
+    // Convert Unicode superscripts to ^digits
+    s = s.replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]+/g, function (m) {
+      var digits = "";
+      for (var i = 0; i < m.length; i++) {
+        var idx = SUP_DIGITS.indexOf(m[i]);
+        digits += idx >= 0 ? String(idx) : m[i];
+      }
+      return "^" + digits;
+    });
+    // Strip braces around exponents like w^{3} -> w^3
+    s = s.replace(/\^\{([^}]+)\}/g, "^($1)");
+    s = s.replace(/\s+/g, "");
+    return s;
+  }
+
+  function parseHierarchy(str) {
+    var raw = String(str || "").trim();
+    var neg = false;
+    if (raw.charAt(0) === "-") {
+      neg = true;
+      raw = raw.slice(1).trim();
+    }
+    if (raw === "NaN") return MetaNum.NaN;
+    if (raw === "Infinity") return neg ? MetaNum.NEGATIVE_INFINITY : MetaNum.POSITIVE_INFINITY;
+
+    var m = raw.match(/^([fHg])_\{?([^()]+?)\}?\(([^)]+)\)$/);
+    if (!m) return MetaNum.NaN;
+
+    var fnSym = m[1];
+    var ordRaw = normalizeOrdinalInput(m[2]);
+    var argVal = Number(m[3].trim());
+    if (!isFinite(argVal)) return MetaNum.NaN;
+
+    var res;
+    if (ordRaw === "e0") {
+      // f_{ε₀}(n) -> layer = n
+      res = MetaNum.fromCore(new MetaNum.Core([[10]], 1, Math.max(1, Math.floor(argVal))));
+    } else if (/^\d+$/.test(ordRaw)) {
+      var k = parseInt(ordRaw, 10);
+      if (k === 0) {
+        res = MetaNum.from(argVal);
+      } else if (k === 1) {
+        res = MetaNum.from(argVal * 2);
+      } else if (k === 2) {
+        res = MetaNum.fromComponents(1, 1, argVal);
+      } else if (k === 3) {
+        res = MetaNum.TEN.tetr(argVal);
+      } else {
+        res = MetaNum.TEN.arrow(k - 1)(argVal);
+      }
+    } else {
+      // Hardy H_{ω^k}(n) corresponds to FGH f_k(n)
+      var hhMatch = fnSym === "H" ? ordRaw.match(/^w\^\(?(\d+)\)?$/) : null;
+      if (hhMatch) {
+        var hk = parseInt(hhMatch[1], 10);
+        if (hk === 3) {
+          res = MetaNum.TEN.tetr(argVal);
+        } else if (hk >= 4) {
+          res = MetaNum.TEN.arrow(hk - 1)(argVal);
+        } else {
+          res = MetaNum.fromComponents(1, 1, argVal);
+        }
+      } else if (/^w\^\(w/.test(ordRaw) || /^w\^w/.test(ordRaw)) {
+        // Tower of omegas -> layer >= 1
+        var towerDepth = (ordRaw.match(/w\^/g) || []).length;
+        res = MetaNum.fromCore(new MetaNum.Core([[argVal], [1, 1]], 1, Math.max(1, towerDepth)));
+      } else {
+        // Cantor Normal Form polynomial in w: sum of w^p * c
+        var terms = ordRaw.split("+");
+        var row = [1]; // row[0] = count
+        for (var i = 0; i < terms.length; i++) {
+          var term = terms[i];
+          if (!term) continue;
+          if (/^\d+$/.test(term)) {
+            row[1] = (row[1] || 0) + parseInt(term, 10);
+          } else {
+            var wm = term.match(/^w(?:\^\(?(\d+)\)?)?(?:\*(\d+))?$/);
+            if (wm) {
+              var deg = wm[1] ? parseInt(wm[1], 10) : 1;
+              var coeff = wm[2] ? parseInt(wm[2], 10) : 1;
+              var slot = deg + 1;
+              while (row.length <= slot) row.push(0);
+              row[slot] = (row[slot] || 0) + coeff;
+            }
+          }
+        }
+        if (row.length <= 1) return MetaNum.NaN;
+        if (row.length === 2 && row[1] === 1) {
+          res = MetaNum.TEN.aperiote(argVal);
+        } else {
+          res = MetaNum.fromCore(new MetaNum.Core([[argVal], row], 1, 0));
+        }
+      }
+    }
+
+    return neg ? res.neg() : res;
+  }
+
   var api = {
     formatHierarchy: formatHierarchy,
+    parseHierarchy: parseHierarchy,
     maximize: maximize,
     hereditaryOrdinal: hereditaryOrdinal
   };
 
   MetaNum.prototype.toHierarchy = function (opts) { return formatHierarchy(this, opts); };
   MetaNum.formatHierarchy = formatHierarchy;
+  MetaNum.parseHierarchy = parseHierarchy;
   MetaNum.maximize = maximize;
   MetaNum.hereditaryOrdinal = hereditaryOrdinal;
 

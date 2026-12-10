@@ -129,5 +129,46 @@ check("K01/K02/K04/K05 guards hold in MetaNum+", () => {
   assert.ok(ep15.lt(ep25), "epsilonate(10, 1.5) must be < epsilonate(10, 2.5)");
 });
 
+// ── 5. Tier-1 Zero-GC Saturation & Fast Fractional Arrow ──────────────────
+check("Tier-1 zero-GC saturation returns dominant operand without cloning", () => {
+  const t1 = MetaNum.fromCore(new MetaNum.Core([[10], [1, 1], [1, 0, 1]], 1, 0));
+  const t2 = MetaNum.fromCore(new MetaNum.Core([[20], [1, 1], [2, 0, 1]], 1, 0));
+  assert.strictEqual(t1.add(t2), t2, "t1.add(t2) should return t2 directly (zero-GC)");
+  assert.strictEqual(t2.add(t1), t2, "t2.add(t1) should return t2 directly (zero-GC)");
+  assert.strictEqual(t1.mul(t2), t2, "t1.mul(t2) should return t2 directly (zero-GC)");
+  assert.strictEqual(t2.sub(t1), t2, "t2.sub(t1) should return t2 directly (zero-GC)");
+  assert.ok(t2.sub(t2).isZero(), "t2.sub(t2) should equal 0");
+});
+
+check("Fast fractional arrow matches core and accelerates megaLevel", () => {
+  const fast = MetaNum.TEN.arrow(2.5)(4);
+  const core = MetaNum.fromCore(MetaNum.Core.TEN.arrow(2.5)(4));
+  assert.ok(fast.eq(core) || Math.abs(fast.toRank() - core.toRank()) < 1e-6, `Mismatch: ${fast} vs ${core}`);
+
+  const t325 = MetaNum.TEN.arrow(3.25)(5);
+  assert.ok(Math.abs(megaLevel(t325, 10, 5).toNumber() - 3.25) < 1e-3);
+});
+
+// ── 6. Bidirectional Hierarchy Parsing (ASCII / Unicode / LaTeX) ──────────
+check("parseHierarchy parses FGH, Hardy, and SGH in ASCII, Unicode, and LaTeX", () => {
+  const { formatHierarchy, parseHierarchy } = require("./metanum-ordinals.js");
+  assert.ok(parseHierarchy("f_{0}(42)").eq(42));
+  assert.ok(parseHierarchy("f_{2}(500)").eq("1e500"));
+  assert.ok(parseHierarchy("f_{3}(100)").eq(MetaNum.TEN.tetr(100)));
+  assert.ok(parseHierarchy("H_{ω³}(100)").eq(MetaNum.TEN.tetr(100)));
+  assert.ok(parseHierarchy("H_{\\omega^{3}}(100)").eq(MetaNum.TEN.tetr(100)));
+  assert.ok(parseHierarchy("f_{4}(10)").eq(MetaNum.TEN.arrow(3)(10)));
+  assert.ok(parseHierarchy("f_{ω}(10)").gt(MetaNum.TEN.arrow(5)(10)));
+  assert.ok(parseHierarchy("f_{w+1}(10)").gt(parseHierarchy("f_{w}(10)")));
+  assert.ok(parseHierarchy("f_{\\varepsilon_0}(99)").gt(MetaNum.from("1ε50")));
+  // Round-trip formatHierarchy -> parseHierarchy preserves regime ordering
+  const samples = [MetaNum.from(42), MetaNum.from("1e500"), MetaNum.from("F100"), MetaNum.from("G10"), MetaNum.from("1ε50")];
+  for (let i = 1; i < samples.length; i++) {
+    const pPrev = parseHierarchy(formatHierarchy(samples[i - 1], { style: "latex" }));
+    const pCurr = parseHierarchy(formatHierarchy(samples[i], { style: "latex" }));
+    assert.ok(pCurr.gt(pPrev), `Expected monotone hierarchy parse at index ${i}: ${pPrev} < ${pCurr}`);
+  }
+});
+
 console.log(`MetaNum+ Round 4 tests: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

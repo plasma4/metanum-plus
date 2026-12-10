@@ -8666,7 +8666,7 @@
           return x;
         }
         x.array = [[isNaN(input) ? NaN : Infinity]];
-        x.sign = 1;
+        x.sign = input < 0 ? -1 : 1;
         x.layer = 0;
         return x;
       }

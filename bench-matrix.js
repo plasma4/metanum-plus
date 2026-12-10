@@ -22,6 +22,7 @@ const TierNum = require("./metanum-plus.js");
 const Codec = require("./metanum-codec.js");
 const { createFormatter } = require("./metanum-format.js");
 const { megaLog, megaRoot, megaLevel } = require("./metanum-inverse.js");
+const { formatHierarchy, parseHierarchy } = require("./metanum-ordinals.js");
 const MetaNum = CoreMetaNum;
 const { createDefaultScorer } = require("./metanum-scorer.js");
 
@@ -113,6 +114,7 @@ const mulMatrix = runLatencyMatrix("mul", 6000);
 const cmpMatrix = runLatencyMatrix("cmp", 10000);
 
 // ── 2. Allocation / GC Pressure (bytes/op) ────────────────────────────────
+const _terr3T = TierNum.from(MetaNum.TERR3);
 const allocRows = [
   { name: "add (plain + plain)", fnM: () => REGIMES[5].m.add(REGIMES[6].m), fnT: () => REGIMES[5].t.add(REGIMES[6].t) },
   { name: "add (1e500 + 1e500)", fnM: () => REGIMES[8].m.add(REGIMES[8].m), fnT: () => REGIMES[8].t.add(REGIMES[8].t) },
@@ -122,27 +124,41 @@ const allocRows = [
   { name: "mul (1e500 * 1e500)", fnM: () => REGIMES[8].m.mul(REGIMES[8].m), fnT: () => REGIMES[8].t.mul(REGIMES[8].t) },
   { name: "mul (F100 * ee500 sat)", fnM: () => REGIMES[12].m.mul(REGIMES[10].m), fnT: () => REGIMES[12].t.mul(REGIMES[10].t) },
   { name: "mul (1e500 * 1.05 raw-num)", fnM: () => REGIMES[8].m.mul(1.05), fnT: () => REGIMES[8].t.mul(1.05) },
-  { name: "cmp (1e500 vs ee500)", fnM: () => REGIMES[8].m.cmp(REGIMES[10].m), fnT: () => REGIMES[8].t.cmp(REGIMES[10].t) }
+  { name: "cmp (1e500 vs ee500)", fnM: () => REGIMES[8].m.cmp(REGIMES[10].m), fnT: () => REGIMES[8].t.cmp(REGIMES[10].t) },
+  { name: "add (TERR3 + TERR3 sat)", fnM: () => MetaNum.TERR3.add(MetaNum.TERR3), fnT: () => _terr3T.add(_terr3T) },
+  { name: "mul (TERR3 * TERR3 sat)", fnM: () => MetaNum.TERR3.mul(MetaNum.TERR3), fnT: () => _terr3T.mul(_terr3T) }
 ].map((item) => {
   const bM = measureBytesPerOp(item.fnM, 4000);
   const bT = measureBytesPerOp(item.fnT, 4000);
   return { name: item.name, bytesM: bM, bytesT: bT };
 });
 
-// ── 2b. Inverses, Formatter & Codec Latency Matrix ────────────────────────
+// ── 2b. Complex Ops, Inverses, Formatter & Codec Latency Matrix ───────────
 const _benchFmt = createFormatter({ psiVariant: "prefixed", precision: 3 });
+const _tTetr55 = TierNum.TEN.tetr(5.5);
+const _tRoot33 = TierNum.from(3).tetr(3);
+const _tAper5 = TierNum.TEN.aperiote(5);
+const _tExp4 = TierNum.TEN.expande(4);
+const _tFrac25 = TierNum.TEN.arrow(2.5)(4);
 const inverseBench = [
   { name: "sqrt(1e500)", fn: () => REGIMES[8].t.sqrt(), check: () => REGIMES[8].t.sqrt().sqr().eq_tolerance(REGIMES[8].t, 1e-9), iters: 40000 },
   { name: "log10(ee500)", fn: () => REGIMES[10].t.log10(), check: () => REGIMES[10].t.log10().pow10().eq(REGIMES[10].t), iters: 50000 },
+  { name: "tetrate(10, 5.5)", fn: () => TierNum.TEN.tetr(5.5), check: () => TierNum.TEN.tetr(5.5).gt("F5"), iters: 4000 },
+  { name: "arrow(3)(4) [pentate]", fn: () => TierNum.TEN.arrow(3)(4), check: () => TierNum.TEN.arrow(3)(4).gt("F100"), iters: 2000 },
+  { name: "arrow(2.5)(4) [frac]", fn: () => TierNum.TEN.arrow(2.5)(4), check: () => TierNum.TEN.arrow(2.5)(4).gt(TierNum.TEN.arrow(2)(4)), iters: 2000 },
+  { name: "aperiote(10, 5)", fn: () => TierNum.TEN.aperiote(5), check: () => TierNum.TEN.aperiote(5).gt("G10"), iters: 1000 },
+  { name: "expande(10, 4)", fn: () => TierNum.TEN.expande(4), check: () => TierNum.TEN.expande(4).gt(_tAper5), iters: 1000 },
   { name: "slog(1e500)", fn: () => REGIMES[8].t.slog(), check: () => Math.abs(REGIMES[8].t.slog().toNumber() - 2.4312) < 0.01, iters: 4000 },
   { name: "slog(F10)", fn: () => REGIMES[11].t.slog(), check: () => Math.abs(REGIMES[11].t.slog().toNumber() - 10) < 1e-6, iters: 4000 },
-  { name: "hyper_log(10^^5.5, 10, 2)", fn: () => TierNum.TEN.tetr(5.5).hyper_log(10)(2), check: () => Math.abs(TierNum.TEN.tetr(5.5).hyper_log(10)(2).toNumber() - 5.5) < 1e-9, iters: 400 },
-  { name: "hyper_root(3^^3, 3, 2)", fn: () => TierNum.from(3).tetr(3).hyper_root(3)(2), check: () => Math.abs(TierNum.from(3).tetr(3).hyper_root(3)(2).toNumber() - 3) < 1e-6, iters: 400 },
-  { name: "inv_aperiote(10{ω}5, 10)", fn: () => TierNum.TEN.aperiote(5).inv_aperiote(10), check: () => TierNum.TEN.aperiote(5).inv_aperiote(10).eq(5), iters: 300 },
-  { name: "inv_expande(10{ω+1}4, 10)", fn: () => TierNum.TEN.expande(4).inv_expande(10), check: () => TierNum.TEN.expande(4).inv_expande(10).eq(4), iters: 300 },
-  { name: "megaLog(10^^5.5, 10, 2)", fn: () => megaLog(TierNum.TEN.tetr(5.5), 10, 2), check: () => Math.abs(megaLog(TierNum.TEN.tetr(5.5), 10, 2).toNumber() - 5.5) < 1e-9, iters: 400 },
-  { name: "megaLevel(10{2.5}4, 10, 4)", fn: () => megaLevel(TierNum.TEN.arrow(2.5)(4), 10, 4), check: () => Math.abs(megaLevel(TierNum.TEN.arrow(2.5)(4), 10, 4).toNumber() - 2.5) < 1e-3, iters: 100 },
+  { name: "hyper_log(10^^5.5, 10, 2)", fn: () => _tTetr55.hyper_log(10)(2), check: () => Math.abs(_tTetr55.hyper_log(10)(2).toNumber() - 5.5) < 1e-9, iters: 400 },
+  { name: "hyper_root(3^^3, 3, 2)", fn: () => _tRoot33.hyper_root(3)(2), check: () => Math.abs(_tRoot33.hyper_root(3)(2).toNumber() - 3) < 1e-6, iters: 400 },
+  { name: "inv_aperiote(10{ω}5, 10)", fn: () => _tAper5.inv_aperiote(10), check: () => _tAper5.inv_aperiote(10).eq(5), iters: 300 },
+  { name: "inv_expande(10{ω+1}4, 10)", fn: () => _tExp4.inv_expande(10), check: () => _tExp4.inv_expande(10).eq(4), iters: 300 },
+  { name: "megaLog(10^^5.5, 10, 2)", fn: () => megaLog(_tTetr55, 10, 2), check: () => Math.abs(megaLog(_tTetr55, 10, 2).toNumber() - 5.5) < 1e-9, iters: 400 },
+  { name: "megaLevel(10{2.5}4, 10, 4)", fn: () => megaLevel(_tFrac25, 10, 4), check: () => Math.abs(megaLevel(_tFrac25, 10, 4).toNumber() - 2.5) < 1e-3, iters: 400 },
   { name: "createFormatter(1e500)", fn: () => _benchFmt.format(REGIMES[8].t), check: () => _benchFmt.format(REGIMES[8].t) === "1.000e500", iters: 50000 },
+  { name: "formatHierarchy(TERR3)", fn: () => formatHierarchy(_terr3T, { style: "latex" }), check: () => formatHierarchy(_terr3T, { style: "latex" }).startsWith("f_"), iters: 20000 },
+  { name: "parseHierarchy(f_{ω+1}(10))", fn: () => parseHierarchy("f_{\\omega+1}(10)"), check: () => parseHierarchy("f_{\\omega+1}(10)").gt("G10"), iters: 20000 },
   { name: "toBase64/fromBase64(1e500)", fn: () => Codec.fromBase64(Codec.toBase64(REGIMES[8].t)), check: () => Codec.fromBase64(Codec.toBase64(REGIMES[8].t)).eq(REGIMES[8].t), iters: 30000 }
 ].map((inv) => ({
   name: inv.name,
@@ -271,12 +287,36 @@ const parityMatrix = REGIMES.map((ri, i) =>
   })
 );
 
-// ── 5. Worst-Case Large Arrays Benchmark ──────────────────────────────────
+// ── 5. Worst-Case Large Arrays & TERR3 Variants Benchmark ─────────────────
 const maxWidthRow = new Array(20).fill(8);
 maxWidthRow[0] = 1e10;
+
+// Build natural TERR3 variants (shifted coefficients, 20-row deep cascade, layer=3 tower)
+const terr3Shifted = MetaNum.TERR3.clone();
+terr3Shifted.array[0][0] = 12345.678;
+terr3Shifted.array[terr3Shifted.array.length - 1][0] += 3;
+
+const terr3DeepArr = MetaNum.TERR3.array.map((r) => r.slice());
+for (let k = 0; k < 9; k++) {
+  const row = new Array(terr3DeepArr.length + 1).fill(0);
+  row[0] = k + 2;
+  row[row.length - 1] = 1;
+  terr3DeepArr.push(row);
+}
+const terr3Deep = new MetaNum();
+terr3Deep.array = terr3DeepArr;
+terr3Deep.sign = 1;
+terr3Deep.layer = 0;
+
+const terr3Layer3 = MetaNum.TERR3.clone();
+terr3Layer3.layer = 3;
+
 const worstCases = [
   { name: "GRAHAMS_NUMBER (2 rows)", m: MetaNum.GRAHAMS_NUMBER },
   { name: "TERR3 (11 ordinal rows)", m: MetaNum.TERR3 },
+  { name: "TERR3 shifted (+coeffs)", m: terr3Shifted },
+  { name: "TERR3 deep (20 rows)", m: terr3Deep },
+  { name: "TERR3 tower (layer=3)", m: terr3Layer3 },
   { name: "20-col max finite arrow row", m: new MetaNum([maxWidthRow]) },
   { name: "!Aa10 (20-row cascade)", m: new MetaNum("!Aa10") }
 ].map((w) => {
@@ -289,6 +329,7 @@ const worstCases = [
     cmpNs: measureNs(() => w.m.cmp(w.m), 20000),
     cloneNs: measureNs(() => w.m.clone(), 20000),
     addSatNs: measureNs(() => t.add(f100), 30000),
+    addPlusSelfNs: measureNs(() => t.add(t), 20000),
     addSameNs: measureNs(() => w.m.add(w.m), 10000),
     toStrNs: measureNs(() => w.m.toString(), 2000)
   };
@@ -403,6 +444,7 @@ const worstHtml = worstCases
       <td style="background:${oklchLatency(w.cmpNs)}">${w.cmpNs.toFixed(0)} ns</td>
       <td style="background:${oklchLatency(w.cloneNs)}">${w.cloneNs.toFixed(0)} ns</td>
       <td style="background:${oklchLatency(w.addSatNs)}">${w.addSatNs.toFixed(0)} ns</td>
+      <td style="background:${oklchLatency(w.addPlusSelfNs)}">${w.addPlusSelfNs.toFixed(0)} ns</td>
       <td style="background:${oklchLatency(w.addSameNs)}">${w.addSameNs.toFixed(0)} ns</td>
       <td style="background:${oklchLatency(w.toStrNs / 10)}">${w.toStrNs.toFixed(0)} ns</td>
     </tr>`)
@@ -494,7 +536,7 @@ const html = `<!doctype html>
     <h2>7. Worst-Case Large Arrays <span class="hint">(multi-row ordinal cascades &amp; max-width rows)</span></h2>
     <div class="table-wrap">
       <table>
-        <thead><tr><th>Structure</th><th>Shape</th><th>cmp</th><th>clone</th><th>MetaNum+ add(F100)</th><th>Core add(self)</th><th>toString</th></tr></thead>
+        <thead><tr><th>Structure</th><th>Shape</th><th>cmp</th><th>clone</th><th>MetaNum+ add(F100)</th><th>MetaNum+ add(self)</th><th>Core add(self)</th><th>toString</th></tr></thead>
         <tbody>${worstHtml}</tbody>
       </table>
     </div>
@@ -522,9 +564,9 @@ for (const inv of inverseBench) {
   const tStr = inv.ns >= 1000 ? (inv.ns / 1000).toFixed(1) + " µs" : inv.ns.toFixed(0) + " ns";
   console.log(`  ${inv.name.padEnd(28)} ${tStr.padStart(9)}  ${inv.ok ? "PASS" : "FAIL"}`);
 }
-console.log("\nWorst-Case Large Arrays:");
+console.log("\nWorst-Case Large Arrays & TERR3 Variants:");
 for (const w of worstCases) {
-  console.log(`  ${w.name.padEnd(28)} cmp:${w.cmpNs.toFixed(0).padStart(4)}ns  clone:${w.cloneNs.toFixed(0).padStart(4)}ns  T0-sat:${w.addSatNs.toFixed(0).padStart(3)}ns  addSelf:${w.addSameNs.toFixed(0).padStart(4)}ns  toStr:${w.toStrNs.toFixed(0).padStart(6)}ns`);
+  console.log(`  ${w.name.padEnd(28)} cmp:${w.cmpNs.toFixed(0).padStart(4)}ns  clone:${w.cloneNs.toFixed(0).padStart(4)}ns  T0-sat:${w.addSatNs.toFixed(0).padStart(3)}ns  PlusSelf:${w.addPlusSelfNs.toFixed(0).padStart(4)}ns  CoreSelf:${w.addSameNs.toFixed(0).padStart(4)}ns  toStr:${w.toStrNs.toFixed(0).padStart(6)}ns`);
 }
 console.log("\nAllocation (bytes/op):");
 for (const r of allocRows) {

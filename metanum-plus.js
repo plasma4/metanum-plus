@@ -44,6 +44,7 @@
   }
 
   var _INTERNAL = {};
+  var _theta0Cache = new Map();
 
   function normalizeFlat(sign, eLayer, mag) {
     if (isNaN(sign) || isNaN(mag) || isNaN(eLayer)) return T_NAN;
@@ -180,7 +181,7 @@
   function isHugeTier1(t) {
     if (t.tier !== 1) return false;
     var m = t.inner;
-    return m.sign === 1 && (m.layer > 0 || m.array.length > 1 || m.array[0].length >= 3);
+    return m.sign === 1 && isFinite(m.layer) && (m.layer > 0 || m.array.length > 1 || m.array[0].length >= 3);
   }
 
   function isTinySubTier1(t) {
@@ -388,6 +389,7 @@
         if (isHugeTier1(this) && isFinite(other)) return 1;
       }
       var o = coerce(other);
+      if (this === o) return this.isNaN() ? NaN : 0;
       if (this.tier === 0 && o.tier === 0) {
         if (isNaN(this.sign) || isNaN(o.sign)) return NaN;
         if (this.sign !== o.sign) return this.sign > o.sign ? 1 : -1;
@@ -473,6 +475,10 @@
       }
       if (this.tier === 0 && isHugeTier1(o) && this.isFinite()) return o;
       if (o.tier === 0 && isHugeTier1(this) && o.isFinite()) return this;
+      if (this.tier === 1 && o.tier === 1 && isHugeTier1(this) && isHugeTier1(o)) {
+        if (this === o) return this;
+        return this.inner.cmp(o.inner) >= 0 ? this : o;
+      }
       return fromCore(toCore(this).add(toCore(o)));
     }
     plus(other) { return this.add(other); }
@@ -522,6 +528,12 @@
       }
       if (this.tier === 0 && isHugeTier1(o) && this.isFinite()) return o.neg();
       if (o.tier === 0 && isHugeTier1(this) && o.isFinite()) return this;
+      if (this.tier === 1 && o.tier === 1 && isHugeTier1(this) && isHugeTier1(o)) {
+        if (this === o) return T_ZERO;
+        var c1 = this.inner.cmp(o.inner);
+        if (c1 === 0) return T_ZERO;
+        return c1 > 0 ? this : o.neg();
+      }
       return fromCore(toCore(this).sub(toCore(o)));
     }
     minus(other) { return this.sub(other); }
@@ -590,6 +602,10 @@
         }
         if (o.tier === 0 && isHugeTier1(this) && o.isFinite() && o.sign !== 0) {
           return o.sign < 0 ? this.neg() : this;
+        }
+        if (this.tier === 1 && o.tier === 1 && isHugeTier1(this) && isHugeTier1(o)) {
+          if (this === o) return this;
+          return this.inner.cmp(o.inner) >= 0 ? this : o;
         }
       }
       return fromCore(toCore(this).mul(toCore(o)));
@@ -893,6 +909,51 @@
           var oy = coerce(y);
           if (oy.isNaN() || oy.isNegative()) return T_NAN;
           return T_ONE;
+        };
+      }
+      // Fast-path fractional arrow(L)(y) with theta0 memoization + megaLog acceleration
+      if (
+        typeof arrows === "number" &&
+        isFinite(arrows) &&
+        arrows >= 1 &&
+        arrows < 20 &&
+        !Number.isInteger(arrows) &&
+        self.tier === 0 &&
+        self.sign === 1 &&
+        self.eLayer === 0 &&
+        self.mag > 1 &&
+        typeof MetaNum.megaLog === "function"
+      ) {
+        var nLev = Math.floor(arrows);
+        var frac = arrows - nLev;
+        var lev1 = nLev + 1;
+        return function (y) {
+          var oy = coerce(y);
+          if (oy.isNaN() || oy.isNegative()) return T_NAN;
+          if (oy.isZero()) return T_ONE;
+          if (oy.eq(1)) return self;
+          if (oy.tier === 0 && oy.sign === 1 && oy.eLayer === 0 && oy.mag > 1) {
+            var cacheKey = self.mag + "|" + nLev + "|" + oy.mag;
+            var theta0 = _theta0Cache.get(cacheKey);
+            if (theta0 === undefined) {
+              var target = self.arrow(nLev)(oy);
+              if (target.eq(self)) {
+                theta0 = 1;
+              } else {
+                var solved = MetaNum.megaLog(target, self, lev1);
+                theta0 = solved.isNaN() ? NaN : solved.toNumber();
+              }
+              if (isFinite(theta0) && theta0 > 0) {
+                if (_theta0Cache.size >= 64) _theta0Cache.clear();
+                _theta0Cache.set(cacheKey, theta0);
+              }
+            }
+            if (isFinite(theta0) && theta0 > 0) {
+              var theta = theta0 * Math.pow(oy.mag / theta0, frac);
+              return self.arrow(lev1)(theta);
+            }
+          }
+          return fromCore(toCore(self).arrow(toCore(lev))(toCore(oy)));
         };
       }
       var fn = toCore(self).arrow(toCore(lev));

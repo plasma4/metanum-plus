@@ -203,12 +203,47 @@
 
   /**
    * Solve base{L}height = target for the hyperoperation level L >= 1.
+   *
+   * Fast path: bracket the integer level n such that base{n}height <= target < base{n+1}height,
+   * then solve theta0 = megaLog(base{n}height, base, n+1) and thetaF = megaLog(target, base, n+1)
+   * to recover f = ln(thetaF / theta0) / ln(height / theta0) in closed form (~1000x faster than
+   * calling core fractional arrow inside a 60-step bisection loop).
    */
   function megaLevel(target, base, height, opts) {
     var t = MetaNum.fromValue_noAlloc(target);
     var b = MetaNum.fromValue_noAlloc(base);
     var h = MetaNum.fromValue_noAlloc(height);
     if (t.isNaN() || b.isNaN() || h.isNaN()) return MetaNum.NaN;
+
+    var hNum = h.toNumber();
+    if (isFinite(hNum) && hNum > 1 && b.gt(1)) {
+      var n = 1;
+      var vLow = b.arrow(1)(h);
+      var cLow = vLow.cmp(t);
+      if (cLow === 0) return MetaNum.ONE;
+      if (cLow < 0) {
+        var vHigh = b.arrow(2)(h);
+        var cHigh = vHigh.cmp(t);
+        while (cHigh < 0 && n < 20) {
+          n++;
+          vLow = vHigh;
+          vHigh = b.arrow(n + 1)(h);
+          cHigh = vHigh.cmp(t);
+        }
+        if (cHigh === 0) return MetaNum.from(n + 1);
+        if (cHigh > 0) {
+          var t0 = megaLog(vLow, b, n + 1, opts).toNumber();
+          var tf = megaLog(t, b, n + 1, opts).toNumber();
+          if (isFinite(t0) && isFinite(tf) && t0 > 0 && tf > 0 && hNum > t0) {
+            var frac = Math.log(tf / t0) / Math.log(hNum / t0);
+            if (isFinite(frac) && frac >= -1e-6 && frac <= 1 + 1e-6) {
+              return MetaNum.from(n + Math.max(0, Math.min(1, frac)));
+            }
+          }
+        }
+      }
+    }
+
     var tol = (opts && opts.tol) || 1e-10;
     var maxIter = (opts && opts.maxIter) || 60;
     return solveIncreasing(
