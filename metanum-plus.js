@@ -267,6 +267,10 @@
     static fromMantissaExponent(m, e) {
       if (isNaN(m) || isNaN(e)) return T_NAN;
       if (m === 0) return T_ZERO;
+      if (e >= -300 && e <= 300 && isFinite(m)) {
+        var direct = m * Math.pow(10, e);
+        if (isFinite(direct) && direct !== 0) return coerce(direct);
+      }
       var sgn = m < 0 ? -1 : 1;
       var am = sgn < 0 ? -m : m;
       return normalizeFlat(sgn, 1, e + Math.log10(am));
@@ -283,7 +287,11 @@
     // ── Predicates ────────────────────────────────────────────────────────
     isNaN() { return this.tier === 0 ? isNaN(this.sign) : this.inner.isNaN(); }
     isNan() { return this.isNaN(); }
-    isZero() { return this.tier === 0 ? this.sign === 0 : this.inner.isZero(); }
+    isZero() {
+      if (this.tier === 0) return this.sign === 0;
+      var c = this.inner;
+      return c.layer === 0 && c.array.length === 1 && c.array[0].length === 1 && c.array[0][0] === 0;
+    }
     isFinite() { return this.tier === 0 ? isFinite(this.mag) && !isNaN(this.sign) : this.inner.isFinite(); }
     isInfinite() { return this.tier === 0 ? this.mag === Infinity : this.inner.isInfinite(); }
     isPositive() { return this.tier === 0 ? this.sign === 1 : this.inner.isPositive(); }
