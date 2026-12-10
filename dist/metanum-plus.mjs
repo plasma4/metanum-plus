@@ -24,11 +24,12 @@ var __commonJS = (cb, mod) => function __require2() {
 // format-metanum.js
 var require_format_metanum = __commonJS({
   "format-metanum.js"(exports, module) {
+    var MetaNum2 = typeof MetaNum2 !== "undefined" ? MetaNum2 : typeof __require === "function" ? require_metanum() : void 0;
     var FORMAT_DEBUG = 0;
     var MULTI_TOKEN_CAP = 64;
     var singleDepth = 0;
     var fullChainMode = false;
-    var FORMAT_OPTIONS = {
+    var FORMAT_OPTIONS2 = {
       smallNotationUseE: true,
       //true/false
       smallNotationThreshold: 3,
@@ -59,7 +60,7 @@ var require_format_metanum = __commonJS({
       //0~9
     };
     function commaFormat(num) {
-      if (!FORMAT_OPTIONS.useCommas) {
+      if (!FORMAT_OPTIONS2.useCommas) {
         let n2 = typeof num === "number" ? num : num.toNumber ? num.toNumber() : Number(num);
         if (isNaN(n2) || !isFinite(n2)) return "NaN";
         return String(Math.floor(n2));
@@ -86,7 +87,7 @@ var require_format_metanum = __commonJS({
       } else {
         fmt = n.toFixed(precision);
       }
-      if (FORMAT_OPTIONS.useCommas && precision > 0) {
+      if (FORMAT_OPTIONS2.useCommas && precision > 0) {
         let parts = fmt.split(".");
         parts[0] = parts[0].replace(/(\d)(?=(\d\d\d)+(?!\d))/g, "$1,");
         fmt = parts.join(".");
@@ -257,7 +258,7 @@ var require_format_metanum = __commonJS({
     __name(letterName, "letterName");
     function letterTokenOf(height) {
       let plain = letterName(height);
-      let limit = Math.max(2, FORMAT_OPTIONS.multiLetterLimit | 0);
+      let limit = Math.max(2, FORMAT_OPTIONS2.multiLetterLimit | 0);
       if (plain.length <= limit) return { sym: "", letter: plain, arg: 0, mant: null };
       let expo = plain.length - 1;
       if (expo >= 1 && expo <= 22) {
@@ -521,7 +522,7 @@ var require_format_metanum = __commonJS({
     function formatAaCascade(num, precision) {
       if (num.sign !== 1 || num.layer !== 0) return null;
       let a = num.array;
-      if (a.length !== MetaNum.maxRows || a.length < 3) return null;
+      if (a.length !== MetaNum2.maxRows || a.length < 3) return null;
       if (a[0].length !== 1 || a[0][0] !== 10) return null;
       let last = a[a.length - 1];
       let n = last.length - 1;
@@ -530,18 +531,18 @@ var require_format_metanum = __commonJS({
       let coeffs = [];
       for (let i = 0; i < n; i++) coeffs.push(0);
       coeffs.push(1);
-      let ref = MetaNum._hyperopFromOrdinalRaw(MetaNum.TEN, MetaNum.TEN, coeffs);
+      let ref = MetaNum2._hyperopFromOrdinalRaw(MetaNum2.TEN, MetaNum2.TEN, coeffs);
       if (!ref.eq(num)) return null;
       return "!" + regularFormat(2, precision) + "Aa" + formatR0Arg(n, precision);
     }
     __name(formatAaCascade, "formatAaCascade");
     function formatCore(num, precision = 3, small = false) {
-      if (MetaNum.isNaN(num)) return "NaN";
-      let sciSigDigits = FORMAT_OPTIONS.sciSignificantDigits;
+      if (MetaNum2.isNaN(num)) return "NaN";
+      let sciSigDigits = FORMAT_OPTIONS2.sciSignificantDigits;
       let sciPrecision = Math.max(sciSigDigits, precision);
-      let singlePrecision = FORMAT_OPTIONS.singleLetterDigits;
-      let multiPrecision = FORMAT_OPTIONS.multiLetterDigits;
-      num = new MetaNum(num);
+      let singlePrecision = FORMAT_OPTIONS2.singleLetterDigits;
+      let multiPrecision = FORMAT_OPTIONS2.multiLetterDigits;
+      num = new MetaNum2(num);
       let array = num.array;
       let r0 = array[0];
       if (num.sign !== 2 && num.sign !== -2 && num.abs().lt(1e-308)) return 0 .toFixed(precision);
@@ -556,9 +557,9 @@ var require_format_metanum = __commonJS({
           num = asNormal;
         }
       }
-      let smallThreshold = Math.pow(10, -FORMAT_OPTIONS.smallNotationThreshold);
+      let smallThreshold = Math.pow(10, -FORMAT_OPTIONS2.smallNotationThreshold);
       if (num.lt(smallThreshold)) {
-        if (FORMAT_OPTIONS.smallNotationUseE) {
+        if (FORMAT_OPTIONS2.smallNotationUseE) {
           if (num.sign === 2 || num.sign === -2) {
             var recipFmt = num.clone();
             recipFmt.sign = recipFmt.sign === 2 ? 1 : -1;
@@ -623,7 +624,7 @@ var require_format_metanum = __commonJS({
             if (val > 0) {
               var recipVal = 1 / val;
               if (isFinite(recipVal)) {
-                return format2(new MetaNum(recipVal), precision, small) + "\u207B\xB9";
+                return format2(new MetaNum2(recipVal), precision, small) + "\u207B\xB9";
               }
             }
           }
@@ -639,22 +640,22 @@ var require_format_metanum = __commonJS({
             if (val > 0) {
               var recipVal = 1 / val;
               if (isFinite(recipVal)) {
-                return format2(new MetaNum(recipVal), precision, small) + "\u207B\xB9";
+                return format2(new MetaNum2(recipVal), precision, small) + "\u207B\xB9";
               }
             }
           }
           return format2(num.rec(), precision, small) + "\u207B\xB9";
         }
       }
-      if (num.lt(1)) return regularFormat(num, FORMAT_OPTIONS.decimalPlaces + (small ? 2 : 0));
-      if (num.lt(1e3)) return regularFormat(num, FORMAT_OPTIONS.decimalPlaces);
+      if (num.lt(1)) return regularFormat(num, FORMAT_OPTIONS2.decimalPlaces + (small ? 2 : 0));
+      if (num.lt(1e3)) return regularFormat(num, FORMAT_OPTIONS2.decimalPlaces);
       let useDecimals = true;
-      if (FORMAT_OPTIONS.decimalThreshold > 0) {
-        let thresholdVal = Math.pow(10, FORMAT_OPTIONS.decimalThreshold);
+      if (FORMAT_OPTIONS2.decimalThreshold > 0) {
+        let thresholdVal = Math.pow(10, FORMAT_OPTIONS2.decimalThreshold);
         if (num.gte(thresholdVal)) useDecimals = false;
       }
-      if (num.lt(Math.pow(10, FORMAT_OPTIONS.sciThreshold))) {
-        if (useDecimals) return regularFormat(num, FORMAT_OPTIONS.decimalPlaces);
+      if (num.lt(Math.pow(10, FORMAT_OPTIONS2.sciThreshold))) {
+        if (useDecimals) return regularFormat(num, FORMAT_OPTIONS2.decimalPlaces);
         else return commaFormat(num);
       }
       if (num.layer > 0) {
@@ -719,7 +720,7 @@ var require_format_metanum = __commonJS({
         }
       }
       if (num.layer > SYMBOLS.length) {
-        let epsPrecision = FORMAT_OPTIONS.epsilonSignificantDigits | 0;
+        let epsPrecision = FORMAT_OPTIONS2.epsilonSignificantDigits | 0;
         if (canCompact && compactBase >= 2 && Math.floor(compactBase) === compactBase) {
           let bottom = Math.pow(10, compactBase - Math.floor(compactBase));
           return regularFormat(bottom, epsPrecision) + "\u03B5" + commaFormat(num.layer + 1);
@@ -775,20 +776,20 @@ var require_format_metanum = __commonJS({
     }
     __name(formatLayer, "formatLayer");
     function sciMantissaPrecision(exponent) {
-      let t = FORMAT_OPTIONS.sciDecimalThreshold | 0;
+      let t = FORMAT_OPTIONS2.sciDecimalThreshold | 0;
       if (t > 0 && isFinite(exponent) && exponent >= Math.pow(10, t)) return 0;
-      return FORMAT_OPTIONS.sciSignificantDigits | 0;
+      return FORMAT_OPTIONS2.sciSignificantDigits | 0;
     }
     __name(sciMantissaPrecision, "sciMantissaPrecision");
     function letterMantissaPrecision(level) {
-      if (level <= 1) return FORMAT_OPTIONS.sciSignificantDigits | 0;
-      if (level <= 22) return FORMAT_OPTIONS.singleLetterDigits | 0;
-      return FORMAT_OPTIONS.multiLetterDigits | 0;
+      if (level <= 1) return FORMAT_OPTIONS2.sciSignificantDigits | 0;
+      if (level <= 22) return FORMAT_OPTIONS2.singleLetterDigits | 0;
+      return FORMAT_OPTIONS2.multiLetterDigits | 0;
     }
     __name(letterMantissaPrecision, "letterMantissaPrecision");
     function formatR0Arg(value, precision) {
       if (!isFinite(value) || isNaN(value)) return "NaN";
-      if (value < Math.pow(10, FORMAT_OPTIONS.sciThreshold)) {
+      if (value < Math.pow(10, FORMAT_OPTIONS2.sciThreshold)) {
         return commaFormat(value);
       }
       let logVal = Math.log10(value);
@@ -808,7 +809,7 @@ var require_format_metanum = __commonJS({
     function gammaArgOf(v, level, iters) {
       if (iters === void 0) iters = 60;
       let G = /* @__PURE__ */ __name(function(x) {
-        return MetaNum(10).arrow(level)(x);
+        return MetaNum2(10).arrow(level)(x);
       }, "G");
       let lo = 1, hi = 2;
       let guard = 0;
@@ -827,7 +828,7 @@ var require_format_metanum = __commonJS({
     }
     __name(gammaArgOf, "gammaArgOf");
     function formatGammaBinary(x, level, precision) {
-      let sciBound = Math.pow(10, FORMAT_OPTIONS.sciThreshold);
+      let sciBound = Math.pow(10, FORMAT_OPTIONS2.sciThreshold);
       let beta = Math.floor(x + 1e-12);
       let frac = x - beta;
       if (frac < 0) {
@@ -893,7 +894,7 @@ var require_format_metanum = __commonJS({
         return formatR0Arg(r0[0], precision);
       }
       let count = r0[maxLevel];
-      let effThreshold = Math.max(2, FORMAT_OPTIONS.repeatLetterThreshold);
+      let effThreshold = Math.max(2, FORMAT_OPTIONS2.repeatLetterThreshold);
       let runLen = 0;
       if (count === 1) {
         runLen = 1;
@@ -955,7 +956,7 @@ var require_format_metanum = __commonJS({
       for (let i = 1; i < maxLevel && all8; i++) {
         if ((r0[i] || 0) !== 8) all8 = false;
       }
-      let sciBound = Math.pow(10, FORMAT_OPTIONS.sciThreshold);
+      let sciBound = Math.pow(10, FORMAT_OPTIONS2.sciThreshold);
       if (all8) {
         let arg = count + 2;
         let level = maxLevel + 1;
@@ -972,7 +973,7 @@ var require_format_metanum = __commonJS({
         let betaStr2 = formatR0Arg(Math.floor(arg), precision);
         return alphaStr2 + letter2 + betaStr2;
       }
-      let r0Num = new MetaNum({ sign: 1, layer: 0, array: [r0.slice(0)] });
+      let r0Num = new MetaNum2({ sign: 1, layer: 0, array: [r0.slice(0)] });
       if (count < effThreshold && maxLevel >= 2 && runLen <= effThreshold) {
         let innerR0 = r0.slice(0);
         innerR0[maxLevel] = count - 1;
@@ -1007,7 +1008,7 @@ var require_format_metanum = __commonJS({
               if (Object.keys(wouldTypes).length <= 2) {
                 return letterName(maxLevel) + innerStr;
               }
-              let innerNum = new MetaNum({ sign: 1, layer: 0, array: [innerR0.slice(0)] });
+              let innerNum = new MetaNum2({ sign: 1, layer: 0, array: [innerR0.slice(0)] });
               let bx = innerTop <= 19 ? gammaArgOf(innerNum, innerTop, 40) : null;
               if (bx !== null && isFinite(bx) && bx >= 2) {
                 return letterName(maxLevel) + formatGammaBinary(bx, innerTop, precision);
@@ -1061,7 +1062,7 @@ var require_format_metanum = __commonJS({
         if (!all8s) {
           try {
             let av = r0Num.clone();
-            for (let si = 0; si < newTop && av.gt(MetaNum(1e15)); si++) av = av.slog();
+            for (let si = 0; si < newTop && av.gt(MetaNum2(1e15)); si++) av = av.slog();
             if (av.gte(1) && av.lt(10)) alpha2 = av.toNumber();
           } catch (e) {
           }
@@ -1110,14 +1111,14 @@ var require_format_metanum = __commonJS({
     __name(formatR0AsChainRaw, "formatR0AsChainRaw");
     function formatSingleLetterType(num, precision) {
       if (precision === void 0) precision = 3;
-      let v = num instanceof MetaNum ? num.clone() : MetaNum(num);
+      let v = num instanceof MetaNum2 ? num.clone() : MetaNum2(num);
       if (v.isNaN()) return "NaN";
       if (v.sign === -1 || v.sign === -2) {
         let pos = v.clone();
         pos.sign = v.sign === -1 ? 1 : 2;
         return "-" + formatSingleLetterType(pos, precision);
       }
-      if (v.lte(MetaNum.ONE)) return regularFormat(v.toNumber(), precision);
+      if (v.lte(MetaNum2.ONE)) return regularFormat(v.toNumber(), precision);
       return ensureBinaryForm(singleLetterBody(v, precision, 0), precision);
     }
     __name(formatSingleLetterType, "formatSingleLetterType");
@@ -1132,8 +1133,8 @@ var require_format_metanum = __commonJS({
     }
     __name(ensureBinaryForm, "ensureBinaryForm");
     function singleLetterBody(v, precision, depth) {
-      let T = Math.max(2, FORMAT_OPTIONS.repeatLetterThreshold | 0);
-      let sciBound = Math.pow(10, FORMAT_OPTIONS.sciThreshold);
+      let T = Math.max(2, FORMAT_OPTIONS2.repeatLetterThreshold | 0);
+      let sciBound = Math.pow(10, FORMAT_OPTIONS2.sciThreshold);
       if (v.layer === 0 && v.array.length === 1 && v.array[0].length === 1) {
         let n = v.toNumber();
         if (isFinite(n) && n < 1e15) return formatR0Arg(n, precision);
@@ -1241,7 +1242,7 @@ var require_format_metanum = __commonJS({
         for (let lv = 1; lv <= 6; lv++) {
           let x = gammaArgOf(v, lv, 40);
           if (x === null || !isFinite(x) || !(x >= 1)) continue;
-          let check = MetaNum(10).arrow(lv)(x);
+          let check = MetaNum2(10).arrow(lv)(x);
           if (check.eq_tolerance(v, 1e-9)) return formatGammaBinary(x, lv, precision);
         }
       }
@@ -1253,7 +1254,7 @@ var require_format_metanum = __commonJS({
       if (fullChainMode) return combined;
       if (distinctLetterTypes(combined).length <= 2) return combined;
       try {
-        let r0Val = new MetaNum({ sign: 1, layer: 0, array: [r0.slice(0)] });
+        let r0Val = new MetaNum2({ sign: 1, layer: 0, array: [r0.slice(0)] });
         let alt = formatSingleLetterType(r0Val, precision);
         if (alt && distinctLetterTypes(alt).length === 1) return prefix + alt;
       } catch (e) {
@@ -1266,7 +1267,7 @@ var require_format_metanum = __commonJS({
       if (out === null || out === void 0) return out;
       if (fullChainMode) return out;
       if (distinctLetterTypes(out).length <= 2) return out;
-      let v = new MetaNum({ sign: 1, layer: 0, array: [r0.slice(0)] });
+      let v = new MetaNum2({ sign: 1, layer: 0, array: [r0.slice(0)] });
       let alt = formatSingleLetterType(v, precision);
       if (alt && distinctLetterTypes(alt).length <= 2) return alt;
       return out;
@@ -1282,11 +1283,11 @@ var require_format_metanum = __commonJS({
       }
     }
     __name(formatFull, "formatFull");
-    function format2(num, precision) {
+    function format2(num, precision, small) {
       let p = precision === void 0 ? 3 : precision;
-      let v = num instanceof MetaNum ? num.clone() : MetaNum(num);
+      let v = num instanceof MetaNum2 ? num.clone() : MetaNum2(num);
       if (v.isNaN()) return "NaN";
-      let raw = formatFull(v, p);
+      let raw = formatFull(v, p, small);
       return binaryLetterCanonical(v, p, raw);
     }
     __name(format2, "format");
@@ -1307,7 +1308,7 @@ var require_format_metanum = __commonJS({
           if (count >= 1 && count <= 64 && Math.abs(r0[top] - count) < 1e-9) {
             let rest = r0.slice(0);
             rest[top] = 0;
-            let rv = new MetaNum({ sign: 1, layer: 0, array: [rest] });
+            let rv = new MetaNum2({ sign: 1, layer: 0, array: [rest] });
             if (rv.gt(1)) {
               let tail = formatSingleLetterType(rv, precision);
               let out = letterName(top).repeat(count) + tail;
@@ -1319,7 +1320,7 @@ var require_format_metanum = __commonJS({
       if (v.layer === 0 && v.array.length > 1) {
         let ordLetter = getOrdinalLetter(v.array.slice(1));
         if (ordLetter) {
-          let r0v = new MetaNum({ sign: 1, layer: 0, array: [v.array[0].slice(0)] });
+          let r0v = new MetaNum2({ sign: 1, layer: 0, array: [v.array[0].slice(0)] });
           if (r0v.gt(1)) {
             let tail = formatSingleLetterType(r0v, precision);
             let out = ordLetter + tail;
@@ -1354,7 +1355,7 @@ var require_format_metanum = __commonJS({
         }
       }
       if (topLv === 0) return formatR0Arg(r0[0], precision);
-      let effThreshold = Math.max(2, FORMAT_OPTIONS.repeatLetterThreshold);
+      let effThreshold = Math.max(2, FORMAT_OPTIONS2.repeatLetterThreshold);
       if (topLv >= 23) {
         let pol = polarizeFiniteChain(r0, finiteRows);
         if (pol && isFinite(pol.bottom) && pol.bottom > 0 && isFinite(pol.arrows)) {
@@ -1368,7 +1369,7 @@ var require_format_metanum = __commonJS({
       if (c1 >= effThreshold + 1) {
         let lv = topLv + 1;
         if (lv <= 19) {
-          let num = new MetaNum({ sign: 1, layer: 0, array: [r0.slice(0)].concat(finiteRows.map((r) => r.slice(0))) });
+          let num = new MetaNum2({ sign: 1, layer: 0, array: [r0.slice(0)].concat(finiteRows.map((r) => r.slice(0))) });
           let bx = gammaArgOf(num, lv, 40);
           if (bx !== null && isFinite(bx) && bx >= 2) return formatGammaBinary(bx, lv, precision);
         }
@@ -1401,7 +1402,7 @@ var require_format_metanum = __commonJS({
           return prefix + regularFormat(pol.bottom, precision) + letterName(secondLv) + commaFormat(pol.repeation);
         }
         if (secondLv <= 19) {
-          let num = new MetaNum({ sign: 1, layer: 0, array: [restR0].concat(restRows.map((r) => r.slice(0))) });
+          let num = new MetaNum2({ sign: 1, layer: 0, array: [restR0].concat(restRows.map((r) => r.slice(0))) });
           let bx = gammaArgOf(num, secondLv, 40);
           if (bx !== null && isFinite(bx) && bx >= 2) {
             let prefix = letterName(topLv).repeat(Math.min(c1, effThreshold));
@@ -1482,7 +1483,7 @@ var require_format_metanum = __commonJS({
           baseHeight = 23 + offset;
         }
         let letter2 = letterName(baseHeight);
-        let effThreshold = Math.max(2, FORMAT_OPTIONS.multiLetterRepeatThreshold);
+        let effThreshold = Math.max(2, FORMAT_OPTIONS2.multiLetterRepeatThreshold);
         let hasMultiLevelR02 = r0.length > 1 && (r0[1] || 0) + (r0[2] || 0) + (r0[3] || 0) > 0;
         if (hasMultiLevelR02) {
           let argStr = formatR0AsChain(r0, precision4);
@@ -1539,7 +1540,7 @@ var require_format_metanum = __commonJS({
           } else {
             let diagMant = 2 * Math.pow(5, base2 - Math.floor(base2));
             let diagBeta = top2;
-            let multiLimit = Math.max(2, FORMAT_OPTIONS.multiLetterLimit | 0);
+            let multiLimit = Math.max(2, FORMAT_OPTIONS2.multiLetterLimit | 0);
             if (aaZeroCount >= 2 && (base2 !== top2 || aaZeroCount + 1 > multiLimit)) {
               let argStr = String(base2);
               if (/e-/i.test(argStr)) argStr = base2.toFixed(20);
@@ -1649,7 +1650,7 @@ var require_format_metanum = __commonJS({
         let alphaStr2 = regularFormat(alpha2, precision4);
         let top2 = Math.floor(base2);
         let betaStr2 = formatR0Arg(top2, precision4);
-        let effThreshold = Math.max(2, FORMAT_OPTIONS.multiLetterRepeatThreshold);
+        let effThreshold = Math.max(2, FORMAT_OPTIONS2.multiLetterRepeatThreshold);
         let collapseAt = effThreshold + 1;
         let hasMultiLevelR02 = r0.length > 1;
         if (hasMultiLevelR02) {
@@ -1748,7 +1749,7 @@ var require_format_metanum = __commonJS({
             heights = Object.keys(letterCounts).map(Number).sort((a, b) => a - b);
           }
           if (heights.length >= 1) {
-            let effTh = Math.max(2, FORMAT_OPTIONS.multiLetterRepeatThreshold);
+            let effTh = Math.max(2, FORMAT_OPTIONS2.multiLetterRepeatThreshold);
             let collapseAt = effTh + 1;
             let base2 = r0[0];
             let r0Alpha = Math.pow(10, base2 - Math.floor(base2));
@@ -1853,7 +1854,7 @@ var require_format_metanum = __commonJS({
     }
     __name(formatSmall, "formatSmall");
     if (typeof module !== "undefined" && module.exports) {
-      module.exports = { format: format2, formatFull, formatWhole, formatSmall, formatSingleLetterType, metaPolarize, letterName, symbolName, getOrdinalLetter, formatR0AsChain, FORMAT_OPTIONS, polarizeFiniteChain, gammaArgOf, formatGammaBinary };
+      module.exports = { format: format2, formatFull, formatWhole, formatSmall, formatSingleLetterType, metaPolarize, letterName, symbolName, getOrdinalLetter, formatR0AsChain, FORMAT_OPTIONS: FORMAT_OPTIONS2, polarizeFiniteChain, gammaArgOf, formatGammaBinary };
     }
   }
 });
@@ -1863,7 +1864,7 @@ var require_metanum = __commonJS({
   "metanum.js"(exports, module) {
     (function(globalScope) {
       "use strict";
-      var MetaNum3 = {
+      var MetaNum2 = {
         maxRows: 20,
         maxCols: 20,
         serializeMode: 0,
@@ -2105,24 +2106,24 @@ var require_metanum = __commonJS({
       var d_lambertw = /* @__PURE__ */ __name(function(z, tol, principal) {
         if (tol === void 0) tol = 1e-10;
         if (principal === void 0) principal = true;
-        z = new MetaNum3(z);
+        z = new MetaNum2(z);
         var w;
         if (!z.isFinite()) return z;
         if (principal) {
-          if (z.eq(MetaNum3.ZERO)) return z;
-          if (z.eq(MetaNum3.ONE)) return new MetaNum3(OMEGA);
-          w = MetaNum3.ln(z);
+          if (z.eq(MetaNum2.ZERO)) return z;
+          if (z.eq(MetaNum2.ONE)) return new MetaNum2(OMEGA);
+          w = MetaNum2.ln(z);
         } else {
-          if (z.eq(MetaNum3.ZERO)) return MetaNum3.NEGATIVE_INFINITY.clone();
-          w = MetaNum3.ln(z.neg());
+          if (z.eq(MetaNum2.ZERO)) return MetaNum2.NEGATIVE_INFINITY.clone();
+          w = MetaNum2.ln(z.neg());
         }
         for (var i = 0; i < 100; ++i) {
           var ew = w.neg().exp();
           var wewz = w.sub(z.mul(ew));
-          var dd = w.add(MetaNum3.ONE).sub(w.add(2).mul(wewz).div(MetaNum3.mul(2, w).add(2)));
-          if (dd.eq(MetaNum3.ZERO)) return w;
+          var dd = w.add(MetaNum2.ONE).sub(w.add(2).mul(wewz).div(MetaNum2.mul(2, w).add(2)));
+          if (dd.eq(MetaNum2.ZERO)) return w;
           var wn = w.sub(wewz.div(dd));
-          if (MetaNum3.abs(wn.sub(w)).lt(MetaNum3.abs(wn).mul(tol))) return wn;
+          if (MetaNum2.abs(wn.sub(w)).lt(MetaNum2.abs(wn).mul(tol))) return wn;
           w = wn;
         }
         throw Error("Iteration failed to converge: " + z);
@@ -2275,16 +2276,16 @@ var require_metanum = __commonJS({
             x.array.pop();
             b = true;
           }
-          if (x.array.length > MetaNum3.maxRows) {
+          if (x.array.length > MetaNum2.maxRows) {
             x._ordTrunc = true;
-            x.array = [x.array[0]].concat(x.array.slice(x.array.length - (MetaNum3.maxRows - 1)));
+            x.array = [x.array[0]].concat(x.array.slice(x.array.length - (MetaNum2.maxRows - 1)));
             b = true;
           }
-          if (r0.length > MetaNum3.maxCols && !b) {
+          if (r0.length > MetaNum2.maxCols && !b) {
             var r0Settled = !(r0[0] > MAX_SAFE_INTEGER) && !(r0[1] && r0[0] < MAX_E) && !(!r0[1] && r0.length > 2);
             if (r0Settled) {
               var pushedOverflow = false;
-              for (var ov = MetaNum3.maxCols; ov < r0.length; ov++) {
+              for (var ov = MetaNum2.maxCols; ov < r0.length; ov++) {
                 if (r0[ov] > 0) {
                   x.array.push([r0[ov], ov]);
                   r0[ov] = 0;
@@ -2295,8 +2296,8 @@ var require_metanum = __commonJS({
             }
           }
           for (var i = 0; i < x.array.length; i++) {
-            if (i > 0 && x.array[i].length > MetaNum3.maxCols) {
-              x.array[i] = x.array[i].slice(0, MetaNum3.maxCols);
+            if (i > 0 && x.array[i].length > MetaNum2.maxCols) {
+              x.array[i] = x.array[i].slice(0, MetaNum2.maxCols);
               b = true;
             }
           }
@@ -2371,14 +2372,14 @@ var require_metanum = __commonJS({
         return x;
       };
       function canonicalizeResult(x) {
-        if (x instanceof MetaNum3) canonicalizeSubUnit(x);
+        if (x instanceof MetaNum2) canonicalizeSubUnit(x);
         return x;
       }
       __name(canonicalizeResult, "canonicalizeResult");
       function rawMetaNum(v) {
         _skipCanon++;
         try {
-          return new MetaNum3(v);
+          return new MetaNum2(v);
         } finally {
           _skipCanon--;
         }
@@ -2404,7 +2405,7 @@ var require_metanum = __commonJS({
         return x;
       };
       Q.absoluteValue = Q.abs = function(x) {
-        return new MetaNum3(x).abs();
+        return new MetaNum2(x).abs();
       };
       P.negate = P.neg = function() {
         var x = this.clone();
@@ -2412,10 +2413,10 @@ var require_metanum = __commonJS({
         return x.normalize();
       };
       Q.negate = Q.neg = function(x) {
-        return new MetaNum3(x).neg();
+        return new MetaNum2(x).neg();
       };
       P.compareTo = P.cmp = function(other) {
-        if (!(other instanceof MetaNum3)) other = new MetaNum3(other);
+        if (!(other instanceof MetaNum2)) other = new MetaNum2(other);
         if (this.array[0] && isNaN(this.array[0][0])) return NaN;
         if (other.array[0] && isNaN(other.array[0][0])) return NaN;
         var tNum = plainNumericValue(this);
@@ -2473,93 +2474,93 @@ var require_metanum = __commonJS({
         return cmpArr(this.array[0], other.array[0]) * m;
       };
       Q.compare = Q.cmp = function(x, y) {
-        return new MetaNum3(x).cmp(y);
+        return new MetaNum2(x).cmp(y);
       };
       P.greaterThan = P.gt = function(other) {
         return this.cmp(other) > 0;
       };
       Q.greaterThan = Q.gt = function(x, y) {
-        return new MetaNum3(x).gt(y);
+        return new MetaNum2(x).gt(y);
       };
       P.greaterThanOrEqualTo = P.gte = function(other) {
         return this.cmp(other) >= 0;
       };
       Q.greaterThanOrEqualTo = Q.gte = function(x, y) {
-        return new MetaNum3(x).gte(y);
+        return new MetaNum2(x).gte(y);
       };
       P.lessThan = P.lt = function(other) {
         return this.cmp(other) < 0;
       };
       Q.lessThan = Q.lt = function(x, y) {
-        return new MetaNum3(x).lt(y);
+        return new MetaNum2(x).lt(y);
       };
       P.lessThanOrEqualTo = P.lte = function(other) {
         return this.cmp(other) <= 0;
       };
       Q.lessThanOrEqualTo = Q.lte = function(x, y) {
-        return new MetaNum3(x).lte(y);
+        return new MetaNum2(x).lte(y);
       };
       P.equalsTo = P.equal = P.eq = function(other) {
         return this.cmp(other) === 0;
       };
       Q.equalsTo = Q.equal = Q.eq = function(x, y) {
-        return new MetaNum3(x).eq(y);
+        return new MetaNum2(x).eq(y);
       };
       P.notEqualsTo = P.notEqual = P.neq = function(other) {
         return this.cmp(other) !== 0;
       };
       Q.notEqualsTo = Q.notEqual = Q.neq = function(x, y) {
-        return new MetaNum3(x).neq(y);
+        return new MetaNum2(x).neq(y);
       };
       P.minimum = P.min = function(other) {
-        return this.lt(other) ? this.clone() : new MetaNum3(other);
+        return this.lt(other) ? this.clone() : new MetaNum2(other);
       };
       Q.minimum = Q.min = function(x, y) {
-        return new MetaNum3(x).min(y);
+        return new MetaNum2(x).min(y);
       };
       P.maximum = P.max = function(other) {
-        return this.gt(other) ? this.clone() : new MetaNum3(other);
+        return this.gt(other) ? this.clone() : new MetaNum2(other);
       };
       Q.maximum = Q.max = function(x, y) {
-        return new MetaNum3(x).max(y);
+        return new MetaNum2(x).max(y);
       };
       P.compareTo_tolerance = P.cmp_tolerance = function(other, tolerance) {
-        if (!(other instanceof MetaNum3)) other = new MetaNum3(other);
+        if (!(other instanceof MetaNum2)) other = new MetaNum2(other);
         return this.eq_tolerance(other, tolerance) ? 0 : this.cmp(other);
       };
       Q.compare_tolerance = Q.cmp_tolerance = function(x, y, tolerance) {
-        return new MetaNum3(x).cmp_tolerance(y, tolerance);
+        return new MetaNum2(x).cmp_tolerance(y, tolerance);
       };
       P.greaterThan_tolerance = P.gt_tolerance = function(other, tolerance) {
-        if (!(other instanceof MetaNum3)) other = new MetaNum3(other);
+        if (!(other instanceof MetaNum2)) other = new MetaNum2(other);
         return !this.eq_tolerance(other, tolerance) && this.gt(other);
       };
       Q.greaterThan_tolerance = Q.gt_tolerance = function(x, y, tolerance) {
-        return new MetaNum3(x).gt_tolerance(y, tolerance);
+        return new MetaNum2(x).gt_tolerance(y, tolerance);
       };
       P.greaterThanOrEqualTo_tolerance = P.gte_tolerance = function(other, tolerance) {
-        if (!(other instanceof MetaNum3)) other = new MetaNum3(other);
+        if (!(other instanceof MetaNum2)) other = new MetaNum2(other);
         return this.eq_tolerance(other, tolerance) || this.gt(other);
       };
       Q.greaterThanOrEqualTo_tolerance = Q.gte_tolerance = function(x, y, tolerance) {
-        return new MetaNum3(x).gte_tolerance(y, tolerance);
+        return new MetaNum2(x).gte_tolerance(y, tolerance);
       };
       P.lessThan_tolerance = P.lt_tolerance = function(other, tolerance) {
-        if (!(other instanceof MetaNum3)) other = new MetaNum3(other);
+        if (!(other instanceof MetaNum2)) other = new MetaNum2(other);
         return !this.eq_tolerance(other, tolerance) && this.lt(other);
       };
       Q.lessThan_tolerance = Q.lt_tolerance = function(x, y, tolerance) {
-        return new MetaNum3(x).lt_tolerance(y, tolerance);
+        return new MetaNum2(x).lt_tolerance(y, tolerance);
       };
       P.lessThanOrEqualTo_tolerance = P.lte_tolerance = function(other, tolerance) {
-        if (!(other instanceof MetaNum3)) other = new MetaNum3(other);
+        if (!(other instanceof MetaNum2)) other = new MetaNum2(other);
         return this.eq_tolerance(other, tolerance) || this.lt(other);
       };
       Q.lessThanOrEqualTo_tolerance = Q.lte_tolerance = function(x, y, tolerance) {
-        return new MetaNum3(x).lte_tolerance(y, tolerance);
+        return new MetaNum2(x).lte_tolerance(y, tolerance);
       };
       P.equalsTo_tolerance = P.equal_tolerance = P.eq_tolerance = function(other, tolerance) {
-        if (!(other instanceof MetaNum3)) other = new MetaNum3(other);
+        if (!(other instanceof MetaNum2)) other = new MetaNum2(other);
         if (tolerance == null) tolerance = 1e-7;
         if (this.isNaN() || other.isNaN() || this.isFinite() != other.isFinite()) return false;
         if (toNormalizedSign(this.sign) !== toNormalizedSign(other.sign)) return false;
@@ -2579,13 +2580,13 @@ var require_metanum = __commonJS({
         return true;
       };
       Q.equalsTo_tolerance = Q.equal_tolerance = Q.eq_tolerance = function(x, y, tolerance) {
-        return new MetaNum3(x).eq_tolerance(y, tolerance);
+        return new MetaNum2(x).eq_tolerance(y, tolerance);
       };
       P.notEqualsTo_tolerance = P.notEqual_tolerance = P.neq_tolerance = function(other, tolerance) {
         return !this.eq_tolerance(other, tolerance);
       };
       Q.notEqualsTo_tolerance = Q.notEqual_tolerance = Q.neq_tolerance = function(x, y, tolerance) {
-        return new MetaNum3(x).neq_tolerance(y, tolerance);
+        return new MetaNum2(x).neq_tolerance(y, tolerance);
       };
       P.isPositive = P.ispos = function() {
         if (!this.array[0]) return false;
@@ -2593,12 +2594,12 @@ var require_metanum = __commonJS({
         if (isNaN(v0)) return false;
         if (this.layer === 0 && this.array.length === 1 && this.array[0].length === 1) {
           if (v0 === 0) return false;
-          if (v0 < 0) return this.gt(MetaNum3.ZERO);
+          if (v0 < 0) return this.gt(MetaNum2.ZERO);
         }
         return this.sign === 1 || this.sign === 2;
       };
       Q.isPositive = Q.ispos = function(x) {
-        return (x instanceof MetaNum3 ? x : new MetaNum3(x)).ispos();
+        return (x instanceof MetaNum2 ? x : new MetaNum2(x)).ispos();
       };
       P.isNegative = P.isneg = function() {
         if (!this.array[0]) return false;
@@ -2606,31 +2607,31 @@ var require_metanum = __commonJS({
         if (isNaN(v0)) return false;
         if (this.layer === 0 && this.array.length === 1 && this.array[0].length === 1) {
           if (v0 === 0) return false;
-          if (v0 < 0) return this.lt(MetaNum3.ZERO);
+          if (v0 < 0) return this.lt(MetaNum2.ZERO);
         }
         return this.sign === -1 || this.sign === -2;
       };
       Q.isNegative = Q.isneg = function(x) {
-        return (x instanceof MetaNum3 ? x : new MetaNum3(x)).isneg();
+        return (x instanceof MetaNum2 ? x : new MetaNum2(x)).isneg();
       };
       P.isNaN = function() {
         return this.array[0] && isNaN(this.array[0][0]);
       };
       Q.isNaN = function(x) {
-        return new MetaNum3(x).isNaN();
+        return new MetaNum2(x).isNaN();
       };
       P.isFinite = function() {
         if (!this.array[0]) return true;
         return isFinite(this.array[0][0]);
       };
       Q.isFinite = function(x) {
-        return new MetaNum3(x).isFinite();
+        return new MetaNum2(x).isFinite();
       };
       P.isInfinite = function() {
         return this.array[0] && this.array[0][0] === Infinity;
       };
       Q.isInfinite = function(x) {
-        return new MetaNum3(x).isInfinite();
+        return new MetaNum2(x).isInfinite();
       };
       P.layerUp = function() {
         var x = this.clone();
@@ -2648,7 +2649,7 @@ var require_metanum = __commonJS({
         return x;
       };
       Q.layerUp = function(x) {
-        return new MetaNum3(x).layerUp();
+        return new MetaNum2(x).layerUp();
       };
       P.layerDown = function() {
         var x = this.clone();
@@ -2671,7 +2672,7 @@ var require_metanum = __commonJS({
         return x;
       };
       Q.layerDown = function(x) {
-        return new MetaNum3(x).layerDown();
+        return new MetaNum2(x).layerDown();
       };
       function isSimple(x) {
         return x.layer === 0 && x.array.length === 1 && x.array[0].length === 1 && isFinite(x.array[0][0]) && Math.abs(x.array[0][0]) <= MAX_SAFE_INTEGER;
@@ -2685,7 +2686,7 @@ var require_metanum = __commonJS({
       __name(isTowerHeightEncoded, "isTowerHeightEncoded");
       function factorialLog10(x) {
         var logX = x.log10();
-        var result = x.mul(logX.sub(new MetaNum3(Math.LOG10E)));
+        var result = x.mul(logX.sub(new MetaNum2(Math.LOG10E)));
         if (result.isNaN() || result.isInfinite()) return null;
         return result;
       }
@@ -2723,7 +2724,7 @@ var require_metanum = __commonJS({
         for (var i = 0; i <= n; i++) arr[i] = 0;
         arr[0] = val;
         arr[n] = 1;
-        return new MetaNum3([arr]);
+        return new MetaNum2([arr]);
       }
       __name(hyperLevel, "hyperLevel");
       var hyperLevelSafeCache = {};
@@ -2735,10 +2736,10 @@ var require_metanum = __commonJS({
         for (var i = 0; i <= n; i++) arr[i] = 0;
         arr[0] = val;
         arr[n] = 1;
-        var oldMaxCols = MetaNum3.maxCols;
-        MetaNum3.maxCols = Math.max(oldMaxCols, n + 1);
-        var r = new MetaNum3([arr]);
-        MetaNum3.maxCols = oldMaxCols;
+        var oldMaxCols = MetaNum2.maxCols;
+        MetaNum2.maxCols = Math.max(oldMaxCols, n + 1);
+        var r = new MetaNum2([arr]);
+        MetaNum2.maxCols = oldMaxCols;
         if (n >= 0 && n <= 1e5) hyperLevelSafeCache[key] = r;
         return r;
       }
@@ -2756,7 +2757,7 @@ var require_metanum = __commonJS({
             return x;
           }
         }
-        if (x.array.length < MetaNum3.maxRows) {
+        if (x.array.length < MetaNum2.maxRows) {
           x.array.push([count, rawLevel]);
         }
         return x;
@@ -2776,7 +2777,7 @@ var require_metanum = __commonJS({
       }
       __name(metaFiniteCount, "metaFiniteCount");
       P.plus = P.add = function(other) {
-        if (!(other instanceof MetaNum3)) other = new MetaNum3(other);
+        if (!(other instanceof MetaNum2)) other = new MetaNum2(other);
         if (this.sign === 1 && other.sign === 1 && this.layer === 0 && other.layer === 0 && this.array.length === 1 && other.array.length === 1) {
           var rA = this.array[0];
           var rB = other.array[0];
@@ -2792,7 +2793,7 @@ var require_metanum = __commonJS({
                 var directSum = vA + vB;
                 if (directSum <= MAX_SAFE_INTEGER) {
                   if (directSum >= 1 || _skipCanon) return makeRaw([[directSum]], 1, 0);
-                  return new MetaNum3(directSum);
+                  return new MetaNum2(directSum);
                 }
                 if (isFinite(directSum)) return makeRaw([[Math.log10(directSum), 1]], 1, 0);
               }
@@ -2817,15 +2818,16 @@ var require_metanum = __commonJS({
         }
         if (this.sign === -1 || this.sign === -2) return this.neg().add(other.neg()).neg();
         if (other.sign === -1 || other.sign === -2) return this.sub(other.neg());
-        if (isNaNFast(this) || isNaNFast(other)) return MetaNum3.NaN.clone();
+        if (isNaNFast(this) || isNaNFast(other)) return MetaNum2.NaN.clone();
         if (isZeroFast(this)) return other.clone();
         if (isZeroFast(other)) return this.clone();
         var tInf = isInfFast(this);
         var oInf = isInfFast(other);
-        if (tInf && oInf && this.sign !== other.sign) return MetaNum3.NaN.clone();
+        if (tInf && oInf && this.sign !== other.sign) return MetaNum2.NaN.clone();
         if (tInf) return this.clone();
         if (oInf) return other.clone();
         if (isBeyondEMaxSafe(this) || isBeyondEMaxSafe(other)) {
+          if (isSmall(this) !== isSmall(other)) return (isSmall(this) ? other : this).clone();
           if (this.layer > 0 || other.layer > 0) {
             var domAdd = layerDominant(this, other);
             if (domAdd !== null) return domAdd.clone().normalize();
@@ -2835,7 +2837,7 @@ var require_metanum = __commonJS({
         var x = this.clone();
         if (isSimple(x) && isSimple(other)) {
           var directSum2 = x.toNumber() + other.toNumber();
-          if (isFinite(directSum2)) return new MetaNum3(directSum2);
+          if (isFinite(directSum2)) return new MetaNum2(directSum2);
         }
         var xIsSmall = isSmall(x);
         var oIsSmall = isSmall(other);
@@ -2849,7 +2851,7 @@ var require_metanum = __commonJS({
           oInv.sign = 1;
           var minInv = xInv.lte(oInv) ? xInv : oInv;
           var maxInv = xInv.lte(oInv) ? oInv : xInv;
-          if (minInv.gt(MetaNum3.E_MAX_SAFE_INTEGER) || maxInv.gt(MetaNum3.E_MAX_SAFE_INTEGER) || maxInv.div(minInv).gt(MetaNum3.MAX_SAFE_INTEGER)) {
+          if (minInv.gt(MetaNum2.E_MAX_SAFE_INTEGER) || maxInv.gt(MetaNum2.E_MAX_SAFE_INTEGER) || maxInv.div(minInv).gt(MetaNum2.MAX_SAFE_INTEGER)) {
             return (xInv.lte(oInv) ? x : other).clone();
           }
           return xInv.add(oInv).div(xInv.mul(oInv));
@@ -2858,21 +2860,21 @@ var require_metanum = __commonJS({
         var p = cmpVal <= 0 ? x : other;
         var q = cmpVal >= 0 ? x : other;
         var t;
-        if (q.gt(MetaNum3.E_MAX_SAFE_INTEGER) || q.div(p).gt(MetaNum3.MAX_SAFE_INTEGER)) {
+        if (q.gt(MetaNum2.E_MAX_SAFE_INTEGER) || q.div(p).gt(MetaNum2.MAX_SAFE_INTEGER)) {
           t = q === x ? x : other.clone();
         } else if (!q.array[0][1]) {
-          t = new MetaNum3(x.toNumber() + other.toNumber());
+          t = new MetaNum2(x.toNumber() + other.toNumber());
         } else if (q.array[0][1] === 1) {
           var a = p.array[0][1] ? p.array[0][0] : Math.log10(p.array[0][0]);
-          t = new MetaNum3([a + Math.log10(Math.pow(10, q.array[0][0] - a) + 1), 1]);
+          t = new MetaNum2([a + Math.log10(Math.pow(10, q.array[0][0] - a) + 1), 1]);
         }
         return t;
       };
       Q.plus = Q.add = function(x, y) {
-        return (x instanceof MetaNum3 ? x : new MetaNum3(x)).add(y);
+        return (x instanceof MetaNum2 ? x : new MetaNum2(x)).add(y);
       };
       P.minus = P.sub = function(other) {
-        if (!(other instanceof MetaNum3)) other = new MetaNum3(other);
+        if (!(other instanceof MetaNum2)) other = new MetaNum2(other);
         if (this.sign === 1 && other.sign === 1 && this.layer === 0 && other.layer === 0 && this.array.length === 1 && other.array.length === 1) {
           var rA = this.array[0];
           var rB = other.array[0];
@@ -2889,7 +2891,7 @@ var require_metanum = __commonJS({
                 var absDiff = directDiff < 0 ? -directDiff : directDiff;
                 if (absDiff <= MAX_SAFE_INTEGER) {
                   if (absDiff >= 1 || _skipCanon) return makeRaw([[absDiff]], directDiff < 0 ? -1 : 1, 0);
-                  return new MetaNum3(directDiff);
+                  return new MetaNum2(directDiff);
                 }
               }
             } else if ((lenA === 1 || lenA === 2 && rA[1] === 1) && (lenB === 1 || lenB === 2 && rB[1] === 1)) {
@@ -2916,10 +2918,10 @@ var require_metanum = __commonJS({
         }
         if (this.sign === -1 || this.sign === -2) return this.neg().sub(other.neg()).neg();
         if (other.sign === -1 || other.sign === -2) return this.add(other.neg());
-        if (isNaNFast(this) || isNaNFast(other)) return MetaNum3.NaN.clone();
+        if (isNaNFast(this) || isNaNFast(other)) return MetaNum2.NaN.clone();
         var tInf = isInfFast(this);
         var oInf = isInfFast(other);
-        if (tInf && oInf) return MetaNum3.NaN.clone();
+        if (tInf && oInf) return MetaNum2.NaN.clone();
         if (tInf) return this.clone();
         if (oInf) return other.neg();
         if (isZeroFast(other)) return this.clone();
@@ -2934,23 +2936,31 @@ var require_metanum = __commonJS({
         var p = n ? x : other;
         var q = n ? other : x;
         var t;
-        if (q.gt(MetaNum3.E_MAX_SAFE_INTEGER) || q.div(p).gt(MetaNum3.MAX_SAFE_INTEGER)) {
+        if (isSmall(p) && isSmall(q)) {
+          var pInv = p.clone();
+          pInv.sign = 1;
+          if (pInv.gt(MetaNum2.E_MAX_SAFE_INTEGER)) {
+            t = q.clone();
+            return n ? t.neg() : t;
+          }
+        }
+        if (q.gt(MetaNum2.E_MAX_SAFE_INTEGER) || q.div(p).gt(MetaNum2.MAX_SAFE_INTEGER)) {
           t = q.clone();
           t = n ? t.neg() : t;
         } else if (!q.array[0][1]) {
-          t = new MetaNum3(x.toNumber() - other.toNumber());
+          t = new MetaNum2(x.toNumber() - other.toNumber());
         } else if (q.array[0][1] === 1) {
           var a = p.array[0][1] ? p.array[0][0] : Math.log10(p.array[0][0]);
-          t = new MetaNum3([a + Math.log10(Math.pow(10, q.array[0][0] - a) - 1), 1]);
+          t = new MetaNum2([a + Math.log10(Math.pow(10, q.array[0][0] - a) - 1), 1]);
           t = n ? t.neg() : t;
         }
         return t;
       };
       Q.minus = Q.sub = function(x, y) {
-        return (x instanceof MetaNum3 ? x : new MetaNum3(x)).sub(y);
+        return (x instanceof MetaNum2 ? x : new MetaNum2(x)).sub(y);
       };
       P.times = P.mul = function(other) {
-        if (!(other instanceof MetaNum3)) other = new MetaNum3(other);
+        if (!(other instanceof MetaNum2)) other = new MetaNum2(other);
         if (this.sign === 1 && other.sign === 1 && this.layer === 0 && other.layer === 0 && this.array.length === 1 && other.array.length === 1) {
           var rA = this.array[0];
           var rB = other.array[0];
@@ -2967,9 +2977,9 @@ var require_metanum = __commonJS({
                 var prod = vA * vB;
                 if (prod <= MAX_SAFE_INTEGER) {
                   if (prod >= 1 || _skipCanon) return makeRaw([[prod]], 1, 0);
-                  return new MetaNum3(prod);
+                  return new MetaNum2(prod);
                 }
-                if (isFinite(prod)) return makeRaw([[Math.log10(prod), 1]], 1, 0);
+                return makeFromPositiveExp(Math.log10(vA) + Math.log10(vB), false);
               }
             } else if ((lenA === 1 || lenA === 2 && rA[1] === 1) && (lenB === 1 || lenB === 2 && rB[1] === 1)) {
               if (lenA === 1 && vA === 0 || lenB === 1 && vB === 0) return makeRaw([[0]], 1, 0);
@@ -2987,12 +2997,12 @@ var require_metanum = __commonJS({
         var oNS = toNormalizedSign(other.sign);
         if (xNS * oNS === -1) return this.abs().mul(other.abs()).neg();
         if (this.sign === -2 || this.sign === -1) return this.abs().mul(other.abs());
-        if (isNaNFast(this) || isNaNFast(other)) return MetaNum3.NaN.clone();
+        if (isNaNFast(this) || isNaNFast(other)) return MetaNum2.NaN.clone();
         var xZero = isZeroFast(this);
         var oZero = isZeroFast(other);
         var xInf = isInfFast(this);
         var oInf = isInfFast(other);
-        if (xZero && oInf || xInf && oZero) return MetaNum3.NaN.clone();
+        if (xZero && oInf || xInf && oZero) return MetaNum2.NaN.clone();
         if (xZero || oZero) return makeRaw([[0]], 1, 0);
         if (isOneFast(other)) return this.clone();
         if (isOneFast(this)) return other.clone();
@@ -3000,6 +3010,13 @@ var require_metanum = __commonJS({
         if (oInf) return other.clone();
         var xSmall = isSmall(this);
         var oSmall = isSmall(other);
+        if (xSmall && oSmall && (!isSimple(this) || !isSimple(other))) {
+          var xInvMul = this.clone();
+          xInvMul.sign = 1;
+          var oInvMul = other.clone();
+          oInvMul.sign = 1;
+          return xInvMul.mul(oInvMul).rec();
+        }
         if (xSmall !== oSmall && (!isSimple(this) || !isSimple(other))) {
           if (xSmall) {
             var xUnwrapped = this.clone();
@@ -3018,26 +3035,30 @@ var require_metanum = __commonJS({
           }
           return this.cmp(other) >= 0 ? this.clone() : other.clone();
         }
+        if (this.layer > 0 || other.layer > 0) {
+          var domMulSub = layerDominant(this, other);
+          if (domMulSub !== null) return domMulSub.clone().normalize();
+        }
         if (isSimple(this) && isSimple(other)) {
           var nx = magnitudeOf(this);
           var ny = magnitudeOf(other);
           var n = nx * ny;
           if (isFinite(n) && n !== 0 && Math.abs(n) <= MAX_SAFE_INTEGER) {
-            if (Math.abs(n) < 1) return new MetaNum3(1 / Math.abs(n)).rec();
-            return new MetaNum3(n);
+            if (Math.abs(n) < 1) return new MetaNum2(1 / Math.abs(n)).rec();
+            return new MetaNum2(n);
           }
         }
         var logSum = this.log10().add(other.log10());
         if (logSum.sign === -1) {
-          return MetaNum3.pow(MetaNum3.TEN, logSum.abs()).rec();
+          return MetaNum2.pow(MetaNum2.TEN, logSum.abs()).rec();
         }
-        return MetaNum3.pow(MetaNum3.TEN, logSum);
+        return MetaNum2.pow(MetaNum2.TEN, logSum);
       };
       Q.times = Q.mul = function(x, y) {
-        return (x instanceof MetaNum3 ? x : new MetaNum3(x)).mul(y);
+        return (x instanceof MetaNum2 ? x : new MetaNum2(x)).mul(y);
       };
       P.divide = P.div = function(other) {
-        if (!(other instanceof MetaNum3)) other = new MetaNum3(other);
+        if (!(other instanceof MetaNum2)) other = new MetaNum2(other);
         if (this.sign === 1 && other.sign === 1 && this.layer === 0 && other.layer === 0 && this.array.length === 1 && other.array.length === 1) {
           var rA = this.array[0];
           var rB = other.array[0];
@@ -3047,7 +3068,7 @@ var require_metanum = __commonJS({
             var lenA = rA.length;
             var lenB = rB.length;
             if (lenA === 1 && lenB === 1) {
-              if (vB === 0) return vA === 0 ? MetaNum3.NaN.clone() : MetaNum3.POSITIVE_INFINITY.clone();
+              if (vB === 0) return vA === 0 ? MetaNum2.NaN.clone() : MetaNum2.POSITIVE_INFINITY.clone();
               if (vA === 0) return makeRaw([[0]], 1, 0);
               if (vB === 1) return this.clone();
               if (vA === vB) return makeRaw([[1]], 1, 0);
@@ -3059,7 +3080,7 @@ var require_metanum = __commonJS({
                 }
               }
             } else if ((lenA === 1 || lenA === 2 && rA[1] === 1) && (lenB === 1 || lenB === 2 && rB[1] === 1)) {
-              if (lenB === 1 && vB === 0) return MetaNum3.POSITIVE_INFINITY.clone();
+              if (lenB === 1 && vB === 0) return MetaNum2.POSITIVE_INFINITY.clone();
               if (lenA === 1 && vA === 0) return makeRaw([[0]], 1, 0);
               if (lenB === 1 && vB === 1) return this.clone();
               if (vA > 0 && vB > 0) {
@@ -3082,57 +3103,73 @@ var require_metanum = __commonJS({
         var oNS = toNormalizedSign(other.sign);
         if (xNS * oNS === -1) return this.abs().div(other.abs()).neg();
         if (this.sign === -2 || this.sign === -1) return this.abs().div(other.abs());
-        if (isNaNFast(this) || isNaNFast(other)) return MetaNum3.NaN.clone();
+        if (isNaNFast(this) || isNaNFast(other)) return MetaNum2.NaN.clone();
         var xInf = isInfFast(this);
         var oInf = isInfFast(other);
-        if (xInf && oInf) return MetaNum3.NaN.clone();
+        if (xInf && oInf) return MetaNum2.NaN.clone();
         var xZero = isZeroFast(this);
         var oZero = isZeroFast(other);
-        if (xZero && oZero) return MetaNum3.NaN.clone();
-        if (oZero) return MetaNum3.POSITIVE_INFINITY.clone();
+        if (xZero && oZero) return MetaNum2.NaN.clone();
+        if (oZero) return MetaNum2.POSITIVE_INFINITY.clone();
         if (isOneFast(other)) return this.clone();
         if (this.eq(other)) return makeRaw([[1]], 1, 0);
         if (xInf) return this.clone();
         if (oInf) return makeRaw([[0]], 1, 0);
+        if (xZero) return makeRaw([[0]], 1, 0);
+        var xSmallDiv = isSmall(this);
+        var oSmallDiv = isSmall(other);
+        if ((xSmallDiv || oSmallDiv) && (!isSimple(this) || !isSimple(other))) {
+          var xInvDiv = this, oInvDiv = other;
+          if (xSmallDiv) {
+            xInvDiv = this.clone();
+            xInvDiv.sign = 1;
+          }
+          if (oSmallDiv) {
+            oInvDiv = other.clone();
+            oInvDiv.sign = 1;
+          }
+          if (xSmallDiv && oSmallDiv) return oInvDiv.div(xInvDiv);
+          if (xSmallDiv) return xInvDiv.mul(other).rec();
+          return this.mul(oInvDiv);
+        }
         if (isBeyondEEMaxSafe(this) || isBeyondEEMaxSafe(other)) {
           if (this.gt(other)) return this.clone();
           var logDiffHi = this.log10().sub(other.log10());
           if (logDiffHi.sign === -1) {
-            return MetaNum3.pow(MetaNum3.TEN, logDiffHi.abs()).rec();
+            return MetaNum2.pow(MetaNum2.TEN, logDiffHi.abs()).rec();
           }
-          return MetaNum3.pow(MetaNum3.TEN, logDiffHi);
+          return MetaNum2.pow(MetaNum2.TEN, logDiffHi);
         }
-        if (xZero) return makeRaw([[0]], 1, 0);
         if (isSimple(this) && isSimple(other)) {
           var nx = magnitudeOf(this);
           var ny = magnitudeOf(other);
           var n = nx / ny;
           if (isFinite(n) && n !== 0 && Math.abs(n) <= MAX_SAFE_INTEGER) {
-            if (Math.abs(n) < 1) return new MetaNum3(1 / Math.abs(n)).rec();
-            return new MetaNum3(n);
+            if (Math.abs(n) < 1) return new MetaNum2(1 / Math.abs(n)).rec();
+            return new MetaNum2(n);
           }
         }
         var logDiff = this.log10().sub(other.log10());
         if (logDiff.sign === -1) {
-          return MetaNum3.pow(MetaNum3.TEN, logDiff.abs()).rec();
+          return MetaNum2.pow(MetaNum2.TEN, logDiff.abs()).rec();
         }
-        var result = MetaNum3.pow(MetaNum3.TEN, logDiff);
+        var result = MetaNum2.pow(MetaNum2.TEN, logDiff);
         var fp = result.floor();
-        if (DIV_EPS_VAL === null) DIV_EPS_VAL = new MetaNum3(1e-9);
+        if (DIV_EPS_VAL === null) DIV_EPS_VAL = new MetaNum2(1e-9);
         if (result.sub(fp).abs().lt(DIV_EPS_VAL)) return fp;
         return result;
       };
       Q.divide = Q.div = function(x, y) {
-        return (x instanceof MetaNum3 ? x : new MetaNum3(x)).div(y);
+        return (x instanceof MetaNum2 ? x : new MetaNum2(x)).div(y);
       };
       P.reciprocate = P.rec = function() {
-        if (this.isNaN()) return MetaNum3.NaN.clone();
-        if (this.eq(MetaNum3.ZERO)) return MetaNum3.NaN.clone();
-        if (this.isInfinite()) return MetaNum3.ZERO.clone();
+        if (this.isNaN()) return MetaNum2.NaN.clone();
+        if (this.eq(MetaNum2.ZERO)) return MetaNum2.NaN.clone();
+        if (this.isInfinite()) return MetaNum2.ZERO.clone();
         if (this.layer === 0 && this.array.length === 1 && this.array[0].length === 2 && this.array[0][1] === 1 && !isSmall(this)) {
           var r0 = this.array[0].slice(0);
           r0[0] = -r0[0];
-          var result = new MetaNum3();
+          var result = new MetaNum2();
           result.array = [r0];
           result.sign = this.sign;
           result.layer = 0;
@@ -3149,23 +3186,29 @@ var require_metanum = __commonJS({
         }
       };
       Q.reciprocate = Q.rec = function(x) {
-        return new MetaNum3(x).rec();
+        return new MetaNum2(x).rec();
       };
       P.toPower = P.pow = function(other) {
-        if (!(other instanceof MetaNum3)) other = new MetaNum3(other);
-        if (isNaNFast(this) || isNaNFast(other)) return MetaNum3.NaN.clone();
+        if (!(other instanceof MetaNum2)) other = new MetaNum2(other);
+        if (isNaNFast(this) || isNaNFast(other)) return MetaNum2.NaN.clone();
         if (this.sign === -1 || this.sign === -2) {
           var absPow = this.abs().pow(other);
           if (other.isint()) {
             return other.mod(2).eq(0) ? absPow : absPow.neg();
           }
-          return MetaNum3.NaN.clone();
+          return MetaNum2.NaN.clone();
         }
         if (isZeroFast(other)) return makeRaw([[1]], 1, 0);
-        if (isZeroFast(this)) return makeRaw([[0]], 1, 0);
+        if (isZeroFast(this)) {
+          return other.sign === -1 || other.sign === -2 ? MetaNum2.POSITIVE_INFINITY.clone() : makeRaw([[0]], 1, 0);
+        }
         if (isOneFast(this)) return makeRaw([[1]], 1, 0);
         if (isOneFast(other)) return this.clone();
-        if (isInfFast(this) || isInfFast(other)) return this.clone();
+        if (isInfFast(this) || isInfFast(other)) {
+          var expNegInf = other.sign === -1 || other.sign === -2;
+          var growsInf = isInfFast(this) || this.gt(MetaNum2.ONE);
+          return growsInf !== expNegInf ? MetaNum2.POSITIVE_INFINITY.clone() : makeRaw([[0]], 1, 0);
+        }
         if (isTenFast(this) && other.sign === 1) {
           if (other.layer > 0 || other.array.length > 1) return other.clone();
           if (isTowerHeightEncoded(other)) return other.clone();
@@ -3178,7 +3221,7 @@ var require_metanum = __commonJS({
           }
           var newRow0 = oR0.slice(0);
           newRow0[1] = (newRow0[1] || 0) + 1;
-          return new MetaNum3(newRow0);
+          return new MetaNum2(newRow0);
         }
         if (this.sign === 1 && other.sign === 1 && this.layer === 0 && other.layer === 0 && this.array.length === 1 && other.array.length === 1 && this.array[0].length === 2 && this.array[0][1] === 1 && other.array[0].length === 1) {
           var eBase = this.array[0][0];
@@ -3190,66 +3233,89 @@ var require_metanum = __commonJS({
         }
         if (isSimple(this) && isSimple(other)) {
           var powVal = Math.pow(this.toNumber(), other.toNumber());
-          if (Number.isFinite(powVal) && Math.abs(powVal) <= MAX_SAFE_INTEGER && powVal !== 0) return new MetaNum3(powVal);
+          if (Number.isFinite(powVal) && Math.abs(powVal) <= MAX_SAFE_INTEGER && powVal !== 0) return new MetaNum2(powVal);
+        }
+        if (!isSimple(this) || !isSimple(other)) {
+          if (other.sign === -1 || other.sign === -2) return this.pow(other.neg()).rec();
+          if (isSmall(this)) {
+            var baseInvPow = this.clone();
+            baseInvPow.sign = 1;
+            return baseInvPow.pow(other).rec();
+          }
+        }
+        if (isSmall(other) && !isSimple(this)) {
+          var expInvPow = other.clone();
+          expInvPow.sign = 1;
+          if (expInvPow.gte(this)) return makeRaw([[1]], 1, 0);
         }
         if (isSimple(this) && isSimple(other) && isSmall(other)) {
           var smallPow = Math.pow(this.toNumber(), other.toNumber());
-          if (Number.isFinite(smallPow)) return new MetaNum3(smallPow);
+          if (Number.isFinite(smallPow)) return new MetaNum2(smallPow);
         }
         if (isTenFast(this) && isSmall(other)) {
           return makeRaw([[1]], 1, 0);
         }
         var logResult = this.log10().mul(other);
         if (logResult.sign === -1 || logResult.sign === -2) {
-          var posResult = MetaNum3.pow(MetaNum3.TEN, logResult.neg());
+          var posResult = MetaNum2.pow(MetaNum2.TEN, logResult.neg());
           posResult.sign = posResult.sign === 1 ? 2 : posResult.sign === 2 ? 1 : posResult.sign === -1 ? -2 : -1;
           return posResult.normalize();
         }
-        return MetaNum3.pow(MetaNum3.TEN, logResult);
+        return MetaNum2.pow(MetaNum2.TEN, logResult);
       };
       Q.toPower = Q.pow = function(x, y) {
-        return (x instanceof MetaNum3 ? x : new MetaNum3(x)).pow(y);
+        return (x instanceof MetaNum2 ? x : new MetaNum2(x)).pow(y);
       };
       P.exponential = P.exp = function() {
-        if (this.isNaN()) return MetaNum3.NaN.clone();
+        if (this.isNaN()) return MetaNum2.NaN.clone();
+        if (this.isInfinite()) return this.sign < 0 ? makeRaw([[0]], 1, 0) : this.clone();
         if (this.sign === -1 || this.sign === -2) return this.abs().exp().rec();
         if (isSimple(this) && !isSmall(this)) {
           var ev = Math.exp(this.array[0][0]);
-          if (Number.isFinite(ev)) return new MetaNum3(ev);
+          if (Number.isFinite(ev)) return new MetaNum2(ev);
         }
-        return MetaNum3.pow(Math.E, this);
+        return MetaNum2.pow(Math.E, this);
       };
       Q.exponential = Q.exp = function(x) {
-        return new MetaNum3(x).exp();
+        return new MetaNum2(x).exp();
       };
       P.squareRoot = P.sqrt = function() {
         return this.root(2);
       };
       Q.squareRoot = Q.sqrt = function(x) {
-        return new MetaNum3(x).sqrt();
+        return new MetaNum2(x).sqrt();
       };
       P.cubeRoot = P.cbrt = function() {
         return this.root(3);
       };
       Q.cubeRoot = Q.cbrt = function(x) {
-        return new MetaNum3(x).cbrt();
+        return new MetaNum2(x).cbrt();
       };
       P.root = function(other) {
         var x = this.clone();
-        other = new MetaNum3(other);
-        if (x.isNaN() || other.isNaN()) return MetaNum3.NaN.clone();
-        if (x.isInfinite()) return x;
-        if (other.eq(MetaNum3.ZERO)) return MetaNum3.POSITIVE_INFINITY.clone();
+        other = new MetaNum2(other);
+        if (x.isNaN() || other.isNaN()) return MetaNum2.NaN.clone();
+        if (other.eq(MetaNum2.ZERO)) return MetaNum2.POSITIVE_INFINITY.clone();
         if (x.sign === -1 || x.sign === -2) {
-          if (other.mod(2).eq(MetaNum3.ONE)) return x.abs().root(other).neg();
-          return MetaNum3.NaN.clone();
+          if (other.mod(2).eq(MetaNum2.ONE)) return x.abs().root(other).neg();
+          return MetaNum2.NaN.clone();
         }
+        if (other.sign === -1 || other.sign === -2) return x.root(other.neg()).rec();
+        if (x.isInfinite()) return x;
+        if (!isNumeric(other)) return x.pow(other.rec());
         if (isNumeric(x) && isNumeric(other)) {
-          return new MetaNum3(Math.pow(magnitudeOf(x), 1 / magnitudeOf(other)));
+          var plainRoot = Math.pow(magnitudeOf(x), 1 / magnitudeOf(other));
+          if (isFinite(plainRoot) && plainRoot !== 0) return new MetaNum2(plainRoot);
+          return x.pow(other.rec());
+        }
+        if (isSmall(x)) {
+          var radicandInv = x.clone();
+          radicandInv.sign = 1;
+          return radicandInv.root(other).rec();
         }
         if (x.layer === 0 && x.array.length === 1 && x.array[0].length > 1 && isNumeric(other)) {
           var r0 = x.array[0];
-          var n = other.array[0][0];
+          var n = magnitudeOf(other);
           if (isTowerHeightEncoded(x)) return x.clone();
           var m = r0[1];
           var newR0;
@@ -3266,15 +3332,13 @@ var require_metanum = __commonJS({
             }
           } else {
             newR0 = r0.slice(0);
-            newR0[0] = r0[0] - Math.log10(n);
-            if (newR0[0] <= 0) {
-              var powVal2 = Math.pow(10, r0[0]);
-              if (isFinite(powVal2) && powVal2 / n > 0) {
-                newR0 = [powVal2 / n, m - 1];
-              }
+            if (m === 3) {
+              var innerPow = Math.pow(10, r0[0]);
+              var corrected = innerPow - Math.log10(n);
+              if (isFinite(innerPow) && corrected > 0) newR0[0] = Math.log10(corrected);
             }
           }
-          var result = new MetaNum3();
+          var result = new MetaNum2();
           result.array = [newR0];
           result.sign = 1;
           result.layer = 0;
@@ -3284,18 +3348,20 @@ var require_metanum = __commonJS({
         return x;
       };
       Q.root = function(x, y) {
-        return new MetaNum3(x).root(y);
+        return new MetaNum2(x).root(y);
       };
       P.generalLogarithm = P.log10 = function() {
-        if (this.isNaN() || this.sign === -1 || this.sign === -2) return MetaNum3.NaN.clone();
+        if (this.isNaN() || this.sign === -1 || this.sign === -2) return MetaNum2.NaN.clone();
         if (this.isInfinite()) return this;
-        if (this.eq(MetaNum3.ZERO)) return MetaNum3.NEGATIVE_INFINITY.clone();
+        if (this.eq(MetaNum2.ZERO)) return MetaNum2.NEGATIVE_INFINITY.clone();
         if (isNumeric(this)) {
           var lv = Math.log10(magnitudeOf(this));
-          if (Number.isFinite(lv)) return new MetaNum3(lv);
+          if (Number.isFinite(lv)) return new MetaNum2(lv);
         }
-        if (this.sign === 2 && this.layer === 0 && this.array.length === 1 && this.array[0].length > 1) {
-          return this.rec().log10().neg();
+        if (this.sign === 2) {
+          var unwrappedLog = this.clone();
+          unwrappedLog.sign = 1;
+          return unwrappedLog.log10().neg();
         }
         if (this.layer === 0 && this.array.length === 1 && this.array[0].length > 1) {
           var r0 = this.array[0];
@@ -3307,51 +3373,56 @@ var require_metanum = __commonJS({
             }
             var newR0 = r0.slice(0);
             newR0[1]--;
-            return new MetaNum3(newR0);
+            return new MetaNum2(newR0);
           }
           return this;
         }
         return this;
       };
       Q.generalLogarithm = Q.log10 = function(x) {
-        return new MetaNum3(x).log10();
+        return new MetaNum2(x).log10();
       };
       P.logarithm = P.logBase = P.log = function(base) {
         var x = this.clone();
-        if (x.isNaN() || x.sign === -1 || x.sign === -2) return MetaNum3.NaN.clone();
-        base = new MetaNum3(base);
-        if (base.isNaN() || base.eq(MetaNum3.ZERO) || base.eq(MetaNum3.ONE)) return MetaNum3.NaN.clone();
-        if (x.eq(MetaNum3.ZERO)) return MetaNum3.NEGATIVE_INFINITY.clone();
-        if (x.eq(MetaNum3.ONE)) return MetaNum3.ZERO.clone();
+        if (x.isNaN() || x.sign === -1 || x.sign === -2) return MetaNum2.NaN.clone();
+        base = new MetaNum2(base);
+        if (base.isNaN() || base.eq(MetaNum2.ZERO) || base.eq(MetaNum2.ONE)) return MetaNum2.NaN.clone();
+        if (x.eq(MetaNum2.ZERO)) return MetaNum2.NEGATIVE_INFINITY.clone();
+        if (x.eq(MetaNum2.ONE)) return MetaNum2.ZERO.clone();
         if (isNumeric(x) && isNumeric(base)) {
           var lv = Math.log(magnitudeOf(x)) / Math.log(magnitudeOf(base));
-          if (Number.isFinite(lv)) return new MetaNum3(lv);
+          if (Number.isFinite(lv)) return new MetaNum2(lv);
         }
         return x.log10().div(base.log10());
       };
       Q.logarithm = Q.logBase = Q.log = function(x, base) {
-        return new MetaNum3(x).logBase(base);
+        return new MetaNum2(x).logBase(base);
       };
       P.naturalLogarithm = P.ln = function() {
-        if (this.sign === -1 || this.sign === -2) return MetaNum3.NaN.clone();
-        if (this.isNaN()) return MetaNum3.NaN.clone();
-        if (this.eq(MetaNum3.ZERO)) return MetaNum3.NEGATIVE_INFINITY.clone();
+        if (this.sign === -1 || this.sign === -2) return MetaNum2.NaN.clone();
+        if (this.isNaN()) return MetaNum2.NaN.clone();
+        if (this.eq(MetaNum2.ZERO)) return MetaNum2.NEGATIVE_INFINITY.clone();
         if (this.isInfinite()) return this;
         if (isNumeric(this)) {
           var lv = Math.log(magnitudeOf(this));
-          if (Number.isFinite(lv)) return new MetaNum3(lv);
+          if (Number.isFinite(lv)) return new MetaNum2(lv);
         }
-        return this.log10().div(new MetaNum3(Math.LOG10E));
+        return this.log10().div(new MetaNum2(Math.LOG10E));
       };
       Q.naturalLogarithm = Q.ln = function(x) {
-        return new MetaNum3(x).ln();
+        return new MetaNum2(x).ln();
       };
       P.modular = P.mod = function(other) {
-        other = new MetaNum3(other);
-        if (other.eq(MetaNum3.ZERO)) return MetaNum3.ZERO.clone();
+        other = new MetaNum2(other);
+        if (other.eq(MetaNum2.ZERO)) return MetaNum2.ZERO.clone();
         if (this.sign === -1 || this.sign === -2) return this.abs().mod(other.abs()).neg();
         if (other.sign === -1 || other.sign === -2) return this.mod(other.abs());
-        if (this.layer === 0 && this.array.length === 1 && this.array[0].length > 1 && isNumeric(other)) {
+        if (this.lt(other)) return this.clone();
+        if (isNumeric(this) && isNumeric(other)) {
+          var plainRem = magnitudeOf(this) % magnitudeOf(other);
+          if (isFinite(plainRem)) return new MetaNum2(plainRem);
+        }
+        if (this.sign === 1 && other.sign === 1 && this.layer === 0 && this.array.length === 1 && this.array[0].length === 2 && this.array[0][1] === 1 && isNumeric(other)) {
           var exp = this.array[0][0];
           var modVal = other.array[0][0];
           if (Number.isInteger(exp) && Number.isInteger(modVal) && modVal > 0) {
@@ -3363,37 +3434,39 @@ var require_metanum = __commonJS({
               e = Math.floor(e / 2);
               base = base * base % modVal;
             }
-            return new MetaNum3(result);
+            return new MetaNum2(result);
           }
         }
-        return this.sub(this.div(other).floor().mul(other));
+        var quotient = this.div(other);
+        if (quotient.gt(MetaNum2.MAX_SAFE_INTEGER)) return makeRaw([[0]], 1, 0);
+        return this.sub(quotient.floor().mul(other));
       };
       Q.modular = Q.mod = function(x, y) {
-        return new MetaNum3(x).mod(y);
+        return new MetaNum2(x).mod(y);
       };
       P.gamma = function() {
-        if (this.sign === -1 || this.sign === -2) return MetaNum3.NaN.clone();
+        if (this.sign === -1 || this.sign === -2) return MetaNum2.NaN.clone();
         if (this.isNaN() || this.isInfinite()) return this.clone();
         if (isSimple(this)) {
           var n = magnitudeOf(this);
           if (Number.isInteger(n) && n >= 0 && n <= 100) {
             var f = 1;
             for (var i = 2; i < n; i++) f *= i;
-            return new MetaNum3(f);
+            return new MetaNum2(f);
           }
           var g = f_gamma(n);
-          if (Number.isFinite(g) && Math.abs(g) <= MAX_SAFE_INTEGER) return new MetaNum3(g);
+          if (Number.isFinite(g) && Math.abs(g) <= MAX_SAFE_INTEGER) return new MetaNum2(g);
           var logG = f_logGamma(n);
           if (Number.isFinite(logG)) {
-            return MetaNum3.pow(10, new MetaNum3(logG));
+            return MetaNum2.pow(10, new MetaNum2(logG));
           }
         }
         var lg = factorialLog10(this);
-        if (lg !== null) return MetaNum3.pow(10, lg);
+        if (lg !== null) return MetaNum2.pow(10, lg);
         return this;
       };
       Q.gamma = function(x) {
-        return new MetaNum3(x).gamma();
+        return new MetaNum2(x).gamma();
       };
       P.factorial = P.fact = function() {
         if (this.isNaN() || this.isInfinite()) return this;
@@ -3403,114 +3476,114 @@ var require_metanum = __commonJS({
           if (Number.isInteger(n) && n >= 0 && n <= 20) {
             var f = 1;
             for (var i = 2; i <= n; i++) f *= i;
-            return new MetaNum3(f);
+            return new MetaNum2(f);
           }
           var fa = f_gamma(n + 1);
-          if (Number.isFinite(fa) && Math.abs(fa) <= MAX_SAFE_INTEGER) return new MetaNum3(fa);
+          if (Number.isFinite(fa) && Math.abs(fa) <= MAX_SAFE_INTEGER) return new MetaNum2(fa);
           var logFa = f_logGamma(n + 1);
           if (Number.isFinite(logFa)) {
-            return MetaNum3.pow(10, new MetaNum3(logFa));
+            return MetaNum2.pow(10, new MetaNum2(logFa));
           }
         }
         var lf = factorialLog10(this);
-        if (lf !== null) return MetaNum3.pow(10, lf);
+        if (lf !== null) return MetaNum2.pow(10, lf);
         return this;
       };
       Q.factorial = Q.fact = function(x) {
-        return new MetaNum3(x).fact();
+        return new MetaNum2(x).fact();
       };
       P.lambertw = function(tol, principal) {
         if (tol === void 0) tol = 1e-10;
         if (principal === void 0) principal = true;
-        if (this.isNaN()) return MetaNum3.NaN.clone();
+        if (this.isNaN()) return MetaNum2.NaN.clone();
         if (this.isInfinite()) return this.clone();
-        if (this.lt(-0.3678794411710499)) return MetaNum3.NaN.clone();
+        if (this.lt(-0.3678794411710499)) return MetaNum2.NaN.clone();
         if (principal) {
-          if (this.gt(MetaNum3.TETRATED_MAX_SAFE_INTEGER)) return this.clone();
-          if (this.gt(MetaNum3.EE_MAX_SAFE_INTEGER)) {
+          if (this.gt(MetaNum2.TETRATED_MAX_SAFE_INTEGER)) return this.clone();
+          if (this.gt(MetaNum2.EE_MAX_SAFE_INTEGER)) {
             var result = this.clone();
             result.array[0][1]--;
             result.normalize();
             return result;
           }
-          if (this.gt(MetaNum3.E_MAX_SAFE_INTEGER)) return d_lambertw(this, tol, principal);
+          if (this.gt(MetaNum2.E_MAX_SAFE_INTEGER)) return d_lambertw(this, tol, principal);
           if (isNumeric(this)) {
             try {
-              return new MetaNum3(f_lambertw(magnitudeOf(this), tol, principal));
+              return new MetaNum2(f_lambertw(magnitudeOf(this), tol, principal));
             } catch (e) {
-              return MetaNum3.NaN.clone();
+              return MetaNum2.NaN.clone();
             }
           }
         } else {
-          if (this.sign === 1 || this.sign === 2) return MetaNum3.NaN.clone();
-          if (this.abs().gt(MetaNum3.EE_MAX_SAFE_INTEGER)) {
+          if (this.sign === 1 || this.sign === 2) return MetaNum2.NaN.clone();
+          if (this.abs().gt(MetaNum2.EE_MAX_SAFE_INTEGER)) {
             return this.abs().recip().lambertw(tol, principal).neg();
           }
-          if (this.abs().gt(MetaNum3.E_MAX_SAFE_INTEGER)) return d_lambertw(this, tol, principal);
+          if (this.abs().gt(MetaNum2.E_MAX_SAFE_INTEGER)) return d_lambertw(this, tol, principal);
           if (isNumeric(this)) {
             try {
-              return new MetaNum3(f_lambertw(
+              return new MetaNum2(f_lambertw(
                 (this.sign === -2 ? -1 : this.sign) * magnitudeOf(this.abs()),
                 tol,
                 principal
               ));
             } catch (e) {
-              return MetaNum3.NaN.clone();
+              return MetaNum2.NaN.clone();
             }
           }
         }
         return d_lambertw(this, tol, principal);
       };
       Q.lambertw = function(x, tol, principal) {
-        return new MetaNum3(x).lambertw(tol, principal);
+        return new MetaNum2(x).lambertw(tol, principal);
       };
       P.floor = function() {
         if (this.isNaN() || this.isInfinite()) return this.clone();
         if (isSmall(this)) {
           if (this.layer === 0 && this.array.length === 1 && this.array[0].length === 1) {
             var sm = 1 / this.array[0][0];
-            return new MetaNum3(Math.floor(this.sign === -2 ? -sm : sm));
+            return new MetaNum2(Math.floor(this.sign === -2 ? -sm : sm));
           }
-          return this.sign === 2 ? MetaNum3.ZERO.clone() : MetaNum3.NEGATIVE_ONE.clone();
+          return this.sign === 2 ? MetaNum2.ZERO.clone() : MetaNum2.NEGATIVE_ONE.clone();
         }
         if (this.layer > 0 || this.array.length > 1 || this.array[0].length > 1) return this.clone();
         var v = this.sign === -1 ? -this.array[0][0] : this.array[0][0];
-        return new MetaNum3(Math.floor(v));
+        return new MetaNum2(Math.floor(v));
       };
       Q.floor = function(x) {
-        return new MetaNum3(x).floor();
+        return new MetaNum2(x).floor();
       };
       P.ceiling = P.ceil = function() {
         if (this.isNaN() || this.isInfinite()) return this.clone();
         if (isSmall(this)) {
           if (this.layer === 0 && this.array.length === 1 && this.array[0].length === 1) {
             var sm = 1 / this.array[0][0];
-            return new MetaNum3(Math.ceil(this.sign === -2 ? -sm : sm));
+            return new MetaNum2(Math.ceil(this.sign === -2 ? -sm : sm));
           }
-          return this.sign === 2 ? MetaNum3.ONE.clone() : MetaNum3.ZERO.clone();
+          return this.sign === 2 ? MetaNum2.ONE.clone() : MetaNum2.ZERO.clone();
         }
         if (this.layer > 0 || this.array.length > 1 || this.array[0].length > 1) return this.clone();
         var v = this.sign === -1 ? -this.array[0][0] : this.array[0][0];
-        return new MetaNum3(Math.ceil(v));
+        return new MetaNum2(Math.ceil(v));
       };
       Q.ceiling = Q.ceil = function(x) {
-        return new MetaNum3(x).ceil();
+        return new MetaNum2(x).ceil();
       };
       P.round = function() {
         if (this.isNaN() || this.isInfinite()) return this.clone();
         if (isSmall(this)) {
           if (this.layer === 0 && this.array.length === 1 && this.array[0].length === 1) {
             var sm = 1 / this.array[0][0];
-            return new MetaNum3(Math.round(this.sign === -2 ? -sm : sm));
+            return new MetaNum2(Math.round(this.sign === -2 ? -sm : sm));
           }
-          return MetaNum3.ZERO.clone();
+          return MetaNum2.ZERO.clone();
         }
         if (this.layer > 0 || this.array.length > 1 || this.array[0].length > 1) return this.clone();
         var v = this.sign === -1 ? -this.array[0][0] : this.array[0][0];
-        return new MetaNum3(Math.round(v));
+        return new MetaNum2(Math.round(v));
       };
       Q.round = function(x) {
-        return new MetaNum3(x).round();
+        return new MetaNum2(x).round();
       };
       P.isInteger = P.isint = function() {
         if (this.isNaN() || this.isInfinite()) return false;
@@ -3522,37 +3595,37 @@ var require_metanum = __commonJS({
         return Number.isInteger(this.array[0][0]);
       };
       Q.isInteger = Q.isint = function(x) {
-        return new MetaNum3(x).isint();
+        return new MetaNum2(x).isint();
       };
       P.tetrate = P.tetr = function(other, payload) {
-        if (payload === void 0) payload = MetaNum3.ONE;
+        if (payload === void 0) payload = MetaNum2.ONE;
         var x = this.clone();
-        other = new MetaNum3(other);
-        payload = new MetaNum3(payload);
-        if (payload.neq(MetaNum3.ONE)) other = other.add(payload.slog(x));
-        if (x.isNaN() || other.isNaN() || payload.isNaN()) return MetaNum3.NaN.clone();
+        other = new MetaNum2(other);
+        payload = new MetaNum2(payload);
+        if (payload.neq(MetaNum2.ONE)) other = other.add(payload.slog(x));
+        if (x.isNaN() || other.isNaN() || payload.isNaN()) return MetaNum2.NaN.clone();
         if (other.sign === -1 || other.sign === -2) {
-          if (other.eq(-1)) return MetaNum3.ZERO.clone();
-          return MetaNum3.NaN.clone();
+          if (other.eq(-1)) return MetaNum2.ZERO.clone();
+          return MetaNum2.NaN.clone();
         }
-        if (other.eq(MetaNum3.NEGATIVE_INFINITY)) return MetaNum3.ZERO.clone();
-        if (other.eq(MetaNum3.ZERO)) return MetaNum3.ONE.clone();
-        if (other.eq(MetaNum3.ONE)) return x.clone();
+        if (other.eq(MetaNum2.NEGATIVE_INFINITY)) return MetaNum2.ZERO.clone();
+        if (other.eq(MetaNum2.ZERO)) return MetaNum2.ONE.clone();
+        if (other.eq(MetaNum2.ONE)) return x.clone();
         if (other.eq(2)) return x.pow(x);
-        if (x.eq(MetaNum3.ZERO)) {
-          if (other.eq(MetaNum3.ZERO)) return MetaNum3.NaN.clone();
-          if (other.mod(2).eq(MetaNum3.ZERO)) return MetaNum3.ONE.clone();
-          return MetaNum3.ZERO.clone();
+        if (x.eq(MetaNum2.ZERO)) {
+          if (other.eq(MetaNum2.ZERO)) return MetaNum2.NaN.clone();
+          if (other.mod(2).eq(MetaNum2.ZERO)) return MetaNum2.ONE.clone();
+          return MetaNum2.ZERO.clone();
         }
-        if (x.eq(MetaNum3.ONE)) return MetaNum3.ONE.clone();
+        if (x.eq(MetaNum2.ONE)) return MetaNum2.ONE.clone();
         if (x.eq(2)) {
-          if (other.eq(3)) return new MetaNum3(16);
-          if (other.eq(4)) return new MetaNum3(65536);
+          if (other.eq(3)) return new MetaNum2(16);
+          if (other.eq(4)) return new MetaNum2(65536);
         }
         if (x.isInfinite() || other.isInfinite()) return x.max(other);
         var m = x.max(other);
         if (m.gt(hyperLevel(3, MAX_SAFE_INTEGER))) return m;
-        if (m.gt(MetaNum3.TETRATED_MAX_SAFE_INTEGER) || other.gt(MetaNum3.MAX_SAFE_INTEGER)) {
+        if (m.gt(MetaNum2.TETRATED_MAX_SAFE_INTEGER) || other.gt(MetaNum2.MAX_SAFE_INTEGER)) {
           var j = x.slog(10).add(other);
           j.array[0][2] = (j.array[0][2] || 0) + 1;
           j.normalize();
@@ -3561,7 +3634,7 @@ var require_metanum = __commonJS({
         var y = other.toNumber();
         var f = Math.floor(y);
         var r = x.pow(y - f);
-        for (var i = 0; f !== 0 && r.lt(MetaNum3.E_MAX_SAFE_INTEGER) && i < 100; i++) {
+        for (var i = 0; f !== 0 && r.lt(MetaNum2.E_MAX_SAFE_INTEGER) && i < 100; i++) {
           if (f > 0) {
             r = x.pow(r);
             f--;
@@ -3573,63 +3646,63 @@ var require_metanum = __commonJS({
         return r;
       };
       Q.tetrate = Q.tetr = function(x, y, payload) {
-        return new MetaNum3(x).tetr(y, payload);
+        return new MetaNum2(x).tetr(y, payload);
       };
       P.iteratedexp = function(other, payload) {
         return this.tetr(other, payload);
       };
       Q.iteratedexp = function(x, y, payload) {
-        return new MetaNum3(x).iteratedexp(y, payload);
+        return new MetaNum2(x).iteratedexp(y, payload);
       };
       P.iteratedlog = function(other) {
         var x = this.clone();
-        other = new MetaNum3(other);
-        if (other.sign === -1 || other.sign === -2) return MetaNum3.POSITIVE_INFINITY.clone();
-        if (other.eq(MetaNum3.ZERO)) return x.clone();
+        other = new MetaNum2(other);
+        if (other.sign === -1 || other.sign === -2) return MetaNum2.POSITIVE_INFINITY.clone();
+        if (other.eq(MetaNum2.ZERO)) return x.clone();
         if (isSimple(x) && isSimple(other) && Number.isInteger(other.array[0][0]) && other.array[0][0] <= 4) {
           var iv = x.array[0][0];
           var ic = other.array[0][0];
           if (ic <= 0) return x.clone();
           var r = iv;
           for (var i = 0; i < ic; i++) r = Math.log10(r);
-          return new MetaNum3(r);
+          return new MetaNum2(r);
         }
         return x;
       };
       Q.iteratedlog = function(x, y) {
-        return new MetaNum3(x).iteratedlog(y);
+        return new MetaNum2(x).iteratedlog(y);
       };
       P.layeradd = function(other, base) {
         if (base == null) base = 10;
-        if (other == null) other = MetaNum3.ONE.clone();
+        if (other == null) other = MetaNum2.ONE.clone();
         var x = this.clone();
-        other = new MetaNum3(other);
-        base = new MetaNum3(base);
-        if (x.isNaN() || other.isNaN() || base.isNaN()) return MetaNum3.NaN.clone();
-        if (other.eq(MetaNum3.ZERO)) return x.clone();
-        if (other.sign === -1 || other.sign === -2) return MetaNum3.ZERO.clone();
+        other = new MetaNum2(other);
+        base = new MetaNum2(base);
+        if (x.isNaN() || other.isNaN() || base.isNaN()) return MetaNum2.NaN.clone();
+        if (other.eq(MetaNum2.ZERO)) return x.clone();
+        if (other.sign === -1 || other.sign === -2) return MetaNum2.ZERO.clone();
         return base.tetr(x.slog(base).add(other));
       };
       Q.layeradd = function(x, y, base) {
-        return new MetaNum3(x).layeradd(y, base);
+        return new MetaNum2(x).layeradd(y, base);
       };
       P.layeradd10 = function(other) {
         return this.layeradd(other, 10);
       };
       Q.layeradd10 = function(x, y) {
-        return new MetaNum3(x).layeradd10(y);
+        return new MetaNum2(x).layeradd10(y);
       };
       P.ssqrt = P.ssrt = function() {
-        if (this.sign === -1 || this.sign === -2) return MetaNum3.NaN.clone();
-        if (this.isNaN()) return MetaNum3.NaN.clone();
-        if (this.eq(MetaNum3.ZERO)) return MetaNum3.ZERO.clone();
-        if (this.eq(MetaNum3.ONE)) return MetaNum3.ONE.clone();
+        if (this.sign === -1 || this.sign === -2) return MetaNum2.NaN.clone();
+        if (this.isNaN()) return MetaNum2.NaN.clone();
+        if (this.eq(MetaNum2.ZERO)) return MetaNum2.ZERO.clone();
+        if (this.eq(MetaNum2.ONE)) return MetaNum2.ONE.clone();
         if (isSimple(this)) {
           var v = magnitudeOf(this);
-          if (v > 0 && v < 1) return new MetaNum3(v);
+          if (v > 0 && v < 1) return new MetaNum2(v);
           try {
             var w = f_lambertw(Math.log(v));
-            if (Number.isFinite(w)) return new MetaNum3(Math.exp(w));
+            if (Number.isFinite(w)) return new MetaNum2(Math.exp(w));
           } catch (e) {
           }
         }
@@ -3638,42 +3711,42 @@ var require_metanum = __commonJS({
         return w.exp();
       };
       Q.ssqrt = Q.ssrt = function(x) {
-        return new MetaNum3(x).ssqrt();
+        return new MetaNum2(x).ssqrt();
       };
       P.linear_sroot = function(other) {
         var x = this.clone();
-        other = new MetaNum3(other);
-        if (x.isNaN() || other.isNaN()) return MetaNum3.NaN.clone();
-        if (x.sign === -1 || x.sign === -2 || other.sign === -1 || other.sign === -2) return MetaNum3.NaN.clone();
+        other = new MetaNum2(other);
+        if (x.isNaN() || other.isNaN()) return MetaNum2.NaN.clone();
+        if (x.sign === -1 || x.sign === -2 || other.sign === -1 || other.sign === -2) return MetaNum2.NaN.clone();
         var degreeNum = other.toNumber();
         if (degreeNum === 1) return x.clone();
-        if (x.eq(MetaNum3.POSITIVE_INFINITY)) return MetaNum3.POSITIVE_INFINITY.clone();
-        if (!x.isFinite()) return MetaNum3.NaN.clone();
+        if (x.eq(MetaNum2.POSITIVE_INFINITY)) return MetaNum2.POSITIVE_INFINITY.clone();
+        if (!x.isFinite()) return MetaNum2.NaN.clone();
         if (degreeNum > 0 && degreeNum < 1) return x.root(degreeNum);
-        if (degreeNum <= 0) return MetaNum3.NaN.clone();
-        if (other.gt(MetaNum3.MAX_SAFE_INTEGER)) {
+        if (degreeNum <= 0) return MetaNum2.NaN.clone();
+        if (other.gt(MetaNum2.MAX_SAFE_INTEGER)) {
           var xNum = x.toNumber();
           if (xNum < Math.E && xNum > 1 / Math.E) return x.pow(x.rec());
-          if (x.gt(MetaNum3.TETRATED_MAX_SAFE_INTEGER)) return MetaNum3.tetr(10, x.slog(10).sub(other));
-          return MetaNum3.NaN.clone();
+          if (x.gt(MetaNum2.TETRATED_MAX_SAFE_INTEGER)) return MetaNum2.tetr(10, x.slog(10).sub(other));
+          return MetaNum2.NaN.clone();
         }
-        if (x.eq(MetaNum3.ONE)) return MetaNum3.ONE.clone();
-        if (x.lt(MetaNum3.ZERO)) return MetaNum3.NaN.clone();
-        if (x.gt(MetaNum3.ONE)) {
+        if (x.eq(MetaNum2.ONE)) return MetaNum2.ONE.clone();
+        if (x.lt(MetaNum2.ZERO)) return MetaNum2.NaN.clone();
+        if (x.gt(MetaNum2.ONE)) {
           var upperBound;
           if (degreeNum <= 1) {
             upperBound = x.root(degreeNum);
-          } else if (x.gte(MetaNum3.tetr(10, other))) {
+          } else if (x.gte(MetaNum2.tetr(10, other))) {
             upperBound = x.iteratedlog(other, Math.floor(degreeNum) - 1);
           } else {
-            upperBound = new MetaNum3(10);
+            upperBound = new MetaNum2(10);
           }
-          var lower = MetaNum3.ZERO.clone();
+          var lower = MetaNum2.ZERO.clone();
           var layer = upperBound.array[0][2] || 0;
           var upper = upperBound.iteratedlog(10, layer);
           var guess = upper.div(2);
           for (var iter = 0; iter < 200; iter++) {
-            var testVal = MetaNum3.iteratedexp(10, layer, guess).tetr(other);
+            var testVal = MetaNum2.iteratedexp(10, layer, guess).tetr(other);
             if (testVal.gt(x)) {
               upper = guess;
             } else {
@@ -3683,40 +3756,40 @@ var require_metanum = __commonJS({
             if (newguess.eq(guess)) break;
             guess = newguess;
           }
-          return MetaNum3.iteratedexp(10, layer, guess);
+          return MetaNum2.iteratedexp(10, layer, guess);
         }
         return x;
       };
       Q.linear_sroot = function(x, y) {
-        return new MetaNum3(x).linear_sroot(y);
+        return new MetaNum2(x).linear_sroot(y);
       };
       P.slog = function(base) {
         if (base === void 0) base = 10;
         var x = this.clone();
-        base = new MetaNum3(base);
-        if (x.isNaN() || base.isNaN()) return MetaNum3.NaN.clone();
-        if (x.sign === -1 || x.sign === -2 || base.sign === -1 || base.sign === -2) return MetaNum3.NaN.clone();
-        if (x.eq(MetaNum3.ONE)) return MetaNum3.ZERO.clone();
-        if (x.eq(base)) return MetaNum3.ONE.clone();
-        if (x.lt(MetaNum3.ONE)) return MetaNum3.fromNumber(-1).add(x.slog(base));
+        base = new MetaNum2(base);
+        if (x.isNaN() || base.isNaN()) return MetaNum2.NaN.clone();
+        if (x.sign === -1 || x.sign === -2 || base.sign === -1 || base.sign === -2) return MetaNum2.NaN.clone();
+        if (x.eq(MetaNum2.ONE)) return MetaNum2.ZERO.clone();
+        if (x.eq(base)) return MetaNum2.ONE.clone();
+        if (x.lt(MetaNum2.ONE)) return MetaNum2.fromNumber(-1).add(x.slog(base));
         var m = x.max(base);
         if (m.gt(hyperLevel(3, MAX_SAFE_INTEGER))) {
           if (x.gt(base)) return x.clone();
-          return MetaNum3.ZERO.clone();
+          return MetaNum2.ZERO.clone();
         }
-        if (m.gt(MetaNum3.TETRATED_MAX_SAFE_INTEGER)) {
+        if (m.gt(MetaNum2.TETRATED_MAX_SAFE_INTEGER)) {
           if (x.gt(base)) {
             x.array[0][2]--;
             x.normalize();
             return x.sub(x.array[0][1] || 0);
           }
-          return MetaNum3.ZERO.clone();
+          return MetaNum2.ZERO.clone();
         }
         if (isSimple(x) && isSimple(base) && base.array[0][0] > 1) {
           var v = x.array[0][0];
           var b = base.array[0][0];
           if (v <= Math.pow(b, b)) {
-            if (v <= 1) return MetaNum3.ZERO.clone();
+            if (v <= 1) return MetaNum2.ZERO.clone();
             var sl = 0;
             while (v > 1 && sl < 10) {
               v = Math.log(v) / Math.log(b);
@@ -3725,9 +3798,9 @@ var require_metanum = __commonJS({
             if (sl > 0) {
               var result = sl + v - 1;
               if (!Number.isFinite(result) || result < 0) {
-                return MetaNum3.hyper_log(x, base, 2);
+                return MetaNum2.hyper_log(x, base, 2);
               }
-              return new MetaNum3(result);
+              return new MetaNum2(result);
             }
           }
         }
@@ -3740,49 +3813,49 @@ var require_metanum = __commonJS({
         }
         for (var i = 0; i < 100; i++) {
           if (x.lt(0)) {
-            x = MetaNum3.pow(base, x);
+            x = MetaNum2.pow(base, x);
             r--;
           } else if (x.lte(1)) {
-            return new MetaNum3(r + x.array[0][0] - 1);
+            return new MetaNum2(r + x.array[0][0] - 1);
           } else {
             r++;
             x = x.logBase(base);
           }
         }
-        if (x.gt(10)) return new MetaNum3(r);
-        return new MetaNum3(r + x.array[0][0] - 1);
+        if (x.gt(10)) return new MetaNum2(r);
+        return new MetaNum2(r + x.array[0][0] - 1);
       };
       Q.slog = function(x, base) {
-        return new MetaNum3(x).slog(base);
+        return new MetaNum2(x).slog(base);
       };
       P.pentate = P.pent = function(other) {
         return this.arrow(3)(other);
       };
       Q.pentate = Q.pent = function(x, y) {
-        return MetaNum3.arrow(x, 3, y);
+        return MetaNum2.arrow(x, 3, y);
       };
       P.pentate_log = P.pent_log = function(base) {
         if (base === void 0) base = 10;
         var x = this.clone();
-        base = new MetaNum3(base);
-        if (x.isNaN() || base.isNaN()) return MetaNum3.NaN.clone();
-        if (x.sign === -1 || x.sign === -2 || base.sign === -1 || base.sign === -2) return MetaNum3.NaN.clone();
-        if (x.eq(MetaNum3.ONE)) return MetaNum3.ZERO.clone();
-        if (x.eq(base)) return MetaNum3.ONE.clone();
+        base = new MetaNum2(base);
+        if (x.isNaN() || base.isNaN()) return MetaNum2.NaN.clone();
+        if (x.sign === -1 || x.sign === -2 || base.sign === -1 || base.sign === -2) return MetaNum2.NaN.clone();
+        if (x.eq(MetaNum2.ONE)) return MetaNum2.ZERO.clone();
+        if (x.eq(base)) return MetaNum2.ONE.clone();
         if (x.lt(base)) {
-          if (x.gt(MetaNum3.ONE) && base.gt(MetaNum3.ONE) && x.isFinite() && base.isFinite()) {
-            var unifiedLowPentLog = MetaNum3.hyper_log(x, base, 3);
+          if (x.gt(MetaNum2.ONE) && base.gt(MetaNum2.ONE) && x.isFinite() && base.isFinite()) {
+            var unifiedLowPentLog = MetaNum2.hyper_log(x, base, 3);
             if (!unifiedLowPentLog.isNaN() && unifiedLowPentLog.isFinite()) return unifiedLowPentLog;
           }
-          return MetaNum3.ZERO.clone();
+          return MetaNum2.ZERO.clone();
         }
         var m = x.max(base);
         if (m.gt(hyperLevel(4, MAX_SAFE_INTEGER))) {
           if (x.gt(base)) return x.clone();
-          return MetaNum3.ZERO.clone();
+          return MetaNum2.ZERO.clone();
         }
-        if (x.gt(MetaNum3.ONE) && base.gt(MetaNum3.ONE) && x.isFinite() && base.isFinite()) {
-          var unifiedPentLog = MetaNum3.hyper_log(x, base, 3);
+        if (x.gt(MetaNum2.ONE) && base.gt(MetaNum2.ONE) && x.isFinite() && base.isFinite()) {
+          var unifiedPentLog = MetaNum2.hyper_log(x, base, 3);
           if (!unifiedPentLog.isNaN() && unifiedPentLog.isFinite() && unifiedPentLog.isint()) return unifiedPentLog;
         }
         if (isSimple(x) && isSimple(base) && base.array[0][0] > 1) {
@@ -3790,65 +3863,65 @@ var require_metanum = __commonJS({
           var b = base.array[0][0];
           var count = 0;
           while (v > b && count < 100) {
-            var slogVal = new MetaNum3(v).slog(base);
+            var slogVal = new MetaNum2(v).slog(base);
             if (slogVal.array.length <= 1 && slogVal.array[0].length <= 1) {
               v = slogVal.array[0][0];
               count++;
             } else {
-              return new MetaNum3(count).add(slogVal);
+              return new MetaNum2(count).add(slogVal);
             }
           }
           if (count > 0) {
             if (v < 1) {
               if (typeof unifiedPentLog !== "undefined" && !unifiedPentLog.isNaN() && unifiedPentLog.isFinite()) return unifiedPentLog;
-              return MetaNum3.NaN.clone();
+              return MetaNum2.NaN.clone();
             }
-            return new MetaNum3(count).add(new MetaNum3(v).slog(base));
+            return new MetaNum2(count).add(new MetaNum2(v).slog(base));
           }
         }
         var r = 0;
         for (var i = 0; i < 100; i++) {
           if (x.lte(base)) {
-            if (x.lte(1)) return new MetaNum3(r);
-            return new MetaNum3(r + x.array[0][0] / base.array[0][0]);
+            if (x.lte(1)) return new MetaNum2(r);
+            return new MetaNum2(r + x.array[0][0] / base.array[0][0]);
           } else {
             r++;
             x = x.slog(base);
           }
         }
-        if (x.gt(10)) return new MetaNum3(r);
-        return new MetaNum3(r);
+        if (x.gt(10)) return new MetaNum2(r);
+        return new MetaNum2(r);
       };
       Q.pentate_log = Q.pent_log = function(x, base) {
-        return new MetaNum3(x).pentate_log(base);
+        return new MetaNum2(x).pentate_log(base);
       };
       P.pentate_root = P.pent_root = function(height) {
         var x = this.clone();
-        height = new MetaNum3(height);
-        if (x.isNaN() || height.isNaN()) return MetaNum3.NaN.clone();
-        if (x.sign === -1 || x.sign === -2 || height.sign === -1 || height.sign === -2) return MetaNum3.NaN.clone();
-        if (height.eq(MetaNum3.ZERO)) {
-          if (x.eq(MetaNum3.ONE)) return MetaNum3.NaN.clone();
-          return MetaNum3.NaN.clone();
+        height = new MetaNum2(height);
+        if (x.isNaN() || height.isNaN()) return MetaNum2.NaN.clone();
+        if (x.sign === -1 || x.sign === -2 || height.sign === -1 || height.sign === -2) return MetaNum2.NaN.clone();
+        if (height.eq(MetaNum2.ZERO)) {
+          if (x.eq(MetaNum2.ONE)) return MetaNum2.NaN.clone();
+          return MetaNum2.NaN.clone();
         }
-        if (height.eq(MetaNum3.ONE)) return x.clone();
-        if (x.gt(MetaNum3.ONE) && height.gt(MetaNum3.ZERO) && x.isFinite() && height.isFinite()) {
-          var unifiedPentRoot = MetaNum3.hyper_root(x, height, 3);
+        if (height.eq(MetaNum2.ONE)) return x.clone();
+        if (x.gt(MetaNum2.ONE) && height.gt(MetaNum2.ZERO) && x.isFinite() && height.isFinite()) {
+          var unifiedPentRoot = MetaNum2.hyper_root(x, height, 3);
           if (!unifiedPentRoot.isNaN() && unifiedPentRoot.isFinite()) return unifiedPentRoot;
         }
         if (height.eq(2) && isSimple(x)) {
           var v2 = x.array[0][0];
-          if (v2 <= 1) return MetaNum3.ONE.clone();
+          if (v2 <= 1) return MetaNum2.ONE.clone();
           var lo2 = 1;
           var hi2 = Math.max(2, v2);
           for (var i2 = 0; i2 < 50; i2++) {
             var mid2 = (lo2 + hi2) / 2;
-            var val2 = MetaNum3.pentate(mid2, 2);
-            if (val2.eq(x)) return new MetaNum3(mid2);
+            var val2 = MetaNum2.pentate(mid2, 2);
+            if (val2.eq(x)) return new MetaNum2(mid2);
             if (val2.lt(x)) lo2 = mid2;
             else hi2 = mid2;
           }
-          return new MetaNum3((lo2 + hi2) / 2);
+          return new MetaNum2((lo2 + hi2) / 2);
         }
         if (isSimple(x) && isSimple(height)) {
           var v = x.array[0][0];
@@ -3858,30 +3931,30 @@ var require_metanum = __commonJS({
             var hi = Math.max(2, v);
             for (var i = 0; i < 50; i++) {
               var mid = (lo + hi) / 2;
-              var val = MetaNum3.pentate(mid, h);
-              if (val.eq(x)) return new MetaNum3(mid);
+              var val = MetaNum2.pentate(mid, h);
+              if (val.eq(x)) return new MetaNum2(mid);
               if (val.lt(x)) lo = mid;
               else hi = mid;
             }
-            return new MetaNum3((lo + hi) / 2);
+            return new MetaNum2((lo + hi) / 2);
           }
         }
         if (isSimple(height) && height.array[0][0] >= 2) {
-          var lo2 = new MetaNum3(1);
+          var lo2 = new MetaNum2(1);
           var hi2 = x.clone();
           for (var i = 0; i < 50; i++) {
             var mid2 = lo2.add(hi2).div(2);
-            var val2 = MetaNum3.pentate(mid2, height);
+            var val2 = MetaNum2.pentate(mid2, height);
             if (val2.eq(x)) return mid2;
             if (val2.lt(x)) lo2 = mid2;
             else hi2 = mid2;
           }
           return lo2.add(hi2).div(2);
         }
-        return MetaNum3.NaN.clone();
+        return MetaNum2.NaN.clone();
       };
       Q.pentate_root = Q.pent_root = function(x, height) {
-        return new MetaNum3(x).pentate_root(height);
+        return new MetaNum2(x).pentate_root(height);
       };
       function layerDominant(a, b) {
         if (a.layer > 0 && b.layer === 0) return a;
@@ -3904,7 +3977,7 @@ var require_metanum = __commonJS({
         for (var n = 1; n < L; n++) {
           for (var k = 0; k < repeat; k++) {
             if (n >= 3) {
-              var j = MetaNum3.ZERO.add(r);
+              var j = MetaNum2.ZERO.add(r);
               if (j.array.length === 1) {
                 while (j.array[0].length <= n) j.array[0].push(0);
                 j.array[0][n] = (j.array[0][n] || 0) + 1;
@@ -4060,72 +4133,72 @@ var require_metanum = __commonJS({
       }
       __name(polarizeLike, "polarizeLike");
       function compactSmoothValue(L, alpha) {
-        var m = new MetaNum3({ sign: 1, layer: 0, array: [[1], [alpha, L - 1]] });
+        var m = new MetaNum2({ sign: 1, layer: 0, array: [[1], [alpha, L - 1]] });
         return m.normalize();
       }
       __name(compactSmoothValue, "compactSmoothValue");
       P.arrow = function(arrows) {
         var t = this.clone();
-        arrows = new MetaNum3(arrows);
+        arrows = new MetaNum2(arrows);
         if (arrows.sign === -1 || arrows.sign === -2) return function() {
-          return MetaNum3.NaN.clone();
+          return MetaNum2.NaN.clone();
         };
         if (!arrows.isint()) {
-          if (arrows.gte(MetaNum3.ONE)) {
+          if (arrows.gte(MetaNum2.ONE)) {
             var nLev = arrows.floor();
             var frac = arrows.sub(nLev);
             var self2 = t;
             return function(other) {
-              other = new MetaNum3(other);
-              if (other.eq(MetaNum3.ZERO)) return MetaNum3.ONE.clone();
-              if (other.eq(MetaNum3.ONE)) return self2.clone();
-              if (frac.eq(MetaNum3.ZERO)) return self2.arrow(nLev)(other);
+              other = new MetaNum2(other);
+              if (other.eq(MetaNum2.ZERO)) return MetaNum2.ONE.clone();
+              if (other.eq(MetaNum2.ONE)) return self2.clone();
+              if (frac.eq(MetaNum2.ZERO)) return self2.arrow(nLev)(other);
               var target = self2.arrow(nLev)(other);
-              var lev1 = nLev.add(MetaNum3.ONE);
+              var lev1 = nLev.add(MetaNum2.ONE);
               var theta0;
               if (target.eq(self2)) {
-                theta0 = MetaNum3.ONE.clone();
+                theta0 = MetaNum2.ONE.clone();
               } else {
                 theta0 = hyperAnchorReal(self2, lev1, target);
                 if (theta0 === null || theta0.lt(1e-6) && target.gt(self2)) {
                   theta0 = target.hyper_log(self2)(lev1);
                 }
               }
-              if (theta0.isNaN() || !theta0.gt(MetaNum3.ZERO)) theta0 = MetaNum3.ONE.clone();
+              if (theta0.isNaN() || !theta0.gt(MetaNum2.ZERO)) theta0 = MetaNum2.ONE.clone();
               var theta = theta0.mul(other.div(theta0).pow(frac));
               var res = self2.arrow(lev1)(theta);
               if (hasFractionOutsideR00(res)) {
                 var ti = Math.max(1, Math.floor(theta.toNumber()));
-                if (isFinite(ti)) res = self2.arrow(lev1)(new MetaNum3(ti));
+                if (isFinite(ti)) res = self2.arrow(lev1)(new MetaNum2(ti));
               }
               return res;
             };
           }
           return function() {
-            return MetaNum3.NaN.clone();
+            return MetaNum2.NaN.clone();
           };
         }
-        if (arrows.eq(MetaNum3.ZERO)) return function(other) {
+        if (arrows.eq(MetaNum2.ZERO)) return function(other) {
           return t.mul(other);
         };
-        if (arrows.eq(MetaNum3.ONE)) return function(other) {
+        if (arrows.eq(MetaNum2.ONE)) return function(other) {
           return t.pow(other);
         };
         if (arrows.eq(2)) return function(other) {
           return t.tetr(other);
         };
         return function(other) {
-          other = new MetaNum3(other);
-          if (other.sign === -1 || other.sign === -2) return MetaNum3.NaN.clone();
-          if (other.eq(MetaNum3.ZERO)) return MetaNum3.ONE.clone();
-          if (other.eq(MetaNum3.ONE)) return t.clone();
-          if (t.eq(MetaNum3.ONE)) return MetaNum3.ONE.clone();
+          other = new MetaNum2(other);
+          if (other.sign === -1 || other.sign === -2) return MetaNum2.NaN.clone();
+          if (other.eq(MetaNum2.ZERO)) return MetaNum2.ONE.clone();
+          if (other.eq(MetaNum2.ONE)) return t.clone();
+          if (t.eq(MetaNum2.ONE)) return MetaNum2.ONE.clone();
           if (other.eq(2)) {
             var diagArrowsNum = arrows.toNumber();
-            if (isFinite(diagArrowsNum) && diagArrowsNum >= 2 && diagArrowsNum <= MetaNum3.maxCols && canFastDiagonal(t)) {
+            if (isFinite(diagArrowsNum) && diagArrowsNum >= 2 && diagArrowsNum <= MetaNum2.maxCols && canFastDiagonal(t)) {
               return diagonalChain(t, diagArrowsNum - 1);
             }
-            return t.arrow(arrows.sub(MetaNum3.ONE))(t);
+            return t.arrow(arrows.sub(MetaNum2.ONE))(t);
           }
           var dom = layerDominant(t, other);
           if (dom !== null) return dom.clone().normalize();
@@ -4149,7 +4222,7 @@ var require_metanum = __commonJS({
             return rr.length === 2;
           });
           var otherHasChain = other.array[0].length >= 2 || other.array.length >= 2;
-          if (arrowsNum >= MetaNum3.maxCols && otherFiniteChain && otherHasChain && !isFinite(yNumPre) && t.layer === 0 && t.array.length === 1) {
+          if (arrowsNum >= MetaNum2.maxCols && otherFiniteChain && otherHasChain && !isFinite(yNumPre) && t.layer === 0 && t.array.length === 1) {
             var alphaC = countToDiagonalAlpha(
               null,
               arrowsNum - 1,
@@ -4158,7 +4231,7 @@ var require_metanum = __commonJS({
             );
             if (alphaC !== null && alphaC >= 2) return compactSmoothValue(arrowsNum + 1, alphaC);
           }
-          if (arrowsNum >= MetaNum3.maxCols && (!boundaryFractional || yNumPre > 100 || arrowsNum - MetaNum3.maxCols > 10)) {
+          if (arrowsNum >= MetaNum2.maxCols && (!boundaryFractional || yNumPre > 100 || arrowsNum - MetaNum2.maxCols > 10)) {
             let countAt = function(lv3) {
               if (base2mode) {
                 if (lv3 === arrowsNum - 2) return 2;
@@ -4190,8 +4263,8 @@ var require_metanum = __commonJS({
                 j.normalize();
                 return j;
               }
-              var rowBudgetA = MetaNum3.maxRows - 1;
-              var startA = Math.max(MetaNum3.maxCols, belowLevel + 1);
+              var rowBudgetA = MetaNum2.maxRows - 1;
+              var startA = Math.max(MetaNum2.maxCols, belowLevel + 1);
               var endA = arrowsNum - 1;
               if (endA - startA + 1 <= rowBudgetA) {
                 for (var la = startA; la <= endA; la++) j.array.push([1, la]);
@@ -4207,11 +4280,11 @@ var require_metanum = __commonJS({
               j.normalize();
               return j;
             }
-            var subDepth = MetaNum3.maxCols - 1;
+            var subDepth = MetaNum2.maxCols - 1;
             var xBase = t.toNumber();
             var yBase = other.toNumber();
             if (isFinite(xBase) && xBase > MAX_SAFE_INTEGER) {
-              var bigRes = new MetaNum3(0);
+              var bigRes = new MetaNum2(0);
               bigRes.sign = 1;
               bigRes.layer = 0;
               if (t.array[0].length === 1) {
@@ -4236,7 +4309,7 @@ var require_metanum = __commonJS({
             var fillCnt = base2mode ? 8 : xCnt;
             var sub;
             if (subDepth >= 2 && subDepth < arrowsNum) {
-              if (base2mode) sub = diagonalChain(MetaNum3(10), subDepth);
+              if (base2mode) sub = diagonalChain(MetaNum2(10), subDepth);
               else sub = canFastDiagonal(t) ? diagonalChain(t, subDepth) : t.arrow(subDepth)(t);
             } else {
               sub = t.max(other).clone();
@@ -4248,7 +4321,7 @@ var require_metanum = __commonJS({
             if (sub.array.length === 1) {
               var wantLen = subDepth + 1;
               while (sub.array[0].length < wantLen) sub.array[0].push(0);
-              if (arrowsNum === MetaNum3.maxCols) {
+              if (arrowsNum === MetaNum2.maxCols) {
                 if (base2mode) {
                   for (var bl = 1; bl <= arrowsNum - 3; bl++) sub.array[0][bl] = 8;
                   sub.array[0][arrowsNum - 2] = 2;
@@ -4261,7 +4334,7 @@ var require_metanum = __commonJS({
                 sub.array[0][subDepth] = (sub.array[0][subDepth] || 0) + fillCnt;
               }
             }
-            var rowBudget = MetaNum3.maxRows - 1;
+            var rowBudget = MetaNum2.maxRows - 1;
             var startLv = subDepth + 1;
             var endLv = arrowsNum - 1;
             var nRows = endLv - startLv + 1;
@@ -4285,11 +4358,11 @@ var require_metanum = __commonJS({
           if (t.max(other).gt(hyperLevelSafe(arrowsNum + 1, MAX_SAFE_INTEGER))) {
             return t.max(other);
           }
-          if (t.gt(hyperLevelSafe(arrowsNum, MAX_SAFE_INTEGER)) || other.gt(MetaNum3.MAX_SAFE_INTEGER)) {
+          if (t.gt(hyperLevelSafe(arrowsNum, MAX_SAFE_INTEGER)) || other.gt(MetaNum2.MAX_SAFE_INTEGER)) {
             var r;
             if (t.gt(hyperLevelSafe(arrowsNum, MAX_SAFE_INTEGER))) {
               r = t.clone();
-              if (arrowsNum < MetaNum3.maxCols) {
+              if (arrowsNum < MetaNum2.maxCols) {
                 r.array[0][arrowsNum]--;
               } else {
                 var lastRow = r.array[r.array.length - 1];
@@ -4300,16 +4373,16 @@ var require_metanum = __commonJS({
               }
               r.normalize();
             } else if (t.gt(hyperLevelSafe(arrowsNum - 1, MAX_SAFE_INTEGER))) {
-              if (arrowsNum - 1 < MetaNum3.maxCols) {
-                r = new MetaNum3(t.array[0][arrowsNum - 1]);
+              if (arrowsNum - 1 < MetaNum2.maxCols) {
+                r = new MetaNum2(t.array[0][arrowsNum - 1]);
               } else {
-                r = MetaNum3.ZERO.clone();
+                r = MetaNum2.ZERO.clone();
               }
             } else {
-              r = MetaNum3.ZERO.clone();
+              r = MetaNum2.ZERO.clone();
             }
             var j = r.add(other);
-            if (arrowsNum < MetaNum3.maxCols) {
+            if (arrowsNum < MetaNum2.maxCols) {
               j.array[0][arrowsNum] = (j.array[0][arrowsNum] || 0) + 1;
             } else {
               j = addOrdinalRow(j, 1, arrowsNum);
@@ -4318,7 +4391,7 @@ var require_metanum = __commonJS({
             return j;
           }
           var y = other.toNumber();
-          if (arrowsNum > MetaNum3.maxCols && boundaryFractional) {
+          if (arrowsNum > MetaNum2.maxCols && boundaryFractional) {
             var fNum = Math.floor(yNumPre);
             var fracNum = Number((yNumPre - fNum).toPrecision(15));
             var seed = t.tetr(fracNum);
@@ -4336,7 +4409,7 @@ var require_metanum = __commonJS({
             fastDiag = false;
           }
           var f = Math.floor(y);
-          var arrows_m1 = arrows.sub(MetaNum3.ONE);
+          var arrows_m1 = arrows.sub(MetaNum2.ONE);
           var initFloor = Math.floor(other.toNumber());
           var r, i;
           if (fastDiag && arrowsNum >= 2 && f >= 2) {
@@ -4359,7 +4432,7 @@ var require_metanum = __commonJS({
             }
             if (i === 100) f = 0;
           }
-          if (arrowsNum - 1 < MetaNum3.maxCols) {
+          if (arrowsNum - 1 < MetaNum2.maxCols) {
             if (f > 0) {
               r.array[0][arrowsNum - 1] = (r.array[0][arrowsNum - 1] || 0) + f;
             }
@@ -4377,11 +4450,11 @@ var require_metanum = __commonJS({
         return this.arrow(arrows)(other);
       };
       Q.arrow = function(x, arrows, y) {
-        return new MetaNum3(x).arrow(arrows)(y);
+        return new MetaNum2(x).arrow(arrows)(y);
       };
       function hyperBisect(f, target, bound) {
-        var lo = MetaNum3.ONE.clone();
-        var hi = new MetaNum3(2);
+        var lo = MetaNum2.ONE.clone();
+        var hi = new MetaNum2(2);
         var iters = 0;
         while (f(hi).lt(target)) {
           lo = hi.clone();
@@ -4389,10 +4462,10 @@ var require_metanum = __commonJS({
           if (++iters > bound) return hi;
         }
         iters = 0;
-        while (hi.sub(lo).gt(MetaNum3.ONE) && iters++ < bound) {
+        while (hi.sub(lo).gt(MetaNum2.ONE) && iters++ < bound) {
           var mid = lo.add(hi).div(2);
-          if (mid.lte(lo)) mid = lo.add(MetaNum3.ONE);
-          if (mid.gte(hi)) mid = hi.sub(MetaNum3.ONE);
+          if (mid.lte(lo)) mid = lo.add(MetaNum2.ONE);
+          if (mid.gte(hi)) mid = hi.sub(MetaNum2.ONE);
           if (f(mid).lt(target)) lo = mid.clone();
           else hi = mid.clone();
         }
@@ -4402,17 +4475,17 @@ var require_metanum = __commonJS({
       function hyperAnchorReal(a, b, d) {
         try {
           var lo = 0, hi = 1, it = 0;
-          while (it++ < 60 && a.arrow(b)(new MetaNum3(hi)).lt(d)) {
+          while (it++ < 60 && a.arrow(b)(new MetaNum2(hi)).lt(d)) {
             lo = hi;
             hi = hi * 2;
           }
           if (!isFinite(hi) || hi > 1e15) return null;
           for (var k = 0; k < 80; k++) {
             var mid = (lo + hi) / 2;
-            if (a.arrow(b)(new MetaNum3(mid)).lt(d)) lo = mid;
+            if (a.arrow(b)(new MetaNum2(mid)).lt(d)) lo = mid;
             else hi = mid;
           }
-          var r = new MetaNum3((lo + hi) / 2);
+          var r = new MetaNum2((lo + hi) / 2);
           return r.isNaN() ? null : r;
         } catch (e) {
           return null;
@@ -4500,15 +4573,15 @@ var require_metanum = __commonJS({
           forwardEvaluations: 0,
           fallbackCount: 0,
           bracket: null,
-          environment: { maxRows: MetaNum3.maxRows, maxCols: MetaNum3.maxCols }
+          environment: { maxRows: MetaNum2.maxRows, maxCols: MetaNum2.maxCols }
         };
       }
       __name(createInverseContext, "createInverseContext");
       function cloneInverseBracket(bracket) {
         if (!bracket) return null;
         return {
-          lo: bracket.lo === null || bracket.lo === void 0 ? null : new MetaNum3(bracket.lo),
-          hi: bracket.hi === null || bracket.hi === void 0 ? null : new MetaNum3(bracket.hi),
+          lo: bracket.lo === null || bracket.lo === void 0 ? null : new MetaNum2(bracket.lo),
+          hi: bracket.hi === null || bracket.hi === void 0 ? null : new MetaNum2(bracket.hi),
           loCmp: bracket.loCmp === void 0 ? null : bracket.loCmp,
           hiCmp: bracket.hiCmp === void 0 ? null : bracket.hiCmp,
           coordinate: bracket.coordinate
@@ -4520,7 +4593,7 @@ var require_metanum = __commonJS({
         var copy = {};
         for (var key in residual) {
           if (!Object.prototype.hasOwnProperty.call(residual, key)) continue;
-          copy[key] = residual[key] instanceof MetaNum3 ? residual[key].clone() : residual[key];
+          copy[key] = residual[key] instanceof MetaNum2 ? residual[key].clone() : residual[key];
         }
         return copy;
       }
@@ -4529,8 +4602,8 @@ var require_metanum = __commonJS({
         fields = fields || {};
         var status = fields.status || "unrecoverable";
         var successful = status === "exact" || status === "minimal-reproducing" || status === "lower-bound" || status === "approximate";
-        var value = fields.value instanceof MetaNum3 ? fields.value.clone() : MetaNum3.NaN.clone();
-        if (!successful || value.isNaN() || !value.isFinite()) value = MetaNum3.NaN.clone();
+        var value = fields.value instanceof MetaNum2 ? fields.value.clone() : MetaNum2.NaN.clone();
+        if (!successful || value.isNaN() || !value.isFinite()) value = MetaNum2.NaN.clone();
         if (!successful) status = fields.status || "unrecoverable";
         var actualOptions = {};
         for (var key in ctx.options) actualOptions[key] = ctx.options[key];
@@ -4579,7 +4652,7 @@ var require_metanum = __commonJS({
       }
       __name(exposeInverseResult, "exposeInverseResult");
       function safeInverseNumber(x) {
-        if (!(x instanceof MetaNum3) || !isNumeric(x)) return null;
+        if (!(x instanceof MetaNum2) || !isNumeric(x)) return null;
         var value = x.toNumber();
         return isFinite(value) ? value : null;
       }
@@ -4624,7 +4697,7 @@ var require_metanum = __commonJS({
         }
         var structured = value.layer > 0 || target.layer > 0 || value.array.length > 1 || target.array.length > 1;
         base.representationLevel = comparison === 0 && (structured || vn === null || cn === null);
-        if (!structured && value.gt(MetaNum3.ZERO) && target.gt(MetaNum3.ZERO)) {
+        if (!structured && value.gt(MetaNum2.ZERO) && target.gt(MetaNum2.ZERO)) {
           var lv = value.log10(), lc = target.log10();
           var lvn = safeInverseNumber(lv), lcn = safeInverseNumber(lc);
           if (lvn !== null && lcn !== null) {
@@ -4739,13 +4812,13 @@ var require_metanum = __commonJS({
         return function(x) {
           ctx.forwardEvaluations++;
           try {
-            var n = new MetaNum3(direction === "log" ? fixed : x);
-            var b = new MetaNum3(direction === "log" ? x : fixed);
+            var n = new MetaNum2(direction === "log" ? fixed : x);
+            var b = new MetaNum2(direction === "log" ? x : fixed);
             if (descriptor.forwardKind === "named" && isSmall(b) && isNumeric(b)) b = rawMetaNum(b.toNumber());
             if (descriptor.forwardKind === "arrow") return n.arrow(descriptor.level)(b);
             return n[descriptor.op](b);
           } catch (e) {
-            return MetaNum3.NaN.clone();
+            return MetaNum2.NaN.clone();
           }
         };
       }
@@ -4753,7 +4826,7 @@ var require_metanum = __commonJS({
       function evaluateAndCompare(ctx, evaluator, x, target, direction) {
         var value = evaluator(x);
         var comparison = value.isNaN() ? NaN : value.cmp(target);
-        var valid = !(value instanceof MetaNum3) || !value.isNaN();
+        var valid = !(value instanceof MetaNum2) || !value.isNaN();
         if (typeof comparison !== "number" || isNaN(comparison)) valid = false;
         comparison = valid ? comparison > 0 ? 1 : comparison < 0 ? -1 : 0 : NaN;
         return {
@@ -4768,7 +4841,7 @@ var require_metanum = __commonJS({
       __name(evaluateAndCompare, "evaluateAndCompare");
       function inverseBranchContains(branch, x) {
         if (!branch) return true;
-        if (!(x instanceof MetaNum3)) x = new MetaNum3(x);
+        if (!(x instanceof MetaNum2)) x = new MetaNum2(x);
         if (branch.lower !== null && branch.lower !== void 0) {
           var lower = x.cmp(branch.lower);
           if (branch.lowerOpen ? lower <= 0 : lower < 0) return false;
@@ -4782,7 +4855,7 @@ var require_metanum = __commonJS({
       __name(inverseBranchContains, "inverseBranchContains");
       function verifyInverseCandidate(ctx, evaluator, candidate, target, details) {
         details = details || {};
-        if (!(candidate instanceof MetaNum3)) candidate = new MetaNum3(candidate);
+        if (!(candidate instanceof MetaNum2)) candidate = new MetaNum2(candidate);
         if (candidate.isNaN() || !candidate.isFinite()) return null;
         if (!inverseBranchContains(details.branch === void 0 ? ctx.branch : details.branch, candidate)) return null;
         var evaluated = evaluateAndCompare(ctx, evaluator, candidate, target, ctx.branch && ctx.branch.direction === -1 ? -1 : 1);
@@ -4813,18 +4886,18 @@ var require_metanum = __commonJS({
       }
       __name(verifyInverseCandidate, "verifyInverseCandidate");
       function tryVerifiedIntegerAnchor(ctx, evaluator, candidate, target) {
-        var number = candidate instanceof MetaNum3 ? safeInverseNumber(candidate) : candidate;
+        var number = candidate instanceof MetaNum2 ? safeInverseNumber(candidate) : candidate;
         if (number === null || !isFinite(number)) return null;
         var nearest = Math.round(number);
         var radius = Math.max(ctx.options.tol * Math.max(1, Math.abs(number)), Number.EPSILON * Math.max(1, Math.abs(number)) * 4);
-        if (Math.abs(number - nearest) > radius || !inverseBranchContains(ctx.branch, new MetaNum3(nearest))) return null;
-        var evaluated = evaluateAndCompare(ctx, evaluator, new MetaNum3(nearest), target, 1);
+        if (Math.abs(number - nearest) > radius || !inverseBranchContains(ctx.branch, new MetaNum2(nearest))) return null;
+        var evaluated = evaluateAndCompare(ctx, evaluator, new MetaNum2(nearest), target, 1);
         if (!evaluated.valid || evaluated.cmp !== 0) return null;
         var representation = !!evaluated.residual.representationLevel;
         var legacy = representation;
         return finalizeInverseResult(ctx, {
           status: legacy ? "approximate" : "exact",
-          value: new MetaNum3(nearest),
+          value: new MetaNum2(nearest),
           method: "real-bracket",
           residual: evaluated.residual,
           termination: "verified-integer-anchor",
@@ -4855,10 +4928,10 @@ var require_metanum = __commonJS({
           return { branch };
         }
         if (direction === "log") {
-          if (fixed.lt(MetaNum3.ONE)) {
+          if (fixed.lt(MetaNum2.ONE)) {
             return { failure: inverseFailure(ctx, "unsupported-domain", "unsupported-base", "the principal high-level logarithm requires n > 1 or the degenerate n = 1 case") };
           }
-        } else if (fixed.lt(MetaNum3.ZERO)) {
+        } else if (fixed.lt(MetaNum2.ZERO)) {
           return { failure: inverseFailure(ctx, "unsupported-domain", "negative-height", "negative heights are outside the certified principal root branch") };
         }
         return { branch };
@@ -4878,22 +4951,22 @@ var require_metanum = __commonJS({
         var isNamed = descriptor.forwardKind === "named";
         var highLevel = isNamed || levelNumber > 1;
         if (!isNamed && levelNumber === 0) {
-          if (direction === "log" && fixed.eq(MetaNum3.ZERO) || direction === "root" && fixed.eq(MetaNum3.ZERO)) {
-            if (target.neq(MetaNum3.ZERO)) return inverseFailure(ctx, "no-solution", "outside-image", "zero coefficient has a constant zero image");
+          if (direction === "log" && fixed.eq(MetaNum2.ZERO) || direction === "root" && fixed.eq(MetaNum2.ZERO)) {
+            if (target.neq(MetaNum2.ZERO)) return inverseFailure(ctx, "no-solution", "outside-image", "zero coefficient has a constant zero image");
             return inverseFailure(ctx, "unrecoverable", "unbounded-below", "all real unknowns reproduce zero; no finite minimum exists", { multipleSolutions: true });
           }
           return null;
         }
         if (!isNamed && levelNumber === 1) {
-          if (direction === "log" && fixed.eq(MetaNum3.ONE)) {
-            if (target.neq(MetaNum3.ONE)) return inverseFailure(ctx, "no-solution", "outside-image", "1^b is constantly 1");
+          if (direction === "log" && fixed.eq(MetaNum2.ONE)) {
+            if (target.neq(MetaNum2.ONE)) return inverseFailure(ctx, "no-solution", "outside-image", "1^b is constantly 1");
             return inverseFailure(ctx, "unrecoverable", "unbounded-below", "all real heights reproduce 1; no finite minimum exists", { multipleSolutions: true });
           }
-          if (direction === "root" && fixed.eq(MetaNum3.ZERO)) {
-            if (target.neq(MetaNum3.ONE)) return inverseFailure(ctx, "no-solution", "outside-image", "a zero exponent has image 1 on the positive-base branch");
+          if (direction === "root" && fixed.eq(MetaNum2.ZERO)) {
+            if (target.neq(MetaNum2.ONE)) return inverseFailure(ctx, "no-solution", "outside-image", "a zero exponent has image 1 on the positive-base branch");
             return finalizeInverseResult(ctx, {
               status: "lower-bound",
-              value: MetaNum3.ZERO,
+              value: MetaNum2.ZERO,
               method: "degenerate",
               termination: "open-infimum",
               message: "0 is the unattained infimum of positive bases",
@@ -4906,32 +4979,32 @@ var require_metanum = __commonJS({
         }
         if (!highLevel) return null;
         if (direction === "log") {
-          if (fixed.eq(MetaNum3.ONE)) {
-            if (target.neq(MetaNum3.ONE)) return inverseFailure(ctx, "no-solution", "constant-base", "base 1 has the constant image 1");
-            return verified(isNamed ? MetaNum3.ONE : MetaNum3.ZERO, "minimal-reproducing", { multipleSolutions: true });
+          if (fixed.eq(MetaNum2.ONE)) {
+            if (target.neq(MetaNum2.ONE)) return inverseFailure(ctx, "no-solution", "constant-base", "base 1 has the constant image 1");
+            return verified(isNamed ? MetaNum2.ONE : MetaNum2.ZERO, "minimal-reproducing", { multipleSolutions: true });
           }
-          if (isNamed && descriptor.op === "aperiote" && target.eq(MetaNum3.ZERO)) {
-            return verified(MetaNum3.ZERO, "exact", { branch: null });
+          if (isNamed && descriptor.op === "aperiote" && target.eq(MetaNum2.ZERO)) {
+            return verified(MetaNum2.ZERO, "exact", { branch: null });
           }
-          var lowerImage = isNamed ? fixed : MetaNum3.ONE;
+          var lowerImage = isNamed ? fixed : MetaNum2.ONE;
           if (target.lt(lowerImage)) return inverseFailure(ctx, "no-solution", "below-branch-image", "target lies below the principal branch image");
-          if (target.eq(MetaNum3.ONE) && !isNamed) return verified(MetaNum3.ZERO, "exact");
-          if (target.eq(fixed)) return verified(MetaNum3.ONE, "exact");
-          if (fixed.eq(MetaNum3.TWO) && target.eq(4)) return verified(MetaNum3.TWO, "exact");
+          if (target.eq(MetaNum2.ONE) && !isNamed) return verified(MetaNum2.ZERO, "exact");
+          if (target.eq(fixed)) return verified(MetaNum2.ONE, "exact");
+          if (fixed.eq(MetaNum2.TWO) && target.eq(4)) return verified(MetaNum2.TWO, "exact");
         } else {
-          if (fixed.eq(MetaNum3.ZERO)) {
+          if (fixed.eq(MetaNum2.ZERO)) {
             if (isNamed) return inverseFailure(ctx, "unsupported-domain", "zero-height", "zero height is outside the named principal root branch");
-            if (target.neq(MetaNum3.ONE)) return inverseFailure(ctx, "no-solution", "outside-image", "zero height has the constant image 1");
-            return verified(MetaNum3.ONE, "minimal-reproducing", { multipleSolutions: true });
+            if (target.neq(MetaNum2.ONE)) return inverseFailure(ctx, "no-solution", "outside-image", "zero height has the constant image 1");
+            return verified(MetaNum2.ONE, "minimal-reproducing", { multipleSolutions: true });
           }
-          if (fixed.eq(MetaNum3.ONE)) {
-            if (target.lt(MetaNum3.ONE)) return inverseFailure(ctx, "no-solution", "below-branch-image", "height 1 maps the principal base branch to n >= 1");
-            if (target.eq(MetaNum3.ONE)) return verified(MetaNum3.ONE, "minimal-reproducing", { multipleSolutions: true, branch: null });
+          if (fixed.eq(MetaNum2.ONE)) {
+            if (target.lt(MetaNum2.ONE)) return inverseFailure(ctx, "no-solution", "below-branch-image", "height 1 maps the principal base branch to n >= 1");
+            if (target.eq(MetaNum2.ONE)) return verified(MetaNum2.ONE, "minimal-reproducing", { multipleSolutions: true, branch: null });
             return verified(target, "exact", { branch: null });
           }
-          if (target.lt(MetaNum3.ONE)) return inverseFailure(ctx, "no-solution", "below-branch-image", "principal high-level roots are at least 1");
-          if (target.eq(MetaNum3.ONE)) return verified(MetaNum3.ONE, "minimal-reproducing", { multipleSolutions: true, branch: null });
-          if (fixed.eq(MetaNum3.TWO) && target.eq(4)) return verified(MetaNum3.TWO, "exact");
+          if (target.lt(MetaNum2.ONE)) return inverseFailure(ctx, "no-solution", "below-branch-image", "principal high-level roots are at least 1");
+          if (target.eq(MetaNum2.ONE)) return verified(MetaNum2.ONE, "minimal-reproducing", { multipleSolutions: true, branch: null });
+          if (fixed.eq(MetaNum2.TWO) && target.eq(4)) return verified(MetaNum2.TWO, "exact");
         }
         return null;
       }
@@ -4950,10 +5023,10 @@ var require_metanum = __commonJS({
           return multiplied || inverseFailure(ctx, "unrepresentable", "analytic-verification-failed", "the multiplicative inverse candidate is not faithfully representable");
         }
         if (direction === "log") {
-          if (fixed.lte(MetaNum3.ZERO) || fixed.eq(MetaNum3.ONE)) {
+          if (fixed.lte(MetaNum2.ZERO) || fixed.eq(MetaNum2.ONE)) {
             return inverseFailure(ctx, "unsupported-domain", "invalid-log-base", "the analytic exponential logarithm requires n > 0 and n != 1");
           }
-          if (target.lte(MetaNum3.ZERO)) return inverseFailure(ctx, "no-solution", "outside-image", "a real exponential image is positive");
+          if (target.lte(MetaNum2.ZERO)) return inverseFailure(ctx, "no-solution", "outside-image", "a real exponential image is positive");
           candidate = target.logBase(fixed);
           var logarithm = verifyInverseCandidate(ctx, evaluator, candidate, target, {
             branch: null,
@@ -4964,20 +5037,20 @@ var require_metanum = __commonJS({
         }
         var exponent = safeInverseNumber(fixed);
         var integerExponent = exponent !== null && Number.isInteger(exponent);
-        if (target.lt(MetaNum3.ZERO) && (!integerExponent || Math.abs(exponent) % 2 !== 1)) {
+        if (target.lt(MetaNum2.ZERO) && (!integerExponent || Math.abs(exponent) % 2 !== 1)) {
           return inverseFailure(ctx, "no-solution", "outside-real-image", "a negative target requires an odd integer exponent");
         }
-        if (target.eq(MetaNum3.ZERO)) {
+        if (target.eq(MetaNum2.ZERO)) {
           if (integerExponent && exponent > 0) {
-            return verifyInverseCandidate(ctx, evaluator, MetaNum3.ZERO, target, { branch: null, exact: true, method: "analytic" });
+            return verifyInverseCandidate(ctx, evaluator, MetaNum2.ZERO, target, { branch: null, exact: true, method: "analytic" });
           }
           if (integerExponent && exponent < 0) {
             return inverseFailure(ctx, "no-solution", "zero-negative-exponent", "zero has no real negative-integer power");
           }
-          if (fixed.gt(MetaNum3.ZERO)) {
+          if (fixed.gt(MetaNum2.ZERO)) {
             return finalizeInverseResult(ctx, {
               status: "lower-bound",
-              value: MetaNum3.ZERO,
+              value: MetaNum2.ZERO,
               method: "analytic",
               termination: "open-infimum",
               message: "0 is the unattained positive-base infimum",
@@ -4987,16 +5060,16 @@ var require_metanum = __commonJS({
           }
           return inverseFailure(ctx, "no-solution", "outside-image", "zero is not in the image for this exponent");
         }
-        if (target.gt(MetaNum3.ZERO)) candidate = target.pow(fixed.rec());
+        if (target.gt(MetaNum2.ZERO)) candidate = target.pow(fixed.rec());
         else candidate = target.abs().pow(fixed.rec()).neg();
-        if (candidate.eq(MetaNum3.ZERO)) {
+        if (candidate.eq(MetaNum2.ZERO)) {
           return inverseFailure(ctx, "unrepresentable", "underflow", "a nonzero analytic root underflowed to zero");
         }
         var root = verifyInverseCandidate(ctx, evaluator, candidate, target, {
           branch: null,
           exact: candidate.isint(),
           method: "analytic",
-          multipleSolutions: integerExponent && exponent % 2 === 0 && target.gt(MetaNum3.ZERO)
+          multipleSolutions: integerExponent && exponent % 2 === 0 && target.gt(MetaNum2.ZERO)
         });
         return root || inverseFailure(ctx, "unrecoverable", "analytic-verification-failed", "the power-root candidate failed forward verification");
       }
@@ -5025,7 +5098,7 @@ var require_metanum = __commonJS({
               }
             }
             var capped = target.layer + fsOffset >= MAX_SAFE_INTEGER;
-            var epsilonCandidate = new MetaNum3(target.layer + fsOffset + fraction);
+            var epsilonCandidate = new MetaNum2(target.layer + fsOffset + fraction);
             var epsilonResult = verifyInverseCandidate(ctx, evaluator, epsilonCandidate, target, {
               status: capped ? "lower-bound" : fraction > 0 ? "approximate" : "exact",
               method: "structural",
@@ -5046,7 +5119,7 @@ var require_metanum = __commonJS({
         } catch (e) {
           return null;
         }
-        if (!(candidate instanceof MetaNum3) || candidate.isNaN() || !candidate.isFinite()) return null;
+        if (!(candidate instanceof MetaNum2) || candidate.isNaN() || !candidate.isFinite()) return null;
         var high = descriptor.rootDomain.lower === 2;
         var legacy = high || candidate.eq(fixed);
         if (candidate._hugeFs) {
@@ -5109,8 +5182,8 @@ var require_metanum = __commonJS({
           if (bracket.coordinate === "number") {
             if (oldHi > Number.MAX_VALUE / 2) {
               bracket.coordinate = "metanum";
-              lo = new MetaNum3(lo);
-              hi = new MetaNum3(oldHi);
+              lo = new MetaNum2(lo);
+              hi = new MetaNum2(oldHi);
               newHi = hi.mul(2);
             } else {
               newHi = oldHi === 0 ? 1 : oldHi * 2;
@@ -5121,7 +5194,7 @@ var require_metanum = __commonJS({
             }
           } else newHi = hi.mul(2);
           if (bracket.coordinate === "metanum") {
-            if (!(newHi instanceof MetaNum3) || newHi.isNaN() || !newHi.isFinite() || !newHi.gt(hi)) {
+            if (!(newHi instanceof MetaNum2) || newHi.isNaN() || !newHi.isFinite() || !newHi.gt(hi)) {
               return { failure: "unrepresentable", termination: "representation-ceiling", bracket };
             }
             hi = newHi;
@@ -5193,7 +5266,7 @@ var require_metanum = __commonJS({
             if (stagnant) {
               return finalizeInverseResult(ctx, {
                 status: "approximate",
-                value: new MetaNum3(stagnant.x),
+                value: new MetaNum2(stagnant.x),
                 method: "real-bracket",
                 residual: stagnant.residual,
                 termination: "stagnated",
@@ -5261,14 +5334,14 @@ var require_metanum = __commonJS({
             stepOk = step <= ctx.options.tol * Math.max(1, Math.abs(candidate)) || width <= 2 * ctx.options.tol * Math.max(1, Math.abs(candidate));
           } else {
             var metaWidth = hi.sub(lo);
-            var toleranceWidth = candidate.abs().max(MetaNum3.ONE).mul(2 * ctx.options.tol);
+            var toleranceWidth = candidate.abs().max(MetaNum2.ONE).mul(2 * ctx.options.tol);
             stepOk = metaWidth.lte(toleranceWidth);
           }
           var residualOk = evaluated.cmp === 0 || evaluated.residual && evaluated.residual.kind === "number-absolute-relative" && evaluated.residual.relative !== null && evaluated.residual.relative <= ctx.options.tol;
           if (stepOk && residualOk) {
             return finalizeInverseResult(ctx, {
               status: "approximate",
-              value: new MetaNum3(candidate),
+              value: new MetaNum2(candidate),
               method: "real-bracket",
               residual: evaluated.residual,
               termination: "converged",
@@ -5286,11 +5359,11 @@ var require_metanum = __commonJS({
       __name(solveRealBracket, "solveRealBracket");
       var INVERSE_ZERO_LITERAL = /^[+-]?(?:0+(?:\.0*)?|\.0+)(?:[eE][+-]?\d+)?$/;
       function inverseStringInputInvalid(input, constructed) {
-        if (typeof input !== "string" || !(constructed instanceof MetaNum3)) return false;
+        if (typeof input !== "string" || !(constructed instanceof MetaNum2)) return false;
         if (constructed.isNaN()) return false;
         var text = input.trim();
         if (text === "") return true;
-        return constructed.eq(MetaNum3.ZERO) && !INVERSE_ZERO_LITERAL.test(text);
+        return constructed.eq(MetaNum2.ZERO) && !INVERSE_ZERO_LITERAL.test(text);
       }
       __name(inverseStringInputInvalid, "inverseStringInputInvalid");
       function dispatchInverse(target, fixed, level, descriptor, direction, optionsInput) {
@@ -5298,21 +5371,21 @@ var require_metanum = __commonJS({
         var normalized = normalizeInverseOptions(optionsInput);
         var c, f, lev = null;
         try {
-          c = new MetaNum3(target);
+          c = new MetaNum2(target);
         } catch (e) {
-          c = MetaNum3.NaN.clone();
+          c = MetaNum2.NaN.clone();
         }
         try {
-          f = new MetaNum3(fixed);
+          f = new MetaNum2(fixed);
         } catch (e) {
-          f = MetaNum3.NaN.clone();
+          f = MetaNum2.NaN.clone();
         }
         var levelNumber = null;
         if (!descriptor) {
           try {
-            lev = new MetaNum3(level);
+            lev = new MetaNum2(level);
           } catch (e) {
-            lev = MetaNum3.NaN.clone();
+            lev = MetaNum2.NaN.clone();
           }
           levelNumber = safeInverseNumber(lev);
           descriptor = createArrowDescriptor(lev, lev.toString());
@@ -5351,11 +5424,11 @@ var require_metanum = __commonJS({
         var structural = tryStructuralInverse(ctx, descriptor, c, f, evaluator);
         if (structural) return exposeInverseResult(structural, diagnostics);
         if (descriptor.forwardKind === "named" && direction === "root" && descriptor.rootDomain.lower === 2) {
-          var twoEvaluation = evaluateAndCompare(ctx, evaluator, MetaNum3.TWO, c, 1);
+          var twoEvaluation = evaluateAndCompare(ctx, evaluator, MetaNum2.TWO, c, 1);
           if (twoEvaluation.valid && twoEvaluation.cmp === 0) {
             return exposeInverseResult(finalizeInverseResult(ctx, {
               status: "minimal-reproducing",
-              value: MetaNum3.TWO,
+              value: MetaNum2.TWO,
               method: "degenerate",
               residual: twoEvaluation.residual,
               termination: "minimum-on-n>=2-branch",
@@ -5376,7 +5449,7 @@ var require_metanum = __commonJS({
         if (typeof x !== "string") return null;
         var constructed;
         try {
-          constructed = new MetaNum3(x);
+          constructed = new MetaNum2(x);
         } catch (e) {
           return null;
         }
@@ -5397,7 +5470,7 @@ var require_metanum = __commonJS({
       Q.hyper_log = function(d, a, b, options) {
         var rejected = inverseStaticTargetRejected(d, "log", options);
         if (rejected) return rejected;
-        return new MetaNum3(d).hyper_log(a)(b, options);
+        return new MetaNum2(d).hyper_log(a)(b, options);
       };
       P.hyper_root = function(c) {
         var d = this.clone();
@@ -5408,10 +5481,10 @@ var require_metanum = __commonJS({
       Q.hyper_root = function(d, c, b, options) {
         var rejected = inverseStaticTargetRejected(d, "root", options);
         if (rejected) return rejected;
-        return new MetaNum3(d).hyper_root(c)(b, options);
+        return new MetaNum2(d).hyper_root(c)(b, options);
       };
       Q.chain = function(x, y, arrows) {
-        return new MetaNum3(x).arrow(arrows)(y);
+        return new MetaNum2(x).arrow(arrows)(y);
       };
       function ordinalHyperRoot(c, y, descriptor, options) {
         return dispatchInverse(c, y, null, descriptor, "root", options);
@@ -5425,7 +5498,7 @@ var require_metanum = __commonJS({
           Q[name] = function(x, y, options) {
             var rejected = inverseStaticTargetRejected(x, "root", options);
             if (rejected) return rejected;
-            return new MetaNum3(x)[name](y, options);
+            return new MetaNum2(x)[name](y, options);
           };
         });
       }
@@ -5435,12 +5508,12 @@ var require_metanum = __commonJS({
         return this.arrow(y)(y);
       };
       Q.aperiote = Q.aper = Q.h10 = function(x, y) {
-        return new MetaNum3(x).aperiote(y);
+        return new MetaNum2(x).aperiote(y);
       };
       P.inv_aperiote = P.i_aper = P.i10 = function(z) {
         var x = this.clone();
-        z = new MetaNum3(z);
-        if (x.isNaN() || z.isNaN()) return MetaNum3.NaN.clone();
+        z = new MetaNum2(z);
+        if (x.isNaN() || z.isNaN()) return MetaNum2.NaN.clone();
         if (x.array.length >= 2) {
           for (var i = x.array.length - 1; i >= 1; i--) {
             var row = x.array[i];
@@ -5456,33 +5529,33 @@ var require_metanum = __commonJS({
         if (x.layer === 0 && x.array.length === 1) {
           var r0 = x.array[0];
           if (r0.length > 1) {
-            return new MetaNum3(r0.length);
+            return new MetaNum2(r0.length);
           }
-          return new MetaNum3(1);
+          return new MetaNum2(1);
         }
         return null;
       };
       Q.inv_aperiote = Q.i_aper = Q.i10 = function(x, z) {
-        return new MetaNum3(x).inv_aperiote(z);
+        return new MetaNum2(x).inv_aperiote(z);
       };
       P.expande = P.expa = P.h11 = function(y) {
         var x = this.clone();
-        y = new MetaNum3(y);
-        if (x.isNaN() || y.isNaN()) return MetaNum3.NaN.clone();
-        if (x.eq(MetaNum3.ONE)) return MetaNum3.ONE.clone();
-        if (y.eq(MetaNum3.ONE)) return x.clone();
-        if (y.lte(MetaNum3.ZERO)) return MetaNum3.NaN.clone();
+        y = new MetaNum2(y);
+        if (x.isNaN() || y.isNaN()) return MetaNum2.NaN.clone();
+        if (x.eq(MetaNum2.ONE)) return MetaNum2.ONE.clone();
+        if (y.eq(MetaNum2.ONE)) return x.clone();
+        if (y.lte(MetaNum2.ZERO)) return MetaNum2.NaN.clone();
         var base = x.aperiote(x);
         if (y.eq(2)) return base.clone();
         return Q._hyperopFromOrdinal(x, y, [1, 1]);
       };
       Q.expande = Q.expa = Q.h11 = function(x, y) {
-        return new MetaNum3(x).expande(y);
+        return new MetaNum2(x).expande(y);
       };
       P.inv_expande = P.i_expa = P.i11 = function(z) {
         var x = this.clone();
-        z = new MetaNum3(z);
-        if (x.isNaN() || z.isNaN()) return MetaNum3.NaN.clone();
+        z = new MetaNum2(z);
+        if (x.isNaN() || z.isNaN()) return MetaNum2.NaN.clone();
         if (x.array.length >= 2) {
           for (var i = x.array.length - 1; i >= 1; i--) {
             var row = x.array[i];
@@ -5497,33 +5570,33 @@ var require_metanum = __commonJS({
           for (var i = x.array.length - 1; i >= 1; i--) {
             var row = x.array[i];
             if (row.length >= 3 && row[1] === 0 && row[2] === 1 && row[0] > 0) {
-              return new MetaNum3(row[0] + hyperopWarmup(z, [0, 1]));
+              return new MetaNum2(row[0] + hyperopWarmup(z, [0, 1]));
             }
           }
         }
         return null;
       };
       Q.inv_expande = Q.i_expa = Q.i11 = function(x, z) {
-        return new MetaNum3(x).inv_expande(z);
+        return new MetaNum2(x).inv_expande(z);
       };
       P.multiexpande = P.muea = P.h12 = function(y) {
         var x = this.clone();
-        y = new MetaNum3(y);
-        if (x.isNaN() || y.isNaN()) return MetaNum3.NaN.clone();
-        if (x.eq(MetaNum3.ONE)) return MetaNum3.ONE.clone();
-        if (y.eq(MetaNum3.ONE)) return x.clone();
-        if (y.lte(MetaNum3.ZERO)) return MetaNum3.NaN.clone();
+        y = new MetaNum2(y);
+        if (x.isNaN() || y.isNaN()) return MetaNum2.NaN.clone();
+        if (x.eq(MetaNum2.ONE)) return MetaNum2.ONE.clone();
+        if (y.eq(MetaNum2.ONE)) return x.clone();
+        if (y.lte(MetaNum2.ZERO)) return MetaNum2.NaN.clone();
         var base = x.expande(x);
         if (y.eq(2)) return base.clone();
         return Q._hyperopFromOrdinal(x, y, [2, 1]);
       };
       Q.multiexpande = Q.muea = Q.h12 = function(x, y) {
-        return new MetaNum3(x).multiexpande(y);
+        return new MetaNum2(x).multiexpande(y);
       };
       P.inv_multiexpande = P.i_muea = P.i12 = function(z) {
         var x = this.clone();
-        z = new MetaNum3(z);
-        if (x.isNaN() || z.isNaN()) return MetaNum3.NaN.clone();
+        z = new MetaNum2(z);
+        if (x.isNaN() || z.isNaN()) return MetaNum2.NaN.clone();
         if (x.array.length >= 2) {
           for (var i = x.array.length - 1; i >= 1; i--) {
             var row = x.array[i];
@@ -5538,33 +5611,33 @@ var require_metanum = __commonJS({
           for (var i = x.array.length - 1; i >= 1; i--) {
             var row = x.array[i];
             if (row.length >= 3 && row[1] === 1 && row[2] === 1 && row[0] > 0) {
-              return new MetaNum3(row[0] + hyperopWarmup(z, [1, 1]));
+              return new MetaNum2(row[0] + hyperopWarmup(z, [1, 1]));
             }
           }
         }
         return null;
       };
       Q.inv_multiexpande = Q.i_muea = Q.i12 = function(x, z) {
-        return new MetaNum3(x).inv_multiexpande(z);
+        return new MetaNum2(x).inv_multiexpande(z);
       };
       P.powerexpande = P.poea = P.h13 = function(y) {
         var x = this.clone();
-        y = new MetaNum3(y);
-        if (x.isNaN() || y.isNaN()) return MetaNum3.NaN.clone();
-        if (x.eq(MetaNum3.ONE)) return MetaNum3.ONE.clone();
-        if (y.eq(MetaNum3.ONE)) return x.clone();
-        if (y.lte(MetaNum3.ZERO)) return MetaNum3.NaN.clone();
+        y = new MetaNum2(y);
+        if (x.isNaN() || y.isNaN()) return MetaNum2.NaN.clone();
+        if (x.eq(MetaNum2.ONE)) return MetaNum2.ONE.clone();
+        if (y.eq(MetaNum2.ONE)) return x.clone();
+        if (y.lte(MetaNum2.ZERO)) return MetaNum2.NaN.clone();
         var base = x.multiexpande(x);
         if (y.eq(2)) return base.clone();
         return Q._hyperopFromOrdinal(x, y, [3, 1]);
       };
       Q.powerexpande = Q.poea = Q.h13 = function(x, y) {
-        return new MetaNum3(x).powerexpande(y);
+        return new MetaNum2(x).powerexpande(y);
       };
       P.inv_powerexpande = P.i_poea = P.i13 = function(z) {
         var x = this.clone();
-        z = new MetaNum3(z);
-        if (x.isNaN() || z.isNaN()) return MetaNum3.NaN.clone();
+        z = new MetaNum2(z);
+        if (x.isNaN() || z.isNaN()) return MetaNum2.NaN.clone();
         if (x.array.length >= 2) {
           for (var i = x.array.length - 1; i >= 1; i--) {
             var row = x.array[i];
@@ -5579,14 +5652,14 @@ var require_metanum = __commonJS({
           for (var i = x.array.length - 1; i >= 1; i--) {
             var row = x.array[i];
             if (row.length >= 3 && row[1] === 2 && row[2] === 1 && row[0] > 0) {
-              return new MetaNum3(row[0] + hyperopWarmup(z, [2, 1]));
+              return new MetaNum2(row[0] + hyperopWarmup(z, [2, 1]));
             }
           }
         }
         return null;
       };
       Q.inv_powerexpande = Q.i_poea = Q.i13 = function(x, z) {
-        return new MetaNum3(x).inv_powerexpande(z);
+        return new MetaNum2(x).inv_powerexpande(z);
       };
       var COEFF_BOUND = 100;
       function trimCoeffs(coeffs) {
@@ -5679,7 +5752,7 @@ var require_metanum = __commonJS({
       };
       Q._applyExpansionTruncation = function(x) {
         x = x.normalize();
-        var maxOrdinalRows = MetaNum3.maxRows - 1;
+        var maxOrdinalRows = MetaNum2.maxRows - 1;
         if (x.array.length >= 2 && x.array.length - 1 >= maxOrdinalRows) {
           x.array[0] = [10];
           x.array[1][0] = (x.array[1][0] || 0) + 1;
@@ -5688,7 +5761,7 @@ var require_metanum = __commonJS({
         return x;
       };
       Q._layerMarker = function(r0, layer, rows) {
-        var v = new MetaNum3(0);
+        var v = new MetaNum2(0);
         v.array = [r0 && r0.length ? r0.slice() : [0]];
         for (var i = 0; i < (rows ? rows.length : 0); i++) {
           if (rows[i] && rows[i].length > 1) v.array.push(rows[i].slice());
@@ -5701,7 +5774,7 @@ var require_metanum = __commonJS({
         var keep = [];
         for (var i = 1; i < arr.length; i++) {
           var row = arr[i];
-          if (row && row.length === 2 && row[1] >= 1 && row[1] < MetaNum3.maxCols) {
+          if (row && row.length === 2 && row[1] >= 1 && row[1] < MetaNum2.maxCols) {
             var k = row[1];
             while (r0.length <= k) r0.push(0);
             r0[k] += row[0] || 0;
@@ -5714,7 +5787,7 @@ var require_metanum = __commonJS({
       }
       __name(mergeFiniteRowsIntoR0, "mergeFiniteRowsIntoR0");
       Q._rawLayerMarker = function(r0, layer, rows) {
-        var v = new MetaNum3(0);
+        var v = new MetaNum2(0);
         v.sign = 1;
         v.layer = layer > 0 ? layer : 0;
         v.array = [r0 && r0.length ? r0.slice() : [0]];
@@ -5735,7 +5808,7 @@ var require_metanum = __commonJS({
           while (poly.length > 0 && poly[poly.length - 1] === 0) poly.pop();
           if (poly.length === 0) break;
           var row = [1].concat(poly);
-          if (row.length > MetaNum3.maxCols) break;
+          if (row.length > MetaNum2.maxCols) break;
           arr = [[0], row];
           L--;
           deLayered = true;
@@ -5755,17 +5828,17 @@ var require_metanum = __commonJS({
         return Q._applyOrdinalRows(v, bt, k).normalize();
       };
       Q._ordinalHyperop = function(x, y, coeffs, depth) {
-        x = new MetaNum3(x);
-        y = new MetaNum3(y);
+        x = new MetaNum2(x);
+        y = new MetaNum2(y);
         if (depth === void 0) depth = 0;
-        if (x.isNaN() || y.isNaN()) return MetaNum3.NaN.clone();
-        if (y.sign === -1 || y.sign === -2) return MetaNum3.NaN.clone();
-        if (y.lte(MetaNum3.ZERO)) return MetaNum3.NaN.clone();
+        if (x.isNaN() || y.isNaN()) return MetaNum2.NaN.clone();
+        if (y.sign === -1 || y.sign === -2) return MetaNum2.NaN.clone();
+        if (y.lte(MetaNum2.ZERO)) return MetaNum2.NaN.clone();
         var cf = collapseCoeffs(trimCoeffs((coeffs || []).slice()));
-        if (x.eq(MetaNum3.ONE)) return MetaNum3.ONE.clone();
-        if (y.eq(MetaNum3.ONE)) return x.clone();
+        if (x.eq(MetaNum2.ONE)) return MetaNum2.ONE.clone();
+        if (y.eq(MetaNum2.ONE)) return x.clone();
         if (cf.length === 0) return x.mul(y);
-        if (x.eq(2) && y.eq(2) && coeffsHaveOmegaPart(cf)) return new MetaNum3(4);
+        if (x.eq(2) && y.eq(2) && coeffsHaveOmegaPart(cf)) return new MetaNum2(4);
         if (!coeffsHaveOmegaPart(cf)) {
           return x.arrow(cf[0] || 0)(y);
         }
@@ -5806,16 +5879,16 @@ var require_metanum = __commonJS({
         return V;
       };
       Q._hyperopFromOrdinalRaw = function(x, y, coeffs, skipFrac) {
-        x = new MetaNum3(x);
-        y = new MetaNum3(y);
-        if (x.isNaN() || y.isNaN()) return MetaNum3.NaN.clone();
-        if (y.sign === -1 || y.sign === -2) return MetaNum3.NaN.clone();
-        if (y.lte(MetaNum3.ZERO)) return MetaNum3.NaN.clone();
-        if (x.eq(MetaNum3.ONE)) return MetaNum3.ONE.clone();
-        if (y.eq(MetaNum3.ONE)) return x.clone();
+        x = new MetaNum2(x);
+        y = new MetaNum2(y);
+        if (x.isNaN() || y.isNaN()) return MetaNum2.NaN.clone();
+        if (y.sign === -1 || y.sign === -2) return MetaNum2.NaN.clone();
+        if (y.lte(MetaNum2.ZERO)) return MetaNum2.NaN.clone();
+        if (x.eq(MetaNum2.ONE)) return MetaNum2.ONE.clone();
+        if (y.eq(MetaNum2.ONE)) return x.clone();
         var cf0 = trimCoeffs((coeffs || []).slice());
         if (cf0.length === 0) return x.mul(y);
-        if (x.eq(2) && y.eq(2) && coeffsHaveOmegaPart(cf0)) return new MetaNum3(4);
+        if (x.eq(2) && y.eq(2) && coeffsHaveOmegaPart(cf0)) return new MetaNum2(4);
         if (coeffsHaveFraction(cf0)) {
           var ynf = y.toNumber();
           if (isFinite(ynf) && ynf >= 2) {
@@ -5825,7 +5898,7 @@ var require_metanum = __commonJS({
               while (up.length < 1) up.push(0);
               up[0] = (up[0] || 0) + 1;
               var argF = 2 * Math.pow(ynf / 2, rs.frac);
-              return Q._hyperopFromOrdinal(x, new MetaNum3(argF), trimCoeffs(up));
+              return Q._hyperopFromOrdinal(x, new MetaNum2(argF), trimCoeffs(up));
             }
             cf0 = rs.ord;
           } else {
@@ -5834,11 +5907,11 @@ var require_metanum = __commonJS({
           }
         }
         var yFracNum = y.toNumber();
-        if (!y.isint() && y.gt(MetaNum3.ONE) && y.array.length === 1 && isFinite(yFracNum)) {
+        if (!y.isint() && y.gt(MetaNum2.ONE) && y.array.length === 1 && isFinite(yFracNum)) {
           if (!coeffsHaveOmegaPart(cf0)) return x.arrow(cf0[0])(y);
           if (cf0.length === 2 && cf0[1] === 1 && !(cf0[0] > 0)) return x.aperiote(y);
           var ym = Math.floor(yFracNum);
-          var yf = new MetaNum3(Number((yFracNum - ym).toPrecision(15)));
+          var yf = new MetaNum2(Number((yFracNum - ym).toPrecision(15)));
           if ((cf0[0] || 0) > 0) {
             var xnfS = x.toNumber();
             var xOkS = isFinite(xnfS) && xnfS >= 3 && xnfS <= MAX_SAFE_INTEGER;
@@ -5848,7 +5921,7 @@ var require_metanum = __commonJS({
             if (xOkS && bigLevel && ym <= 1e5) {
               return Q._expandedHyperop(
                 x,
-                new MetaNum3(ym + 1),
+                new MetaNum2(ym + 1),
                 cf0,
                 Math.pow(xnfS, Number((yFracNum - ym).toPrecision(15)))
               );
@@ -5943,7 +6016,7 @@ var require_metanum = __commonJS({
         return rows;
       };
       Q._expandedHyperop = function(x, y, cf, fsOpd) {
-        var maxRows = MetaNum3.maxRows;
+        var maxRows = MetaNum2.maxRows;
         var xn = Math.floor(metaFiniteCount(x));
         var yn = Math.ceil(metaFiniteCount(y));
         var budget = maxRows - 1;
@@ -6018,7 +6091,7 @@ var require_metanum = __commonJS({
         return { ord: trimCoeffs(r), frac: fr0 };
       };
       function hyperopWarmup(x, beta) {
-        var V = new MetaNum3(x);
+        var V = new MetaNum2(x);
         var steps = 0;
         while (steps < 4) {
           if (!(metaFiniteCount(V) <= MAX_SAFE_INTEGER)) break;
@@ -6029,15 +6102,15 @@ var require_metanum = __commonJS({
       }
       __name(hyperopWarmup, "hyperopWarmup");
       Q._invExpandedLimit = function(base, value, coeffs) {
-        var v2 = Q._expandedHyperop(base, MetaNum3.TWO, coeffs);
+        var v2 = Q._expandedHyperop(base, MetaNum2.TWO, coeffs);
         if (value.lt(v2)) return base.clone();
-        if (value.eq(v2)) return new MetaNum3(2);
+        if (value.eq(v2)) return new MetaNum2(2);
         var lo = 3, hi = MAX_SAFE_INTEGER, best = 0;
-        var v3 = Q._expandedHyperop(base, new MetaNum3(3), coeffs);
+        var v3 = Q._expandedHyperop(base, new MetaNum2(3), coeffs);
         if (value.lt(v3)) return base.clone();
         while (lo <= hi) {
           var mid = lo + Math.floor((hi - lo) / 2);
-          if (Q._expandedHyperop(base, new MetaNum3(mid), coeffs).lte(value)) {
+          if (Q._expandedHyperop(base, new MetaNum2(mid), coeffs).lte(value)) {
             best = mid;
             lo = mid + 1;
           } else {
@@ -6045,13 +6118,13 @@ var require_metanum = __commonJS({
           }
         }
         if (best === 0) return base.clone();
-        var vb = Q._expandedHyperop(base, new MetaNum3(best), coeffs);
-        return new MetaNum3(best);
+        var vb = Q._expandedHyperop(base, new MetaNum2(best), coeffs);
+        return new MetaNum2(best);
       };
       Q._invHyperopFromOrdinal = function(x, z, coeffs) {
-        x = new MetaNum3(x);
-        z = new MetaNum3(z);
-        if (x.isNaN() || z.isNaN()) return MetaNum3.NaN.clone();
+        x = new MetaNum2(x);
+        z = new MetaNum2(z);
+        if (x.isNaN() || z.isNaN()) return MetaNum2.NaN.clone();
         if (x.array.length <= 1) return null;
         var cf = trimCoeffs((coeffs || []).slice());
         for (var i = x.array.length - 1; i >= 1; i--) {
@@ -6066,7 +6139,7 @@ var require_metanum = __commonJS({
               return result;
             }
             if (i === x.array.length - 1 && cf.length > 0 && (cf[0] || 0) === 0 && row.length === 3 && row[1] === 0 && Number.isInteger(row[2]) && row[2] > COEFF_BOUND) {
-              var hugeFsResult = new MetaNum3(row[2]);
+              var hugeFsResult = new MetaNum2(row[2]);
               hugeFsResult._hugeFs = true;
               return hugeFsResult;
             }
@@ -6085,10 +6158,10 @@ var require_metanum = __commonJS({
                 break;
               }
             }
-            if (predRow) return new MetaNum3((predRow[0] || 0) + 2);
+            if (predRow) return new MetaNum2((predRow[0] || 0) + 2);
             var lastRow = x.array[x.array.length - 1];
             if (lastRow && lastRow.length >= 2 && (lastRow[0] || 0) > 0) {
-              return new MetaNum3((lastRow[0] || 0) + 2);
+              return new MetaNum2((lastRow[0] || 0) + 2);
             }
             return null;
           }
@@ -6101,7 +6174,7 @@ var require_metanum = __commonJS({
             var row = x.array[i];
             if (row && row.length >= 2 && (row[0] || 0) > 0) {
               if (cmpCoeffsLevel(rowToCoeffs(row), below) === 0) {
-                return new MetaNum3((row[0] || 0) + hyperopWarmup(z, below));
+                return new MetaNum2((row[0] || 0) + hyperopWarmup(z, below));
               }
             }
           }
@@ -6374,16 +6447,16 @@ var require_metanum = __commonJS({
       };
       P.iterate = P.iter = P.hww = function(y) {
         var x = this.clone();
-        y = new MetaNum3(y);
-        if (x.isNaN() || y.isNaN()) return MetaNum3.NaN.clone();
-        if (x.eq(MetaNum3.ONE)) return MetaNum3.ONE.clone();
-        if (y.eq(MetaNum3.ONE)) return x.clone();
-        if (x.eq(2) && y.eq(2)) return new MetaNum3(4);
-        if (y.lte(MetaNum3.ZERO)) return MetaNum3.NaN.clone();
+        y = new MetaNum2(y);
+        if (x.isNaN() || y.isNaN()) return MetaNum2.NaN.clone();
+        if (x.eq(MetaNum2.ONE)) return MetaNum2.ONE.clone();
+        if (y.eq(MetaNum2.ONE)) return x.clone();
+        if (x.eq(2) && y.eq(2)) return new MetaNum2(4);
+        if (y.lte(MetaNum2.ZERO)) return MetaNum2.NaN.clone();
         var yc = metaFiniteCount(y);
         if (yc === Math.floor(yc) && yc <= MAX_SAFE_INTEGER) {
           var m = Math.max(2, Math.floor(yc));
-          if (m < MetaNum3.maxCols) {
+          if (m < MetaNum2.maxCols) {
             var coeffs = [];
             for (var ci = 0; ci < m; ci++) coeffs.push(0);
             coeffs.push(1);
@@ -6395,13 +6468,13 @@ var require_metanum = __commonJS({
           var mf = Math.max(2, Math.floor(yc));
           var ff = Number((yc - Math.floor(yc)).toPrecision(15));
           var cfac = yc >= 2 && ff > 0 ? Math.pow(yc, ff) : 1;
-          if (mf < MetaNum3.maxCols) {
+          if (mf < MetaNum2.maxCols) {
             var cfw = [];
             for (var cw = 0; cw < mf; cw++) cfw.push(0);
             cfw.push(cfac);
             return Q._hyperopFromOrdinal(x, y, cfw);
           }
-          if (mf >= MetaNum3.maxCols) {
+          if (mf >= MetaNum2.maxCols) {
             var cfFl = Math.floor(cfac), cfFr = cfac - cfFl;
             var mkRows = [];
             if (cfFl >= 1) mkRows.push([cfFl, mf]);
@@ -6414,12 +6487,12 @@ var require_metanum = __commonJS({
         return Q._ordinalOperandOp(y, 1, [1, 0, 1]);
       };
       Q.iterate = Q.iter = Q.hww = function(x, y) {
-        return new MetaNum3(x).iterate(y);
+        return new MetaNum2(x).iterate(y);
       };
       P.inv_iterate = P.inv_iter = P.iww = function(z) {
         var x = this.clone();
-        z = new MetaNum3(z);
-        if (x.isNaN() || z.isNaN()) return MetaNum3.NaN.clone();
+        z = new MetaNum2(z);
+        if (x.isNaN() || z.isNaN()) return MetaNum2.NaN.clone();
         if (x.array.length >= 2) {
           for (var i = x.array.length - 1; i >= 1; i--) {
             var row = x.array[i];
@@ -6434,13 +6507,13 @@ var require_metanum = __commonJS({
           for (var i = x.array.length - 1; i >= 1; i--) {
             var row = x.array[i];
             if (row.length === 2 && row[0] === 1 && row[1] > 0 && x.layer >= 1) {
-              return new MetaNum3(row[1]);
+              return new MetaNum2(row[1]);
             }
           }
           for (var i = x.array.length - 1; i >= 1; i--) {
             var row = x.array[i];
             if (row.length === 3 && row[0] === 1 && row[2] === 1 && row[1] > 0) {
-              return new MetaNum3(row[1]);
+              return new MetaNum2(row[1]);
             }
           }
           for (var i = x.array.length - 1; i >= 1; i--) {
@@ -6452,7 +6525,7 @@ var require_metanum = __commonJS({
                 else break;
               }
               if (zeros > 0) {
-                return new MetaNum3(zeros);
+                return new MetaNum2(zeros);
               }
             }
           }
@@ -6460,21 +6533,21 @@ var require_metanum = __commonJS({
         return null;
       };
       Q.inv_iterate = Q.inv_iter = Q.iww = function(x, z) {
-        return new MetaNum3(x).inv_iterate(z);
+        return new MetaNum2(x).inv_iterate(z);
       };
       P.itermult = P.itmu = P.hw01 = function(y) {
         var x = this.clone();
-        y = new MetaNum3(y);
-        if (x.isNaN() || y.isNaN()) return MetaNum3.NaN.clone();
-        if (x.eq(MetaNum3.ONE)) return MetaNum3.ONE.clone();
-        if (y.eq(MetaNum3.ONE)) return x.clone();
-        if (x.eq(2) && y.eq(2)) return new MetaNum3(4);
-        if (y.lte(MetaNum3.ZERO)) return MetaNum3.NaN.clone();
+        y = new MetaNum2(y);
+        if (x.isNaN() || y.isNaN()) return MetaNum2.NaN.clone();
+        if (x.eq(MetaNum2.ONE)) return MetaNum2.ONE.clone();
+        if (y.eq(MetaNum2.ONE)) return x.clone();
+        if (x.eq(2) && y.eq(2)) return new MetaNum2(4);
+        if (y.lte(MetaNum2.ZERO)) return MetaNum2.NaN.clone();
         var yc = metaFiniteCount(y);
         if (yc <= MAX_SAFE_INTEGER) {
           if (yc <= 2) {
-            var f = y.sub(MetaNum3.ONE);
-            return f.eq(MetaNum3.ZERO) ? x.iterate(x) : x.iterate(x.pow(f));
+            var f = y.sub(MetaNum2.ONE);
+            return f.eq(MetaNum2.ZERO) ? x.iterate(x) : x.iterate(x.pow(f));
           }
           if (yc < 3) {
             var fracPos = (yc - 2) / 8;
@@ -6487,19 +6560,19 @@ var require_metanum = __commonJS({
         return Q._ordinalOperandOp(y, 1, [1, 0, 1]);
       };
       Q.itermult = Q.itmu = Q.hw01 = function(x, y) {
-        return new MetaNum3(x).itermult(y);
+        return new MetaNum2(x).itermult(y);
       };
       P.inv_itermult = P.i_itmu = P.iw01 = function(z) {
         var x = this.clone();
-        z = new MetaNum3(z);
-        if (x.isNaN() || z.isNaN()) return MetaNum3.NaN.clone();
+        z = new MetaNum2(z);
+        if (x.isNaN() || z.isNaN()) return MetaNum2.NaN.clone();
         if (x.layer >= 1) {
           for (var i = x.array.length - 1; i >= 1; i--) {
             var row = x.array[i];
             if (row.length === 3 && row[1] === 0 && row[2] === 1 && row[0] === 1) {
               var n = x.array[0][0] || 0;
               if (n > 1) n = 1;
-              return new MetaNum3(2 + n * 8);
+              return new MetaNum2(2 + n * 8);
             }
           }
         }
@@ -6520,7 +6593,7 @@ var require_metanum = __commonJS({
         return null;
       };
       Q.inv_itermult = Q.i_itmu = Q.iw01 = function(x, z) {
-        return new MetaNum3(x).inv_itermult(z);
+        return new MetaNum2(x).inv_itermult(z);
       };
       Q._iteraperiateFinite = function(x, y) {
         var yNum = y.toNumber();
@@ -6532,12 +6605,12 @@ var require_metanum = __commonJS({
       };
       P.iteraperiate = P.itap = P.hw0w = function(y) {
         var x = this.clone();
-        y = new MetaNum3(y);
-        if (x.isNaN() || y.isNaN()) return MetaNum3.NaN.clone();
-        if (x.eq(MetaNum3.ONE)) return MetaNum3.ONE.clone();
-        if (y.eq(MetaNum3.ONE)) return x.clone();
-        if (x.eq(2) && y.eq(2)) return new MetaNum3(4);
-        if (y.lte(MetaNum3.ZERO)) return MetaNum3.NaN.clone();
+        y = new MetaNum2(y);
+        if (x.isNaN() || y.isNaN()) return MetaNum2.NaN.clone();
+        if (x.eq(MetaNum2.ONE)) return MetaNum2.ONE.clone();
+        if (y.eq(MetaNum2.ONE)) return x.clone();
+        if (x.eq(2) && y.eq(2)) return new MetaNum2(4);
+        if (y.lte(MetaNum2.ZERO)) return MetaNum2.NaN.clone();
         var yc = metaFiniteCount(y);
         if (yc <= MAX_SAFE_INTEGER) {
           return Q._iteraperiateFinite(x, y);
@@ -6549,21 +6622,21 @@ var require_metanum = __commonJS({
         return Q._standardizeLayerValue(v);
       };
       Q.iteraperiate = Q.itap = Q.hw0w = function(x, y) {
-        return new MetaNum3(x).iteraperiate(y);
+        return new MetaNum2(x).iteraperiate(y);
       };
       P.inv_iteraperiate = P.i_itap = P.iw0w = function(z) {
         var x = this.clone();
-        z = new MetaNum3(z);
-        if (x.isNaN() || z.isNaN()) return MetaNum3.NaN.clone();
+        z = new MetaNum2(z);
+        if (x.isNaN() || z.isNaN()) return MetaNum2.NaN.clone();
         if (x.array.length >= 2) {
           if (x.layer >= 1 && x.array.length === 2) {
             var row = x.array[1];
             if (row.length === 3 && row[0] === 1 && row[1] === 0 && row[2] === 1) {
               var r0 = x.array[0];
               if (r0.length >= 2 && isFinite(r0[1])) {
-                return new MetaNum3(r0[1]);
+                return new MetaNum2(r0[1]);
               }
-              return new MetaNum3(2);
+              return new MetaNum2(2);
             }
           }
           var result = x.clone();
@@ -6601,16 +6674,16 @@ var require_metanum = __commonJS({
         return null;
       };
       Q.inv_iteraperiate = Q.i_itap = Q.iw0w = function(x, z) {
-        return new MetaNum3(x).inv_iteraperiate(z);
+        return new MetaNum2(x).inv_iteraperiate(z);
       };
       P.cuboiter = P.cube = P.hwx2 = function(y) {
         var x = this.clone();
-        y = new MetaNum3(y);
-        if (x.isNaN() || y.isNaN()) return MetaNum3.NaN.clone();
-        if (x.eq(MetaNum3.ONE)) return MetaNum3.ONE.clone();
-        if (y.eq(MetaNum3.ONE)) return x.clone();
-        if (x.eq(2) && y.eq(2)) return new MetaNum3(4);
-        if (y.lte(MetaNum3.ZERO)) return MetaNum3.NaN.clone();
+        y = new MetaNum2(y);
+        if (x.isNaN() || y.isNaN()) return MetaNum2.NaN.clone();
+        if (x.eq(MetaNum2.ONE)) return MetaNum2.ONE.clone();
+        if (y.eq(MetaNum2.ONE)) return x.clone();
+        if (x.eq(2) && y.eq(2)) return new MetaNum2(4);
+        if (y.lte(MetaNum2.ZERO)) return MetaNum2.NaN.clone();
         var yc = metaFiniteCount(y);
         if (yc <= MAX_SAFE_INTEGER) {
           var m = Math.max(2, Math.floor(yc));
@@ -6620,22 +6693,22 @@ var require_metanum = __commonJS({
         return Q._ordinalOperandOp(y, 1, [2, 0, 1]);
       };
       Q.cuboiter = Q.cube = Q.hwx2 = function(x, y) {
-        return new MetaNum3(x).cuboiter(y);
+        return new MetaNum2(x).cuboiter(y);
       };
       P.inv_cuboiter = P.i_cube = P.iwx2 = function(z) {
         var x = this.clone();
-        z = new MetaNum3(z);
-        if (x.isNaN() || z.isNaN()) return MetaNum3.NaN.clone();
+        z = new MetaNum2(z);
+        if (x.isNaN() || z.isNaN()) return MetaNum2.NaN.clone();
         if (x.array.length >= 2) {
           if (x.layer >= 1) {
             var r0 = x.array[0];
             for (var j = r0.length - 1; j >= 1; j--) {
-              if ((r0[j] || 0) > 0) return new MetaNum3(j);
+              if ((r0[j] || 0) > 0) return new MetaNum2(j);
             }
             for (var i = x.array.length - 1; i >= 1; i--) {
               var row = x.array[i];
               if (row.length === 2 && row[0] === 1 && row[1] > 0) {
-                return new MetaNum3(row[1]);
+                return new MetaNum2(row[1]);
               }
             }
           }
@@ -6653,16 +6726,16 @@ var require_metanum = __commonJS({
         return null;
       };
       Q.inv_cuboiter = Q.i_cube = Q.iwx2 = function(x, z) {
-        return new MetaNum3(x).inv_cuboiter(z);
+        return new MetaNum2(x).inv_cuboiter(z);
       };
       P.expoiter = P.expo = P.hwa1 = function(y) {
         var x = this.clone();
-        y = new MetaNum3(y);
-        if (x.isNaN() || y.isNaN()) return MetaNum3.NaN.clone();
-        if (x.eq(MetaNum3.ONE)) return MetaNum3.ONE.clone();
-        if (y.eq(MetaNum3.ONE)) return x.clone();
-        if (x.eq(2) && y.eq(2)) return new MetaNum3(4);
-        if (y.lte(MetaNum3.ZERO)) return MetaNum3.NaN.clone();
+        y = new MetaNum2(y);
+        if (x.isNaN() || y.isNaN()) return MetaNum2.NaN.clone();
+        if (x.eq(MetaNum2.ONE)) return MetaNum2.ONE.clone();
+        if (y.eq(MetaNum2.ONE)) return x.clone();
+        if (x.eq(2) && y.eq(2)) return new MetaNum2(4);
+        if (y.lte(MetaNum2.ZERO)) return MetaNum2.NaN.clone();
         var yc = metaFiniteCount(y);
         if (yc <= MAX_SAFE_INTEGER) {
           var m = Math.max(2, Math.floor(yc));
@@ -6672,17 +6745,17 @@ var require_metanum = __commonJS({
         return Q._ordinalOperandOp(y, 1, [1, 1, 1]);
       };
       Q.expoiter = Q.expo = Q.hwa1 = function(x, y) {
-        return new MetaNum3(x).expoiter(y);
+        return new MetaNum2(x).expoiter(y);
       };
       P.inv_expoiter = P.i_expo = P.iwa1 = function(z) {
         var x = this.clone();
-        z = new MetaNum3(z);
-        if (x.isNaN() || z.isNaN()) return MetaNum3.NaN.clone();
+        z = new MetaNum2(z);
+        if (x.isNaN() || z.isNaN()) return MetaNum2.NaN.clone();
         if (x.array.length >= 2) {
           for (var i = x.array.length - 1; i >= 1; i--) {
             var row = x.array[i];
             if (row.length === 3 && row[1] === 0 && row[2] === 1 && row[0] > 0) {
-              return new MetaNum3(row[0]);
+              return new MetaNum2(row[0]);
             }
           }
           for (var k = x.array.length - 1; k >= 1; k--) {
@@ -6699,16 +6772,16 @@ var require_metanum = __commonJS({
         return null;
       };
       Q.inv_expoiter = Q.i_expo = Q.iwa1 = function(x, z) {
-        return new MetaNum3(x).inv_expoiter(z);
+        return new MetaNum2(x).inv_expoiter(z);
       };
       P.trioterate = P.tria = P.hwm2 = function(y) {
         var x = this.clone();
-        y = new MetaNum3(y);
-        if (x.isNaN() || y.isNaN()) return MetaNum3.NaN.clone();
-        if (x.eq(MetaNum3.ONE)) return MetaNum3.ONE.clone();
-        if (y.eq(MetaNum3.ONE)) return x.clone();
-        if (x.eq(2) && y.eq(2)) return new MetaNum3(4);
-        if (y.lte(MetaNum3.ZERO)) return MetaNum3.NaN.clone();
+        y = new MetaNum2(y);
+        if (x.isNaN() || y.isNaN()) return MetaNum2.NaN.clone();
+        if (x.eq(MetaNum2.ONE)) return MetaNum2.ONE.clone();
+        if (y.eq(MetaNum2.ONE)) return x.clone();
+        if (x.eq(2) && y.eq(2)) return new MetaNum2(4);
+        if (y.lte(MetaNum2.ZERO)) return MetaNum2.NaN.clone();
         var yc = metaFiniteCount(y);
         if (yc <= MAX_SAFE_INTEGER) {
           var m = Math.max(2, Math.floor(yc));
@@ -6718,12 +6791,12 @@ var require_metanum = __commonJS({
         return Q._ordinalOperandOp(y, 1, [1, 0, 2]);
       };
       Q.trioterate = Q.tria = Q.hwm2 = function(x, y) {
-        return new MetaNum3(x).trioterate(y);
+        return new MetaNum2(x).trioterate(y);
       };
       P.inv_trioterate = P.i_tria = P.iwm2 = function(z) {
         var x = this.clone();
-        z = new MetaNum3(z);
-        if (x.isNaN() || z.isNaN()) return MetaNum3.NaN.clone();
+        z = new MetaNum2(z);
+        if (x.isNaN() || z.isNaN()) return MetaNum2.NaN.clone();
         if (x.array.length >= 2) {
           for (var i = x.array.length - 1; i >= 1; i--) {
             var row = x.array[i];
@@ -6738,23 +6811,23 @@ var require_metanum = __commonJS({
           for (var i = x.array.length - 1; i >= 1; i--) {
             var row = x.array[i];
             if (row.length === 3 && row[0] === 1 && row[2] === 1 && row[1] > 0) {
-              return new MetaNum3(row[1]);
+              return new MetaNum2(row[1]);
             }
           }
         }
         return null;
       };
       Q.inv_trioterate = Q.i_tria = Q.iwm2 = function(x, z) {
-        return new MetaNum3(x).inv_trioterate(z);
+        return new MetaNum2(x).inv_trioterate(z);
       };
       P.trixxate = P.trix = P.hwp2 = function(y) {
         var x = this.clone();
-        y = new MetaNum3(y);
-        if (x.isNaN() || y.isNaN()) return MetaNum3.NaN.clone();
-        if (x.eq(MetaNum3.ONE)) return MetaNum3.ONE.clone();
-        if (y.eq(MetaNum3.ONE)) return x.clone();
-        if (x.eq(2) && y.eq(2)) return new MetaNum3(4);
-        if (y.lte(MetaNum3.ZERO)) return MetaNum3.NaN.clone();
+        y = new MetaNum2(y);
+        if (x.isNaN() || y.isNaN()) return MetaNum2.NaN.clone();
+        if (x.eq(MetaNum2.ONE)) return MetaNum2.ONE.clone();
+        if (y.eq(MetaNum2.ONE)) return x.clone();
+        if (x.eq(2) && y.eq(2)) return new MetaNum2(4);
+        if (y.lte(MetaNum2.ZERO)) return MetaNum2.NaN.clone();
         var yc = metaFiniteCount(y);
         if (yc <= MAX_SAFE_INTEGER) {
           var m = Math.max(2, Math.floor(yc));
@@ -6764,16 +6837,16 @@ var require_metanum = __commonJS({
         return Q._ordinalOperandOp(y, 2, [1, 2]);
       };
       Q.trixxate = Q.trix = Q.hwp2 = function(x, y) {
-        return new MetaNum3(x).trixxate(y);
+        return new MetaNum2(x).trixxate(y);
       };
       P.inv_trixxate = P.i_trix = P.iwp2 = function(z) {
         var x = this.clone();
-        z = new MetaNum3(z);
-        if (x.isNaN() || z.isNaN()) return MetaNum3.NaN.clone();
+        z = new MetaNum2(z);
+        if (x.isNaN() || z.isNaN()) return MetaNum2.NaN.clone();
         for (var k = x.array.length - 1; k >= 1; k--) {
           var rw = x.array[k];
-          if (rw.length === 2 && rw[0] > 0 && rw[1] === 1) return new MetaNum3(rw[0]);
-          if (rw.length === 3 && rw[0] === 1 && rw[2] >= 2) return new MetaNum3(rw[2]);
+          if (rw.length === 2 && rw[0] > 0 && rw[1] === 1) return new MetaNum2(rw[0]);
+          if (rw.length === 3 && rw[0] === 1 && rw[2] >= 2) return new MetaNum2(rw[2]);
         }
         if (x.array.length >= 2) {
           for (var i = x.array.length - 1; i >= 1; i--) {
@@ -6789,23 +6862,23 @@ var require_metanum = __commonJS({
           for (var i = x.array.length - 1; i >= 1; i--) {
             var row = x.array[i];
             if (row.length === 3 && row[0] === 1 && row[2] === 1 && row[1] > 0) {
-              return new MetaNum3(row[1]);
+              return new MetaNum2(row[1]);
             }
           }
         }
         return null;
       };
       Q.inv_trixxate = Q.i_trix = Q.iwp2 = function(x, z) {
-        return new MetaNum3(x).inv_trixxate(z);
+        return new MetaNum2(x).inv_trixxate(z);
       };
       P.aperixxate = P.apix = P.hwpw = function(y) {
         var x = this.clone();
-        y = new MetaNum3(y);
-        if (x.isNaN() || y.isNaN()) return MetaNum3.NaN.clone();
-        if (x.eq(MetaNum3.ONE)) return MetaNum3.ONE.clone();
-        if (y.eq(MetaNum3.ONE)) return x.clone();
-        if (x.eq(2) && y.eq(2)) return new MetaNum3(4);
-        if (y.lte(MetaNum3.ZERO)) return MetaNum3.NaN.clone();
+        y = new MetaNum2(y);
+        if (x.isNaN() || y.isNaN()) return MetaNum2.NaN.clone();
+        if (x.eq(MetaNum2.ONE)) return MetaNum2.ONE.clone();
+        if (y.eq(MetaNum2.ONE)) return x.clone();
+        if (x.eq(2) && y.eq(2)) return new MetaNum2(4);
+        if (y.lte(MetaNum2.ZERO)) return MetaNum2.NaN.clone();
         var yc = metaFiniteCount(y);
         if (yc <= MAX_SAFE_INTEGER) {
           var m = Math.max(2, Math.floor(yc));
@@ -6815,12 +6888,12 @@ var require_metanum = __commonJS({
         return Q._ordinalOperandOp(y, 3, [1, 1]);
       };
       Q.aperixxate = Q.apix = Q.hwpw = function(x, y) {
-        return new MetaNum3(x).aperixxate(y);
+        return new MetaNum2(x).aperixxate(y);
       };
       P.inv_aperixxate = P.i_apix = P.iwpw = function(z) {
         var x = this.clone();
-        z = new MetaNum3(z);
-        if (x.isNaN() || z.isNaN()) return MetaNum3.NaN.clone();
+        z = new MetaNum2(z);
+        if (x.isNaN() || z.isNaN()) return MetaNum2.NaN.clone();
         for (var k = x.array.length - 1; k >= 1; k--) {
           var rw = x.array[k];
           if (rw.length >= 3 && rw[0] === 1 && rw[rw.length - 1] === 1) {
@@ -6829,13 +6902,13 @@ var require_metanum = __commonJS({
               if ((rw[j] || 0) === 0) zeros++;
               else break;
             }
-            if (zeros === rw.length - 2 && zeros > 0) return new MetaNum3(zeros);
+            if (zeros === rw.length - 2 && zeros > 0) return new MetaNum2(zeros);
           }
         }
         if (x.layer >= 2 && x.array.length === 1) {
           var rr = x.array[0];
           for (var j2 = rr.length - 1; j2 >= 1; j2--) {
-            if ((rr[j2] || 0) > 0) return new MetaNum3(j2);
+            if ((rr[j2] || 0) > 0) return new MetaNum2(j2);
           }
         }
         if (x.array.length >= 2) {
@@ -6852,23 +6925,23 @@ var require_metanum = __commonJS({
           for (var i = x.array.length - 1; i >= 1; i--) {
             var row = x.array[i];
             if (row.length === 3 && row[0] === 1 && row[2] === 1 && row[1] > 0) {
-              return new MetaNum3(row[1]);
+              return new MetaNum2(row[1]);
             }
           }
         }
         return null;
       };
       Q.inv_aperixxate = Q.i_apix = Q.iwpw = function(x, z) {
-        return new MetaNum3(x).inv_aperixxate(z);
+        return new MetaNum2(x).inv_aperixxate(z);
       };
       P.epsilonate = P.epsl = P.hepsl = function(y) {
         var x = this.clone();
-        y = new MetaNum3(y);
-        if (x.isNaN() || y.isNaN()) return MetaNum3.NaN.clone();
-        if (x.eq(MetaNum3.ONE)) return MetaNum3.ONE.clone();
-        if (y.eq(MetaNum3.ONE)) return x.clone();
-        if (x.eq(2) && y.eq(2)) return new MetaNum3(4);
-        if (y.lte(MetaNum3.ZERO)) return MetaNum3.NaN.clone();
+        y = new MetaNum2(y);
+        if (x.isNaN() || y.isNaN()) return MetaNum2.NaN.clone();
+        if (x.eq(MetaNum2.ONE)) return MetaNum2.ONE.clone();
+        if (y.eq(MetaNum2.ONE)) return x.clone();
+        if (x.eq(2) && y.eq(2)) return new MetaNum2(4);
+        if (y.lte(MetaNum2.ZERO)) return MetaNum2.NaN.clone();
         if (y.eq(2)) return x.iterate(x);
         var yc = metaFiniteCount(y);
         if (yc <= MAX_SAFE_INTEGER) {
@@ -6884,20 +6957,20 @@ var require_metanum = __commonJS({
           if (isFinite(mf) && mf > 0) marker.array[0][0] = 10 + mf;
           return marker;
         }
-        return MetaNum3.POSITIVE_INFINITY.clone();
+        return MetaNum2.POSITIVE_INFINITY.clone();
       };
       Q.epsilonate = Q.epsl = Q.hepsl = function(x, y) {
-        return new MetaNum3(x).epsilonate(y);
+        return new MetaNum2(x).epsilonate(y);
       };
       P.inv_epsilonate = P.i_epsl = P.iepsl = function(z) {
         var x = this.clone();
-        z = new MetaNum3(z);
-        if (x.isNaN() || z.isNaN()) return MetaNum3.NaN.clone();
+        z = new MetaNum2(z);
+        if (x.isNaN() || z.isNaN()) return MetaNum2.NaN.clone();
         if (x.layer >= 1) {
           for (var k = x.array.length - 1; k >= 1; k--) {
             var rw = x.array[k];
             if (rw.length === 3 && rw[0] === 1 && rw[2] === 1 && (rw[1] || 0) >= 2) {
-              return new MetaNum3(x.layer + 1);
+              return new MetaNum2(x.layer + 1);
             }
           }
         }
@@ -6915,14 +6988,14 @@ var require_metanum = __commonJS({
           for (var i = x.array.length - 1; i >= 1; i--) {
             var row = x.array[i];
             if (row.length === 3 && row[0] === 1 && row[2] === 1 && row[1] > 0) {
-              return new MetaNum3(row[1]);
+              return new MetaNum2(row[1]);
             }
           }
         }
         return null;
       };
       Q.inv_epsilonate = Q.i_epsl = Q.iepsl = function(x, z) {
-        return new MetaNum3(x).inv_epsilonate(z);
+        return new MetaNum2(x).inv_epsilonate(z);
       };
       function installOrdinalLogAdapters() {
         OPERATION_DESCRIPTORS.forEach(function(descriptor) {
@@ -6934,7 +7007,7 @@ var require_metanum = __commonJS({
             Q[name] = function(x, z, options) {
               var rejected = inverseStaticTargetRejected(x, "log", options);
               if (rejected) return rejected;
-              return new MetaNum3(x)[name](z, options);
+              return new MetaNum2(x)[name](z, options);
             };
           });
         });
@@ -6943,23 +7016,23 @@ var require_metanum = __commonJS({
       installOrdinalLogAdapters();
       P.choose = function(other) {
         var x = this.clone();
-        other = new MetaNum3(other);
-        if (x.isNaN() || other.isNaN()) return MetaNum3.NaN.clone();
-        if (x.sign === -1 || x.sign === -2 || other.sign === -1 || other.sign === -2) return MetaNum3.ZERO.clone();
-        if (other.eq(MetaNum3.ZERO) || x.eq(other)) return MetaNum3.ONE.clone();
-        if (x.lt(other)) return MetaNum3.ZERO.clone();
+        other = new MetaNum2(other);
+        if (x.isNaN() || other.isNaN()) return MetaNum2.NaN.clone();
+        if (x.sign === -1 || x.sign === -2 || other.sign === -1 || other.sign === -2) return MetaNum2.ZERO.clone();
+        if (other.eq(MetaNum2.ZERO) || x.eq(other)) return MetaNum2.ONE.clone();
+        if (x.lt(other)) return MetaNum2.ZERO.clone();
         if (isSimple(x) && isSimple(other) && Number.isInteger(x.array[0][0]) && Number.isInteger(other.array[0][0]) && x.array[0][0] >= 0 && other.array[0][0] >= 0 && x.array[0][0] <= 1e3 && other.array[0][0] <= 1e3) {
           var n = x.array[0][0];
           var k = other.array[0][0];
           if (k > n - k) k = n - k;
           var result = 1;
           for (var i = 0; i < k; i++) result = result * (n - i) / (i + 1);
-          return new MetaNum3(result);
+          return new MetaNum2(result);
         }
         return x.fact().div(other.fact().mul(x.sub(other).fact()));
       };
       Q.choose = function(x, y) {
-        return new MetaNum3(x).choose(y);
+        return new MetaNum2(x).choose(y);
       };
       P.toNumber = function() {
         if (this.sign === -1) return -this.abs().toNumber();
@@ -6984,10 +7057,52 @@ var require_metanum = __commonJS({
         return Infinity;
       };
       Q.toNumber = function(x) {
-        return new MetaNum3(x).toNumber();
+        return new MetaNum2(x).toNumber();
       };
       P.valueOf = function() {
         return this.toString();
+      };
+      var _exactDigits = false;
+      function tsDigits(value, places) {
+        return _exactDigits ? String(value) : decimalPlaces(value, places);
+      }
+      __name(tsDigits, "tsDigits");
+      function sameStored(a, b) {
+        if (a.sign !== b.sign || a.layer !== b.layer || a.array.length !== b.array.length) return false;
+        for (var i = 0; i < a.array.length; i++) {
+          var ra = a.array[i], rb = b.array[i];
+          if (ra.length !== rb.length) return false;
+          for (var j = 0; j < ra.length; j++) if (ra[j] !== rb[j]) return false;
+        }
+        return true;
+      }
+      __name(sameStored, "sameStored");
+      function readsBackAs(text, x) {
+        try {
+          return sameStored(Q.fromString(text), x);
+        } catch (e) {
+          return false;
+        }
+      }
+      __name(readsBackAs, "readsBackAs");
+      P.toExactString = function() {
+        if (this.isNaN()) return "NaN";
+        if (this.isInfinite()) return this.sign < 0 ? "-Infinity" : "Infinity";
+        var prev = _exactDigits, text;
+        _exactDigits = true;
+        try {
+          text = this.toString();
+        } finally {
+          _exactDigits = prev;
+        }
+        if (readsBackAs(text, this)) return text;
+        if (this.sign === 2 || this.sign === -2) {
+          var inv = this.clone();
+          inv.sign = 1;
+          var recipText = (this.sign === -2 ? "-" : "") + inv.toExactString() + "\u207B\xB9";
+          if (readsBackAs(recipText, this)) return recipText;
+        }
+        return JSON.stringify({ sign: this.sign, array: this.array, layer: this.layer });
       };
       P.toString = function() {
         function formatCount(pattern, count) {
@@ -7019,7 +7134,7 @@ var require_metanum = __commonJS({
             if (Math.abs(coeff2 - Math.round(coeff2)) < 1e-12 && Math.round(coeff2) <= Number.MAX_SAFE_INTEGER) {
               coeffStr2 = String(Math.round(coeff2));
             } else {
-              coeffStr2 = decimalPlaces(coeff2, 8);
+              coeffStr2 = tsDigits(coeff2, 8);
             }
             return coeffStr2 + "Aa" + level2;
           }
@@ -7047,7 +7162,7 @@ var require_metanum = __commonJS({
           if (isSimple(num)) {
             var val = num.toNumber();
             if (isFinite(val) && val !== 0) {
-              return val.toExponential(6).replace(/\+/g, "");
+              return _exactDigits ? String(val) : val.toExponential(6).replace(/\+/g, "");
             }
           }
           if (num.layer === 0 && num.array.length === 1) {
@@ -7059,7 +7174,7 @@ var require_metanum = __commonJS({
               }
               var mant = Math.pow(10, m2 % 1);
               var exp = Math.floor(m2);
-              return mant.toPrecision(6).replace(/0+$/, "").replace(/\.$/, "") + "E" + exp;
+              return (_exactDigits ? String(mant) : mant.toPrecision(6).replace(/0+$/, "").replace(/\.$/, "")) + "E" + exp;
             }
           }
           return num.toString();
@@ -7067,14 +7182,14 @@ var require_metanum = __commonJS({
         __name(formatExponent, "formatExponent");
         if (this.isNaN()) return "NaN";
         if (this.isInfinite()) return this.sign === -1 || this.sign === -2 ? "-Infinity" : "Infinity";
-        if (this.eq(MetaNum3.ZERO)) return "0";
+        if (this.eq(MetaNum2.ZERO)) return "0";
         if (this.sign === -1 || this.sign === -2) return "-" + this.abs().toString();
         if (isSmall(this)) {
           var recip = this.clone();
           recip.sign = 1;
           var mag = recip.log10();
-          var maxSf = new MetaNum3(MAX_SAFE_INTEGER);
-          var eMaxSf = MetaNum3.pow(MetaNum3.TEN, maxSf);
+          var maxSf = new MetaNum2(MAX_SAFE_INTEGER);
+          var eMaxSf = MetaNum2.pow(MetaNum2.TEN, maxSf);
           if (mag.lt(maxSf)) {
             var expVal = mag.toNumber();
             if (Number.isFinite(expVal)) {
@@ -7084,7 +7199,7 @@ var require_metanum = __commonJS({
               var frac = expVal - Math.floor(expVal);
               var mantissa = Math.pow(10, 1 - frac);
               var intExp = Math.floor(expVal) + 1;
-              var mantStr = mantissa.toPrecision(6).replace(/0+$/, "").replace(/\.$/, "");
+              var mantStr = _exactDigits ? String(mantissa) : mantissa.toPrecision(6).replace(/0+$/, "").replace(/\.$/, "");
               return mantStr + "E-" + intExp;
             }
           }
@@ -7269,7 +7384,7 @@ var require_metanum = __commonJS({
               if (Math.abs(coeff - Math.round(coeff)) < 1e-12 && Math.round(coeff) <= Number.MAX_SAFE_INTEGER) {
                 coeffStr = String(Math.round(coeff));
               } else {
-                coeffStr = decimalPlaces(coeff, 8);
+                coeffStr = tsDigits(coeff, 8);
               }
               return coeffStr + "Aa" + level;
             }
@@ -7283,7 +7398,7 @@ var require_metanum = __commonJS({
                 result += letter.repeat(r0[j]);
               }
             }
-            result += decimalPlaces(r0[0], 6);
+            result += tsDigits(r0[0], 6);
             return result;
           }
           var result = "";
@@ -7300,7 +7415,7 @@ var require_metanum = __commonJS({
               result += r0[j] + "Aa" + j + " ";
             }
           }
-          result += decimalPlaces(r0[0], 6);
+          result += tsDigits(r0[0], 6);
           return result;
         }
         if (this.array.length > 1) {
@@ -7324,7 +7439,7 @@ var require_metanum = __commonJS({
             }
             var finOps = formatFiniteOps(this.array[0]);
             var hasAa = finOps && finOps.indexOf("Aa") !== -1;
-            var baseNum = hasAa ? "" : decimalPlaces(this.array[0][0], 6);
+            var baseNum = hasAa ? "" : tsDigits(this.array[0][0], 6);
             var tokStr = tokens.join(" ");
             if (tokStr !== "" && (finOps !== "" || baseNum !== "")) tokStr += " ";
             return tokStr + (finOps ? finOps : "") + baseNum;
@@ -7384,7 +7499,7 @@ var require_metanum = __commonJS({
             var finOps = formatFiniteOps(this.array[0]);
             var hasAa = finOps && finOps.indexOf("Aa") !== -1;
             var prefix = useExclaim ? "!" : "";
-            var baseNum = useExclaim || hasAa ? "" : decimalPlaces(this.array[0][0], 6);
+            var baseNum = useExclaim || hasAa ? "" : tsDigits(this.array[0][0], 6);
             var hasPow = false;
             for (var pi = 0; pi < ordTokens.length; pi++) {
               if (ordTokens[pi].indexOf("^") !== -1) {
@@ -7408,7 +7523,9 @@ var require_metanum = __commonJS({
         return multiResult;
       };
       P.toJSON = function() {
-        if (MetaNum3.serializeMode === 0) {
+        if (MetaNum2.serializeMode === 0) {
+          if (this.isNaN()) return { sign: 1, array: [["NaN"]], layer: 0 };
+          if (this.isInfinite()) return { sign: this.sign < 0 ? -1 : 1, array: [["Infinity"]], layer: 0 };
           return {
             sign: this.sign,
             array: deepCloneArray(this.array),
@@ -7496,7 +7613,7 @@ var require_metanum = __commonJS({
       };
       Q.fromNumber = function(input) {
         if (typeof input !== "number") throw Error(invalidArgument + "Expected Number");
-        var x = new MetaNum3();
+        var x = new MetaNum2();
         x.array = [[Math.abs(input)]];
         x.sign = input < 0 ? -1 : 1;
         x.layer = 0;
@@ -7504,7 +7621,7 @@ var require_metanum = __commonJS({
       };
       Q.fromArray = function(array, sign, layer) {
         if (!Array.isArray(array)) throw Error(invalidArgument + "Expected Array");
-        var x = new MetaNum3();
+        var x = new MetaNum2();
         if (array.length > 0 && !Array.isArray(array[0])) {
           x.array = [array.slice(0)];
         } else {
@@ -7520,18 +7637,25 @@ var require_metanum = __commonJS({
       };
       Q.fromObject = function(input) {
         if (typeof input !== "object") throw Error(invalidArgument + "Expected Object");
-        if (input === null) return MetaNum3.ZERO.clone();
-        if (Array.isArray(input)) return MetaNum3.fromArray(input);
-        if (input instanceof MetaNum3) return new MetaNum3(input);
+        if (input === null) return MetaNum2.ZERO.clone();
+        if (Array.isArray(input)) return MetaNum2.fromArray(input);
+        if (input instanceof MetaNum2) return new MetaNum2(input);
         if (!(input.array instanceof Array)) throw Error(invalidArgument + "Expected that property 'array' exists");
-        var x = new MetaNum3();
+        if (input.array.length === 1 && input.array[0] instanceof Array && input.array[0].length === 1) {
+          var only = input.array[0][0];
+          if (only === "NaN" || only === null) return MetaNum2.NaN.clone();
+          if (only === "Infinity") {
+            return (typeof input.sign === "number" && input.sign < 0 ? MetaNum2.NEGATIVE_INFINITY : MetaNum2.POSITIVE_INFINITY).clone();
+          }
+        }
+        var x = new MetaNum2();
         x.array = deepCloneArray(input.array);
         x.sign = typeof input.sign === "number" ? input.sign === 2 || input.sign === -2 ? input.sign : input.sign < 0 ? -1 : 1 : 1;
         x.layer = typeof input.layer === "number" && isFinite(input.layer) && input.layer >= 0 ? Math.floor(input.layer) : 0;
         return x.normalize();
       };
       Q.fromJSON = function(input) {
-        if (typeof input === "object") return MetaNum3.fromObject(input);
+        if (typeof input === "object") return MetaNum2.fromObject(input);
         if (typeof input !== "string") throw Error(invalidArgument + "Expected String");
         var parsedObject;
         try {
@@ -7539,31 +7663,31 @@ var require_metanum = __commonJS({
         } catch (e) {
           throw Error(invalidArgument + "Invalid JSON string");
         }
-        return MetaNum3.fromObject(parsedObject);
+        return MetaNum2.fromObject(parsedObject);
       };
       Q.hyper = function(n, a, b) {
         if (n === void 0) n = 2;
-        n = new MetaNum3(n);
-        a = new MetaNum3(a);
-        b = new MetaNum3(b);
-        if (n.isNaN() || a.isNaN() || b.isNaN()) return MetaNum3.NaN.clone();
-        if (n.eq(MetaNum3.ZERO)) return b.add(MetaNum3.ONE);
-        if (n.eq(MetaNum3.ONE)) return a.add(b);
+        n = new MetaNum2(n);
+        a = new MetaNum2(a);
+        b = new MetaNum2(b);
+        if (n.isNaN() || a.isNaN() || b.isNaN()) return MetaNum2.NaN.clone();
+        if (n.eq(MetaNum2.ZERO)) return b.add(MetaNum2.ONE);
+        if (n.eq(MetaNum2.ONE)) return a.add(b);
         if (n.eq(2)) return a.mul(b);
         if (n.eq(3)) return a.pow(b);
         if (n.eq(4)) return a.tetr(b);
         if (n.eq(5)) return a.pent(b);
-        return MetaNum3.arrow(a, n.sub(2), b);
+        return MetaNum2.arrow(a, n.sub(2), b);
       };
       function maxAffordableSeries(resourcesAvailable, firstPrice, cost, decreasingSupremum) {
-        if (resourcesAvailable.lt(firstPrice)) return MetaNum3.ZERO.clone();
-        var low = MetaNum3.ZERO.clone();
+        if (resourcesAvailable.lt(firstPrice)) return MetaNum2.ZERO.clone();
+        var low = MetaNum2.ZERO.clone();
         var high;
         if (decreasingSupremum === void 0) {
-          high = resourcesAvailable.div(firstPrice).floor().add(MetaNum3.ONE);
+          high = resourcesAvailable.div(firstPrice).floor().add(MetaNum2.ONE);
         } else {
-          if (resourcesAvailable.gte(decreasingSupremum)) return MetaNum3.POSITIVE_INFINITY.clone();
-          high = MetaNum3.ONE.clone();
+          if (resourcesAvailable.gte(decreasingSupremum)) return MetaNum2.POSITIVE_INFINITY.clone();
+          high = MetaNum2.ONE.clone();
           var expanded = false;
           for (var expand = 0; expand < 2048; expand++) {
             if (cost(high).gt(resourcesAvailable)) {
@@ -7572,46 +7696,46 @@ var require_metanum = __commonJS({
             }
             high = high.mul(2);
           }
-          if (!expanded) return MetaNum3.NaN.clone();
+          if (!expanded) return MetaNum2.NaN.clone();
         }
         var settled = false;
         for (var iteration = 0; iteration < 2048; iteration++) {
-          if (high.sub(low).lte(MetaNum3.ONE)) {
+          if (high.sub(low).lte(MetaNum2.ONE)) {
             settled = true;
             break;
           }
           var mid = low.add(high).div(2).floor();
-          if (mid.lte(low) || mid.gte(high)) return MetaNum3.NaN.clone();
+          if (mid.lte(low) || mid.gte(high)) return MetaNum2.NaN.clone();
           if (cost(mid).lte(resourcesAvailable)) low = mid;
           else high = mid;
         }
-        if (!settled && high.sub(low).gt(MetaNum3.ONE)) return MetaNum3.NaN.clone();
-        if (cost(low).lte(resourcesAvailable) && cost(low.add(MetaNum3.ONE)).gt(resourcesAvailable)) return low;
-        return MetaNum3.NaN.clone();
+        if (!settled && high.sub(low).gt(MetaNum2.ONE)) return MetaNum2.NaN.clone();
+        if (cost(low).lte(resourcesAvailable) && cost(low.add(MetaNum2.ONE)).gt(resourcesAvailable)) return low;
+        return MetaNum2.NaN.clone();
       }
       __name(maxAffordableSeries, "maxAffordableSeries");
       Q.affordGeometricSeries = function(resourcesAvailable, priceStart, priceRatio, currentOwned) {
-        resourcesAvailable = new MetaNum3(resourcesAvailable);
-        priceStart = new MetaNum3(priceStart);
-        priceRatio = new MetaNum3(priceRatio);
-        currentOwned = new MetaNum3(currentOwned);
-        if (resourcesAvailable.isNaN() || priceStart.isNaN() || priceRatio.isNaN() || currentOwned.isNaN() || !resourcesAvailable.isFinite() || !priceStart.isFinite() || !priceRatio.isFinite() || !currentOwned.isFinite() || resourcesAvailable.isneg() || priceStart.lte(MetaNum3.ZERO) || priceRatio.lte(MetaNum3.ZERO) || currentOwned.isneg() || !currentOwned.isint()) return MetaNum3.NaN.clone();
+        resourcesAvailable = new MetaNum2(resourcesAvailable);
+        priceStart = new MetaNum2(priceStart);
+        priceRatio = new MetaNum2(priceRatio);
+        currentOwned = new MetaNum2(currentOwned);
+        if (resourcesAvailable.isNaN() || priceStart.isNaN() || priceRatio.isNaN() || currentOwned.isNaN() || !resourcesAvailable.isFinite() || !priceStart.isFinite() || !priceRatio.isFinite() || !currentOwned.isFinite() || resourcesAvailable.isneg() || priceStart.lte(MetaNum2.ZERO) || priceRatio.lte(MetaNum2.ZERO) || currentOwned.isneg() || !currentOwned.isint()) return MetaNum2.NaN.clone();
         var firstPrice = priceStart.mul(priceRatio.pow(currentOwned));
-        if (priceRatio.eq(MetaNum3.ONE)) return resourcesAvailable.div(firstPrice).floor().max(MetaNum3.ZERO);
+        if (priceRatio.eq(MetaNum2.ONE)) return resourcesAvailable.div(firstPrice).floor().max(MetaNum2.ZERO);
         var cost = /* @__PURE__ */ __name(function(n) {
           return Q.sumGeometricSeries(n, firstPrice, priceRatio);
         }, "cost");
-        var supremum = priceRatio.lt(MetaNum3.ONE) ? firstPrice.div(MetaNum3.ONE.sub(priceRatio)) : void 0;
+        var supremum = priceRatio.lt(MetaNum2.ONE) ? firstPrice.div(MetaNum2.ONE.sub(priceRatio)) : void 0;
         return maxAffordableSeries(resourcesAvailable, firstPrice, cost, supremum);
       };
       Q.affordArithmeticSeries = function(resourcesAvailable, priceStart, priceAdd, currentOwned) {
-        resourcesAvailable = new MetaNum3(resourcesAvailable);
-        priceStart = new MetaNum3(priceStart);
-        priceAdd = new MetaNum3(priceAdd);
-        currentOwned = new MetaNum3(currentOwned);
-        if (resourcesAvailable.isNaN() || priceStart.isNaN() || priceAdd.isNaN() || currentOwned.isNaN() || !resourcesAvailable.isFinite() || !priceStart.isFinite() || !priceAdd.isFinite() || !currentOwned.isFinite() || resourcesAvailable.isneg() || priceStart.lte(MetaNum3.ZERO) || priceAdd.isneg() || currentOwned.isneg() || !currentOwned.isint()) return MetaNum3.NaN.clone();
+        resourcesAvailable = new MetaNum2(resourcesAvailable);
+        priceStart = new MetaNum2(priceStart);
+        priceAdd = new MetaNum2(priceAdd);
+        currentOwned = new MetaNum2(currentOwned);
+        if (resourcesAvailable.isNaN() || priceStart.isNaN() || priceAdd.isNaN() || currentOwned.isNaN() || !resourcesAvailable.isFinite() || !priceStart.isFinite() || !priceAdd.isFinite() || !currentOwned.isFinite() || resourcesAvailable.isneg() || priceStart.lte(MetaNum2.ZERO) || priceAdd.isneg() || currentOwned.isneg() || !currentOwned.isint()) return MetaNum2.NaN.clone();
         var firstPrice = priceStart.add(priceAdd.mul(currentOwned));
-        if (priceAdd.eq(MetaNum3.ZERO)) return resourcesAvailable.div(firstPrice).floor().max(MetaNum3.ZERO);
+        if (priceAdd.eq(MetaNum2.ZERO)) return resourcesAvailable.div(firstPrice).floor().max(MetaNum2.ZERO);
         var cost = /* @__PURE__ */ __name(function(n) {
           return Q.sumArithmeticSeries(n, firstPrice, priceAdd);
         }, "cost");
@@ -7619,40 +7743,40 @@ var require_metanum = __commonJS({
       };
       Q.sumGeometricSeries = function(numItems, start, ratio, numItemsStart) {
         if (numItemsStart === void 0) numItemsStart = 0;
-        numItems = new MetaNum3(numItems);
-        start = new MetaNum3(start);
-        ratio = new MetaNum3(ratio);
-        numItemsStart = new MetaNum3(numItemsStart);
+        numItems = new MetaNum2(numItems);
+        start = new MetaNum2(start);
+        ratio = new MetaNum2(ratio);
+        numItemsStart = new MetaNum2(numItemsStart);
         var n = numItems.sub(numItemsStart);
-        if (n.lte(MetaNum3.ZERO)) return MetaNum3.ZERO.clone();
-        if (ratio.eq(MetaNum3.ONE)) return start.mul(n);
-        return start.mul(MetaNum3.ONE.sub(ratio.pow(n))).div(MetaNum3.ONE.sub(ratio));
+        if (n.lte(MetaNum2.ZERO)) return MetaNum2.ZERO.clone();
+        if (ratio.eq(MetaNum2.ONE)) return start.mul(n);
+        return start.mul(MetaNum2.ONE.sub(ratio.pow(n))).div(MetaNum2.ONE.sub(ratio));
       };
       Q.sumArithmeticSeries = function(numItems, start, add, numItemsStart) {
         if (numItemsStart === void 0) numItemsStart = 0;
-        numItems = new MetaNum3(numItems);
-        start = new MetaNum3(start);
-        add = new MetaNum3(add);
-        numItemsStart = new MetaNum3(numItemsStart);
+        numItems = new MetaNum2(numItems);
+        start = new MetaNum2(start);
+        add = new MetaNum2(add);
+        numItemsStart = new MetaNum2(numItemsStart);
         var n = numItems.sub(numItemsStart);
-        if (n.lte(MetaNum3.ZERO)) return MetaNum3.ZERO.clone();
-        return n.mul(start).add(add.mul(n).mul(n.sub(MetaNum3.ONE)).div(2));
+        if (n.lte(MetaNum2.ZERO)) return MetaNum2.ZERO.clone();
+        return n.mul(start).add(add.mul(n).mul(n.sub(MetaNum2.ONE)).div(2));
       };
       Q.choose = function(x, y) {
-        return new MetaNum3(x).choose(y);
+        return new MetaNum2(x).choose(y);
       };
       Q.fromBigInt = function(input) {
         if (typeof BigInt === "undefined") throw Error(metaNumError + "BigInt is not supported in current environment");
         if (typeof input === "bigint") {
           if (input >= BigInt(0) && input <= BigInt(MAX_SAFE_INTEGER)) {
-            return new MetaNum3(Number(input));
+            return new MetaNum2(Number(input));
           }
           var inputStr = input.toString();
           var inputLen = inputStr.length;
           if (inputLen <= LONG_STRING_MIN_LENGTH) {
-            return new MetaNum3(Number(inputStr));
+            return new MetaNum2(Number(inputStr));
           }
-          var x = new MetaNum3();
+          var x = new MetaNum2();
           x.array = [[inputLen - 1 + log10LongString(inputStr)]];
           x.sign = 1;
           x.layer = 0;
@@ -7670,13 +7794,13 @@ var require_metanum = __commonJS({
           s = s.substring(1).trim();
         }
         if (s === "NaN" || s === "Infinity") {
-          var x = new MetaNum3();
+          var x = new MetaNum2();
           x.array = [[s === "NaN" ? NaN : Infinity]];
           x.sign = negateIt ? -1 : 1;
           return x;
         }
         if (s.indexOf("#") >= 0) {
-          return MetaNum3.fromString((negateIt ? "-" : "") + s);
+          return MetaNum2.fromString((negateIt ? "-" : "") + s);
         }
         var count = 0;
         while (s[0] === "E") {
@@ -7687,9 +7811,9 @@ var require_metanum = __commonJS({
           }
         }
         if (count === 0) {
-          return MetaNum3.fromString((negateIt ? "-" : "") + s);
+          return MetaNum2.fromString((negateIt ? "-" : "") + s);
         }
-        var x = new MetaNum3();
+        var x = new MetaNum2();
         if (count === 1) {
           x.array = [[Math.pow(10, Number(s))]];
         } else {
@@ -7705,11 +7829,11 @@ var require_metanum = __commonJS({
         try {
           var parsed = JSON.parse(input);
           if (parsed && typeof parsed === "object" && parsed.array) {
-            return MetaNum3.fromJSON(parsed);
+            return MetaNum2.fromJSON(parsed);
           }
         } catch (e) {
         }
-        var x = new MetaNum3();
+        var x = new MetaNum2();
         x.array = [[0]];
         x.sign = 1;
         x.layer = 0;
@@ -7733,6 +7857,15 @@ var require_metanum = __commonJS({
           x.array = [[Infinity]];
           x.sign = negateIt ? -1 : 1;
           return x;
+        }
+        if (s.length > 2 && s.slice(-2) === "\u207B\xB9") {
+          var supInner = Q.fromString(s.slice(0, -2).trim());
+          if (!supInner.isNaN() && !supInner.eq(MetaNum2.ZERO)) {
+            var supResult = supInner.clone();
+            supResult.sign = supResult.sign === 1 ? 2 : supResult.sign === 2 ? 1 : supResult.sign === -1 ? -2 : -1;
+            if (negateIt) supResult.sign = -supResult.sign;
+            return supResult.normalize();
+          }
         }
         var hMatch = s.match(/^E([0-9]+(?:\.[0-9]+)?)#([0-9]+)$/);
         if (hMatch) {
@@ -7767,7 +7900,7 @@ var require_metanum = __commonJS({
             if (negateIt) x.sign = -1;
             return x;
           }
-          if (epsM >= MetaNum3.maxCols - 1) {
+          if (epsM >= MetaNum2.maxCols - 1) {
             x.layer = epsN;
             x.array[0] = [10];
             x.array.push([1, epsM]);
@@ -7782,7 +7915,7 @@ var require_metanum = __commonJS({
           if (negateIt) x.sign = -1;
           if (x.layer > 0 && x.array.length >= 2) {
             var lastRow = x.array[x.array.length - 1];
-            if (lastRow.length === 3 && lastRow[1] === 0 && lastRow[lastRow.length - 1] === 1 && x.array[0].length === 1 && x.array[0][0] >= 0 && x.array[0][0] <= MetaNum3.maxCols - 2) {
+            if (lastRow.length === 3 && lastRow[1] === 0 && lastRow[lastRow.length - 1] === 1 && x.array[0].length === 1 && x.array[0][0] >= 0 && x.array[0][0] <= MetaNum2.maxCols - 2) {
               var baseVal = x.array[0][0];
               lastRow = [lastRow[0]];
               for (var di = 0; di < baseVal; di++) lastRow.push(0);
@@ -7803,7 +7936,7 @@ var require_metanum = __commonJS({
             if (negateIt) x.sign = -1;
             return x;
           }
-          if (epsBareM >= MetaNum3.maxCols - 1) {
+          if (epsBareM >= MetaNum2.maxCols - 1) {
             x.layer = epsBareN;
             x.array[0] = [10];
             x.array.push([1, epsBareM]);
@@ -7818,7 +7951,7 @@ var require_metanum = __commonJS({
           if (negateIt) x.sign = -1;
           if (x.layer > 0 && x.array.length >= 2) {
             var lastRow = x.array[x.array.length - 1];
-            if (lastRow.length === 3 && lastRow[1] === 0 && lastRow[lastRow.length - 1] === 1 && x.array[0].length === 1 && x.array[0][0] >= 0 && x.array[0][0] <= MetaNum3.maxCols - 2) {
+            if (lastRow.length === 3 && lastRow[1] === 0 && lastRow[lastRow.length - 1] === 1 && x.array[0].length === 1 && x.array[0][0] >= 0 && x.array[0][0] <= MetaNum2.maxCols - 2) {
               var baseVal = x.array[0][0];
               lastRow = [lastRow[0]];
               for (var di = 0; di < baseVal; di++) lastRow.push(0);
@@ -7960,7 +8093,7 @@ var require_metanum = __commonJS({
           if (negateIt) x.sign = -1;
           if (x.layer > 0 && x.array.length >= 2) {
             var lastRow = x.array[x.array.length - 1];
-            if (lastRow.length === 3 && lastRow[1] === 0 && lastRow[lastRow.length - 1] === 1 && x.array[0].length === 1 && x.array[0][0] >= 0 && x.array[0][0] <= MetaNum3.maxCols - 2) {
+            if (lastRow.length === 3 && lastRow[1] === 0 && lastRow[lastRow.length - 1] === 1 && x.array[0].length === 1 && x.array[0][0] >= 0 && x.array[0][0] <= MetaNum2.maxCols - 2) {
               var baseVal = x.array[0][0];
               lastRow = [lastRow[0]];
               for (var di = 0; di < baseVal; di++) lastRow.push(0);
@@ -7994,14 +8127,14 @@ var require_metanum = __commonJS({
             x.array.push(row);
           }
           rowIndex++;
-          if (rowIndex >= MetaNum3.maxRows) break;
+          if (rowIndex >= MetaNum2.maxRows) break;
         }
         if (rowIndex === 0) {
           var rem = s;
           var recipSlashMatch = rem.match(/^1\/(.+)$/);
           if (recipSlashMatch) {
             var recipInnerStr = recipSlashMatch[1].trim();
-            var recipInner = MetaNum3.fromString(recipInnerStr);
+            var recipInner = MetaNum2.fromString(recipInnerStr);
             var recipResult = recipInner.clone();
             recipResult.sign = recipResult.sign === 1 ? 2 : recipResult.sign === 2 ? 1 : recipResult.sign === -1 ? -2 : -1;
             if (negateIt) {
@@ -8012,17 +8145,17 @@ var require_metanum = __commonJS({
           var eDashMatch = rem.match(/^E-(.+)$/);
           if (eDashMatch) {
             var eDashInnerStr = eDashMatch[1].trim();
-            var eDashInner = MetaNum3.fromString(eDashInnerStr);
+            var eDashInner = MetaNum2.fromString(eDashInnerStr);
             if (eDashInner.sign < 0) {
               var absInner = eDashInner.abs();
-              var ePosResult = MetaNum3.pow(MetaNum3.TEN, absInner);
+              var ePosResult = MetaNum2.pow(MetaNum2.TEN, absInner);
               if (negateIt) ePosResult.sign = ePosResult.sign === 1 ? -1 : 1;
               return ePosResult.normalize();
             }
-            var tetrMaxSafe = MetaNum3(R.TETRATED_MAX_SAFE_INTEGER);
+            var tetrMaxSafe = MetaNum2(R.TETRATED_MAX_SAFE_INTEGER);
             var eDashResult;
             if (eDashInner.lte(tetrMaxSafe)) {
-              var eApplied = MetaNum3.pow(MetaNum3.TEN, eDashInner);
+              var eApplied = MetaNum2.pow(MetaNum2.TEN, eDashInner);
               eDashResult = eApplied.clone();
             } else {
               eDashResult = eDashInner.clone();
@@ -8043,9 +8176,9 @@ var require_metanum = __commonJS({
               } else if (tetrHeight === 1) {
                 x.array = [[tetrBase]];
               } else {
-                var tetrResult = MetaNum3.pow(tetrBase, new MetaNum3(tetrBase));
+                var tetrResult = MetaNum2.pow(tetrBase, new MetaNum2(tetrBase));
                 for (var ti = 3; ti <= tetrHeight; ti++) {
-                  tetrResult = MetaNum3.pow(tetrBase, tetrResult);
+                  tetrResult = MetaNum2.pow(tetrBase, tetrResult);
                 }
                 x.array = deepCloneArray(tetrResult.array);
                 x.sign = tetrResult.sign;
@@ -8175,7 +8308,7 @@ var require_metanum = __commonJS({
             var aaCount = Number(aaMatch[1]);
             var aaN = Number(aaMatch[2]);
             if (!isNaN(aaN) && isFinite(aaN) && aaN >= 0 && isFinite(aaCount) && aaCount >= 1) {
-              var aaVal = MetaNum3.TEN.clone().arrow(aaN + 1)(aaCount);
+              var aaVal = MetaNum2.TEN.clone().arrow(aaN + 1)(aaCount);
               if (negateIt) aaVal.sign = -1;
               return aaVal;
             }
@@ -8185,8 +8318,8 @@ var require_metanum = __commonJS({
             var abN = Number(aaBareMatch[1]);
             if (isFinite(abN) && abN >= 0) {
               var abVal;
-              if (abN < 1) abVal = MetaNum3.TEN.clone().arrow(1)(2 * Math.pow(5, abN));
-              else abVal = MetaNum3.TEN.clone().arrow(abN)(MetaNum3.TEN.clone());
+              if (abN < 1) abVal = MetaNum2.TEN.clone().arrow(1)(2 * Math.pow(5, abN));
+              else abVal = MetaNum2.TEN.clone().arrow(abN)(MetaNum2.TEN.clone());
               if (negateIt) abVal.sign = -1;
               return abVal;
             }
@@ -8223,8 +8356,8 @@ var require_metanum = __commonJS({
                 return anVal;
               }
               var aaK = Math.max(1, Math.floor(aaX));
-              var aaVal = new MetaNum3();
-              if (aaX >= 1 && aaK + 2 <= MetaNum3.maxCols) {
+              var aaVal = new MetaNum2();
+              if (aaX >= 1 && aaK + 2 <= MetaNum2.maxCols) {
                 var aaRow = [1];
                 for (var ai = 0; ai < aaK; ai++) aaRow.push(0);
                 aaRow.push(1);
@@ -8267,7 +8400,7 @@ var require_metanum = __commonJS({
               if (Math.abs(dbMant - 2) < 1e-9) {
                 dbVal = Q.fromString(dbSym + dbTok + String(dbBeta));
               } else {
-                dbVal = new MetaNum3({ sign: 1, layer: 0, array: [[1], [dbMant, dbBeta]] });
+                dbVal = new MetaNum2({ sign: 1, layer: 0, array: [[1], [dbMant, dbBeta]] });
                 dbVal.normalize();
                 if (dbSym) {
                   dbVal.layer = "!@#$%&~<>?".indexOf(dbSym) + 1;
@@ -8420,7 +8553,7 @@ var require_metanum = __commonJS({
               if (negateIt) x.sign = -1;
               if (x.layer > 0 && x.array.length >= 2) {
                 var lastRow = x.array[x.array.length - 1];
-                if (lastRow.length === 3 && lastRow[1] === 0 && lastRow[lastRow.length - 1] === 1 && x.array[0].length === 1 && x.array[0][0] >= 0 && x.array[0][0] <= MetaNum3.maxCols - 2) {
+                if (lastRow.length === 3 && lastRow[1] === 0 && lastRow[lastRow.length - 1] === 1 && x.array[0].length === 1 && x.array[0][0] >= 0 && x.array[0][0] <= MetaNum2.maxCols - 2) {
                   var baseVal = x.array[0][0];
                   lastRow = [lastRow[0]];
                   for (var di = 0; di < baseVal; di++) lastRow.push(0);
@@ -8544,8 +8677,8 @@ var require_metanum = __commonJS({
         return { coeffs, hugeArgs };
       };
       Q._beafOrdinal = function(a, b, coeffs, hugeArgs) {
-        a = new MetaNum3(a);
-        b = new MetaNum3(b);
+        a = new MetaNum2(a);
+        b = new MetaNum2(b);
         var iHuge = -1;
         for (var i = coeffs.length - 1; i >= 0; i--) {
           if (!(coeffs[i] <= MAX_SAFE_INTEGER)) {
@@ -8575,7 +8708,7 @@ var require_metanum = __commonJS({
         _skipCanon++;
         try {
           let MN = function(v) {
-            return v instanceof MetaNum3 ? v.clone() : new MetaNum3(v || 0);
+            return v instanceof MetaNum2 ? v.clone() : new MetaNum2(v || 0);
           }, nIsSmallPlain = function() {
             if (n.layer !== 0 || n.array.length !== 1) return false;
             var nv = n.toNumber();
@@ -8588,19 +8721,19 @@ var require_metanum = __commonJS({
           var n = MN(nArg);
           var guard2 = 2e5;
           while (--guard2 >= 0) {
-            while (c.length > 0 && c[c.length - 1].eq(MetaNum3.ZERO)) c.pop();
+            while (c.length > 0 && c[c.length - 1].eq(MetaNum2.ZERO)) c.pop();
             if (c.length === 0) return n;
             if (c.length === 1) return n.add(c[0]);
-            if (c[0].gt(MetaNum3.ZERO)) {
+            if (c[0].gt(MetaNum2.ZERO)) {
               n = n.add(c[0]);
-              c[0] = MetaNum3.ZERO.clone();
+              c[0] = MetaNum2.ZERO.clone();
               continue;
             }
             var j = 1;
-            while (j < c.length && !c[j].gt(MetaNum3.ZERO)) j++;
+            while (j < c.length && !c[j].gt(MetaNum2.ZERO)) j++;
             if (j === 1) {
-              var nWf = n.mul(new MetaNum3(2).pow(c[1]));
-              var beta = [MetaNum3.ZERO.clone(), MetaNum3.ZERO.clone()];
+              var nWf = n.mul(new MetaNum2(2).pow(c[1]));
+              var beta = [MetaNum2.ZERO.clone(), MetaNum2.ZERO.clone()];
               for (var k = 2; k < c.length; k++) beta.push(c[k]);
               c = beta;
               n = nWf;
@@ -8609,20 +8742,20 @@ var require_metanum = __commonJS({
             if (j >= c.length) return n;
             var cjN = c[j].toNumber();
             if (isFinite(cjN) && cjN > 0 && cjN < 1 && j >= 2) {
-              c[j] = MetaNum3.ZERO.clone();
-              c[j - 1] = n.mul(new MetaNum3(Number(cjN.toPrecision(15))));
+              c[j] = MetaNum2.ZERO.clone();
+              c[j - 1] = n.mul(new MetaNum2(Number(cjN.toPrecision(15))));
               continue;
             }
             if (c[j].gt(HARDY_EXACT_BOUND)) {
-              var nCol = new MetaNum3(2).arrow(j)(c[j]);
-              var beta2 = [MetaNum3.ZERO.clone()];
-              for (var k2 = 0; k2 < j; k2++) beta2.push(MetaNum3.ZERO.clone());
+              var nCol = new MetaNum2(2).arrow(j)(c[j]);
+              var beta2 = [MetaNum2.ZERO.clone()];
+              for (var k2 = 0; k2 < j; k2++) beta2.push(MetaNum2.ZERO.clone());
               for (var k3 = j + 1; k3 < c.length; k3++) beta2.push(c[k3]);
               c = beta2;
               n = nCol;
               continue;
             }
-            c[j] = c[j].sub(MetaNum3.ONE);
+            c[j] = c[j].sub(MetaNum2.ONE);
             c[j - 1] = n.clone();
           }
           return n;
@@ -8634,18 +8767,18 @@ var require_metanum = __commonJS({
         var n1Num = n1.layer === 0 && n1.array.length === 1 && n1.array[0].length === 1 ? n1.toNumber() : Infinity;
         if (isFinite(n1Num) && n1Num >= 2) {
           var kFit = Math.floor(n1Num);
-          if (kFit <= MetaNum3.maxCols + 1) {
+          if (kFit <= MetaNum2.maxCols + 1) {
             var ec = [];
             for (var zi = 0; zi < kFit; zi++) ec.push(0);
             ec.push(1);
             return Q._hardyH(ec, n1);
           }
           var lv = Math.floor(n1Num) - 1;
-          var depth = Math.min(Math.floor(n1Num) - 2, MetaNum3.maxCols - 1);
+          var depth = Math.min(Math.floor(n1Num) - 2, MetaNum2.maxCols - 1);
           var r0 = Q._hardyBaseR0();
           var arr = [r0[0]];
           for (var di = 0; di < depth; di++) arr.push(lv);
-          var out = new MetaNum3(0);
+          var out = new MetaNum2(0);
           out.array = [arr];
           return out.normalize();
         }
@@ -8669,7 +8802,7 @@ var require_metanum = __commonJS({
         return digN + "0".repeat(zeroN);
       };
       Q._hardyBaseR0 = function() {
-        return Q._hardyOmegaPower(MetaNum3.TEN.clone()).array[0].slice();
+        return Q._hardyOmegaPower(MetaNum2.TEN.clone()).array[0].slice();
       };
       Q._hardyKeepBase = function(v) {
         var r0 = v.array[0];
@@ -8683,7 +8816,7 @@ var require_metanum = __commonJS({
       };
       function hardyBase(base) {
         if (base === void 0 || base === null) return 10;
-        var b = base instanceof MetaNum3 ? base.toNumber() : base;
+        var b = base instanceof MetaNum2 ? base.toNumber() : base;
         if (typeof b !== "number" || !isFinite(b) || b !== Math.floor(b) || b < 2 || b > 1e3) {
           throw Error(metaNumError + "hardy: base must be an integer in [2, 1000]");
         }
@@ -8692,9 +8825,9 @@ var require_metanum = __commonJS({
       __name(hardyBase, "hardyBase");
       Q.fgh = function(x, y) {
         var b = hardyBase(y);
-        x = new MetaNum3(x);
-        if (x.isNaN()) return MetaNum3.NaN.clone();
-        var arg = new MetaNum3(b).pow(x);
+        x = new MetaNum2(x);
+        if (x.isNaN()) return MetaNum2.NaN.clone();
+        var arg = new MetaNum2(b).pow(x);
         return Q._hardyBased(arg, b);
       };
       function hardyBaseCoeffs(decStr, b) {
@@ -8728,8 +8861,8 @@ var require_metanum = __commonJS({
         if (typeof n === "string" && n.indexOf("+") > 0) {
           var plusParts = n.split("+");
           if (plusParts.length === 2 && plusParts[0] !== "" && plusParts[1] !== "" && !/[eE]$/.test(plusParts[0]) && !/[eE]$/.test(plusParts[1])) {
-            var pvA = new MetaNum3(plusParts[0].trim());
-            var pvB = new MetaNum3(plusParts[1].trim());
+            var pvA = new MetaNum2(plusParts[0].trim());
+            var pvB = new MetaNum2(plusParts[1].trim());
             if (!pvA.isNaN() && !pvB.isNaN()) {
               n = pvA.add(pvB);
               rawNum = null;
@@ -8737,7 +8870,7 @@ var require_metanum = __commonJS({
           }
         }
         if (rawNum !== null && !isFinite(rawNum)) rawNum = null;
-        n = new MetaNum3(n);
+        n = new MetaNum2(n);
         if (n.sign !== 1) {
           throw Error(metaNumError + "hardy: n must be a non-negative integer");
         }
@@ -8766,15 +8899,15 @@ var require_metanum = __commonJS({
         if (coeffs === null) {
           throw Error(metaNumError + "hardy: base expansion exceeds the digit budget");
         }
-        return Q._hardyH(coeffs, new MetaNum3(b + hFrac));
+        return Q._hardyH(coeffs, new MetaNum2(b + hFrac));
       };
       Q._hardyDecimal = function(n) {
         var rawNum = typeof n === "number" ? n : typeof n === "string" ? Number(n) : null;
         if (typeof n === "string" && n.indexOf("+") > 0) {
           var plusParts = n.split("+");
           if (plusParts.length === 2 && plusParts[0] !== "" && plusParts[1] !== "" && !/[eE]$/.test(plusParts[0]) && !/[eE]$/.test(plusParts[1])) {
-            var pvA = new MetaNum3(plusParts[0].trim());
-            var pvB = new MetaNum3(plusParts[1].trim());
+            var pvA = new MetaNum2(plusParts[0].trim());
+            var pvB = new MetaNum2(plusParts[1].trim());
             if (!pvA.isNaN() && !pvB.isNaN()) {
               n = pvA.add(pvB);
               rawNum = null;
@@ -8782,7 +8915,7 @@ var require_metanum = __commonJS({
           }
         }
         if (rawNum !== null && !isFinite(rawNum)) rawNum = null;
-        n = new MetaNum3(n);
+        n = new MetaNum2(n);
         if (n.sign !== 1) {
           throw Error(metaNumError + "hardy: n must be a non-negative integer");
         }
@@ -8799,7 +8932,7 @@ var require_metanum = __commonJS({
                   if (r0T && r0T.length === 2 && r0T[1] >= 1 && r0T[1] === Math.floor(r0T[1]) && isFinite(r0T[0]) && r0T[0] >= 10 && (r0T[1] >= 2 || r0T[0] >= 1e10)) {
                     var towerInner;
                     if (r0T[1] >= 2) {
-                      var towerBase = new MetaNum3(0);
+                      var towerBase = new MetaNum2(0);
                       towerBase.sign = 1;
                       towerBase.layer = 0;
                       towerBase.array = [[r0T[0], 1]];
@@ -8818,7 +8951,7 @@ var require_metanum = __commonJS({
                     );
                   }
                   if (hNum <= 3 && r0T && r0T.length === 2 && r0T[1] === 1 && isFinite(r0T[0]) && r0T[0] >= 10) {
-                    return Q._hardyLeading(r0T[0], 1, MetaNum3.TEN.clone());
+                    return Q._hardyLeading(r0T[0], 1, MetaNum2.TEN.clone());
                   }
                   var kc = Math.ceil(hNum - 1e-9);
                   var kFrac = Math.min(Math.max(hNum - (kc - 1), 0), 0.999999);
@@ -8826,16 +8959,16 @@ var require_metanum = __commonJS({
                     var tv = Math.max(1, Math.round((hNum - 3) * 1e6));
                     return Q._layerMarker(Q._hardyBaseR0(), 1, [[1, tv, 1]]);
                   }
-                  return MetaNum3.TEN.epsilonate(
+                  return MetaNum2.TEN.epsilonate(
                     kc > 1e15 ? kc - 2 : kc - 2 + kFrac
                   ).normalize();
                 }
               }
-              return new MetaNum3(Infinity);
+              return new MetaNum2(Infinity);
             }
           }
           if (hStr === null) {
-            if (n.layer === 0 && n.array.length > 1) return new MetaNum3(Infinity);
+            if (n.layer === 0 && n.array.length > 1) return new MetaNum2(Infinity);
             return n.clone().normalize();
           }
         }
@@ -8852,7 +8985,7 @@ var require_metanum = __commonJS({
           hFrac = Number("0." + s.slice(hDot + 1));
           s = s.slice(0, hDot);
         }
-        var hArg = hFrac > 0 ? new MetaNum3(10 + hFrac) : MetaNum3.TEN.clone();
+        var hArg = hFrac > 0 ? new MetaNum2(10 + hFrac) : MetaNum2.TEN.clone();
         if (s.length >= 11) {
           var kExp = s.length - 1;
           var dk = s.charCodeAt(0) - 48;
@@ -8861,17 +8994,17 @@ var require_metanum = __commonJS({
           var n1 = hArg.clone();
           if (isFinite(restNum) && restNum > 0) n1 = Q.hardy(restNum + hFrac);
           else if (/[1-9]/.test(restStr)) {
-            n1 = Q.hardy(new MetaNum3(restStr));
+            n1 = Q.hardy(new MetaNum2(restStr));
           }
           return Q._hardyLeading(kExp, dk, n1);
         }
-        if (num < 10) return new MetaNum3(10 + num);
+        if (num < 10) return new MetaNum2(10 + num);
         var coeffs = [];
         for (var i = s.length - 1; i >= 0; i--) coeffs.push(s.charCodeAt(i) - 48);
         return Q._hardyH(coeffs, hArg);
       };
       Q._hardySuccessorMirrorRows = function(ordCoeffs, n, budget) {
-        var mir = Q._hyperopFromOrdinalRaw(MetaNum3.TEN.clone(), MetaNum3.TEN.clone(), ordCoeffs);
+        var mir = Q._hyperopFromOrdinalRaw(MetaNum2.TEN.clone(), MetaNum2.TEN.clone(), ordCoeffs);
         var rows = [];
         for (var ri = 1; ri < mir.array.length; ri++) {
           var row = mir.array[ri].slice();
@@ -8895,9 +9028,9 @@ var require_metanum = __commonJS({
         for (var oi = ks.length - 1; oi >= 0; oi--) ordCoeffs.push(ks.charCodeAt(oi) - 48);
         var out, extra;
         if (nPlain && isFinite(n1Num) && n1Num >= 2) {
-          var baseN1 = kFracH > 1e-12 ? n1.add(new MetaNum3(Number(kFracH.toPrecision(15)))) : n1;
+          var baseN1 = kFracH > 1e-12 ? n1.add(new MetaNum2(Number(kFracH.toPrecision(15)))) : n1;
           out = Q._hardyOmegaPower(baseN1);
-          var mirRows = Q._hardySuccessorMirrorRows(ordCoeffs, 10, MetaNum3.maxRows);
+          var mirRows = Q._hardySuccessorMirrorRows(ordCoeffs, 10, MetaNum2.maxRows);
           for (var ri = 0; ri < mirRows.length; ri++) {
             out = Q._applyOrdinalRows(out, mirRows[ri].slice(1), mirRows[ri][0]);
           }
@@ -8911,12 +9044,12 @@ var require_metanum = __commonJS({
       };
       Q._beafRecursive = function(args, depth) {
         if (depth === void 0) depth = 0;
-        if (depth > 500) return MetaNum3.NaN.clone();
+        if (depth > 500) return MetaNum2.NaN.clone();
         var len = args.length;
-        if (len === 0) return MetaNum3.ONE.clone();
+        if (len === 0) return MetaNum2.ONE.clone();
         if (len === 1) return args[0].clone();
         if (len === 2) return args[0].pow(args[1]);
-        while (len > 2 && args[len - 1].eq(MetaNum3.ONE)) {
+        while (len > 2 && args[len - 1].eq(MetaNum2.ONE)) {
           args.pop();
           len--;
         }
@@ -8935,14 +9068,14 @@ var require_metanum = __commonJS({
             return Q._ordinalHyperop(args[0], args[1], [0, 1]);
           }
         }
-        if (args[1].eq(MetaNum3.ONE)) return args[0].clone();
+        if (args[1].eq(MetaNum2.ONE)) return args[0].clone();
         if (len >= 4) {
           var coeffsInfo = Q._buildOrdinalCoeffs(args);
           return Q._beafOrdinal(args[0], args[1], coeffsInfo.coeffs, coeffsInfo.hugeArgs);
         }
-        if (args[2].eq(MetaNum3.ONE)) {
+        if (args[2].eq(MetaNum2.ONE)) {
           var pilotIdx = 2;
-          while (pilotIdx < len && args[pilotIdx].eq(MetaNum3.ONE)) pilotIdx++;
+          while (pilotIdx < len && args[pilotIdx].eq(MetaNum2.ONE)) pilotIdx++;
           if (pilotIdx >= len) {
             return args[0].pow(args[1]);
           }
@@ -8952,32 +9085,32 @@ var require_metanum = __commonJS({
           var orig = args.map(function(x) {
             return x.clone();
           });
-          orig[1] = args[1].sub(MetaNum3.ONE);
+          orig[1] = args[1].sub(MetaNum2.ONE);
           newArgs.push(Q._beafRecursive(orig, depth + 1));
-          newArgs.push(c.sub(MetaNum3.ONE));
+          newArgs.push(c.sub(MetaNum2.ONE));
           for (var i = pilotIdx + 1; i < len; i++) newArgs.push(args[i].clone());
           return Q._beafRecursive(newArgs, depth + 1);
         }
         var orig = args.map(function(x) {
           return x.clone();
         });
-        orig[1] = args[1].sub(MetaNum3.ONE);
-        var newArgs = [args[0].clone(), Q._beafRecursive(orig, depth + 1), args[2].sub(MetaNum3.ONE)];
+        orig[1] = args[1].sub(MetaNum2.ONE);
+        var newArgs = [args[0].clone(), Q._beafRecursive(orig, depth + 1), args[2].sub(MetaNum2.ONE)];
         for (var i = 3; i < len; i++) newArgs.push(args[i].clone());
         return Q._beafRecursive(newArgs, depth + 1);
       };
       Q.BEAF = function() {
         var args = Array.prototype.slice.call(arguments);
-        if (args.length > MetaNum3.maxCols) {
-          throw Error(metaNumError + "BEAF: too many arguments (max " + MetaNum3.maxCols + ")");
+        if (args.length > MetaNum2.maxCols) {
+          throw Error(metaNumError + "BEAF: too many arguments (max " + MetaNum2.maxCols + ")");
         }
         var metaArgs = args.map(function(a) {
-          return new MetaNum3(a);
+          return new MetaNum2(a);
         });
         return Q._beafRecursive(metaArgs);
       };
       Q.fromBeaf = function(str) {
-        if (typeof str !== "string") return MetaNum3.NaN.clone();
+        if (typeof str !== "string") return MetaNum2.NaN.clone();
         var s = str.trim();
         var negate = false;
         if (s.charAt(0) === "-") {
@@ -8990,15 +9123,15 @@ var require_metanum = __commonJS({
           s = s.slice(0, -2).trim();
         }
         if (s.charAt(0) !== "{" || s.charAt(s.length - 1) !== "}") {
-          return MetaNum3.NaN.clone();
+          return MetaNum2.NaN.clone();
         }
         var inner = s.slice(1, -1).trim();
-        if (inner === "") return MetaNum3.NaN.clone();
+        if (inner === "") return MetaNum2.NaN.clone();
         var parts = inner.split(",");
         var args = [];
         for (var i = 0; i < parts.length; i++) {
           var val = Number(parts[i].trim());
-          if (!isFinite(val) || val < 1) return MetaNum3.NaN.clone();
+          if (!isFinite(val) || val < 1) return MetaNum2.NaN.clone();
           args.push(val);
         }
         var out = Q.BEAF.apply(null, args);
@@ -9007,15 +9140,15 @@ var require_metanum = __commonJS({
         return out;
       };
       function bangAaInteger(n, layer) {
-        if (n + 1 <= MetaNum3.maxCols) {
+        if (n + 1 <= MetaNum2.maxCols) {
           var coeffs = [];
           for (var i = 0; i < n; i++) coeffs.push(0);
           coeffs.push(1);
-          var v = Q._hyperopFromOrdinalRaw(MetaNum3.TEN.clone(), MetaNum3.TEN.clone(), coeffs);
+          var v = Q._hyperopFromOrdinalRaw(MetaNum2.TEN.clone(), MetaNum2.TEN.clone(), coeffs);
           v.layer = layer || 0;
           return v;
         }
-        return new MetaNum3({ sign: 1, layer: (layer || 0) + 1, array: [[n], [1, 0, 1]] });
+        return new MetaNum2({ sign: 1, layer: (layer || 0) + 1, array: [[n], [1, 0, 1]] });
       }
       __name(bangAaInteger, "bangAaInteger");
       function unrepresentableToBeaf(x) {
@@ -9040,7 +9173,7 @@ var require_metanum = __commonJS({
           x = x.rec();
         }
         if (x.layer === 0 && x.array.length === 1) {
-          if (x.eq(MetaNum3.ZERO)) return "{0}";
+          if (x.eq(MetaNum2.ZERO)) return "{0}";
           var r0 = x.array[0];
           if (x.sign === 1 && r0.length === 2 && r0[1] === 1 && typeof r0[0] === "number" && isFinite(r0[0]) && r0[0] >= 1) {
             return "{10," + decimalPlaces(r0[0], 6) + "}" + suffix;
@@ -9067,9 +9200,9 @@ var require_metanum = __commonJS({
       __name(objectCreate, "objectCreate");
       function clone(obj) {
         var i, p, ps;
-        function MetaNum4(input, input2, input3) {
+        function MetaNum3(input, input2, input3) {
           var x = this;
-          if (!(x instanceof MetaNum4)) return new MetaNum4(input, input2, input3);
+          if (!(x instanceof MetaNum3)) return new MetaNum3(input, input2, input3);
           if (input === void 0 || input === null) {
             x.array = [[0]];
             x.sign = 1;
@@ -9120,7 +9253,7 @@ var require_metanum = __commonJS({
             x.layer = 0;
             return x;
           }
-          if (input instanceof MetaNum4) {
+          if (input instanceof MetaNum3) {
             x.array = deepCloneArray(input.array);
             x.sign = input.sign;
             x.layer = input.layer;
@@ -9175,17 +9308,17 @@ var require_metanum = __commonJS({
           });
           return x;
         }
-        __name(MetaNum4, "MetaNum");
-        P.constructor = MetaNum4;
-        MetaNum4.prototype = P;
-        MetaNum4.JSON = 0;
-        MetaNum4.STRING = 1;
-        MetaNum4.NONE = 0;
-        MetaNum4.NORMAL = 1;
-        MetaNum4.ALL = 2;
-        MetaNum4.expandOrdinals = function(cantorLevel, maxVal) {
+        __name(MetaNum3, "MetaNum");
+        P.constructor = MetaNum3;
+        MetaNum3.prototype = P;
+        MetaNum3.JSON = 0;
+        MetaNum3.STRING = 1;
+        MetaNum3.NONE = 0;
+        MetaNum3.NORMAL = 1;
+        MetaNum3.ALL = 2;
+        MetaNum3.expandOrdinals = function(cantorLevel, maxVal) {
           var rows = [];
-          var maxRows = MetaNum4.maxCols - 1;
+          var maxRows = MetaNum3.maxCols - 1;
           if (cantorLevel < 0) cantorLevel = 0;
           var nvMax = Math.max(cantorLevel, 0);
           var diagMax = Math.max(maxVal, 1);
@@ -9223,19 +9356,19 @@ var require_metanum = __commonJS({
           }
           return rows;
         };
-        MetaNum4.getCantorLevel = function(levelN) {
+        MetaNum3.getCantorLevel = function(levelN) {
           if (levelN <= 0) return 0;
           if (levelN <= 2) return 1;
           if (levelN <= 5) return 1;
           if (levelN <= 9) return 1;
           if (levelN <= 11) return 2;
-          return Math.min(Math.floor(levelN / 5) + 1, MetaNum4.maxCols);
+          return Math.min(Math.floor(levelN / 5) + 1, MetaNum3.maxCols);
         };
-        MetaNum4.clone = clone;
-        MetaNum4.config = MetaNum4.set = config;
+        MetaNum3.clone = clone;
+        MetaNum3.config = MetaNum3.set = config;
         for (var prop in Q) {
           if (Q.hasOwnProperty(prop)) {
-            MetaNum4[prop] = Q[prop];
+            MetaNum3[prop] = Q[prop];
           }
         }
         if (obj === void 0) obj = {};
@@ -9243,8 +9376,8 @@ var require_metanum = __commonJS({
           ps = ["maxRows", "maxCols", "serializeMode", "debug"];
           for (i = 0; i < ps.length; ) if (!obj.hasOwnProperty(p = ps[i++])) obj[p] = this[p];
         }
-        MetaNum4.config(obj);
-        return MetaNum4;
+        MetaNum3.config(obj);
+        return MetaNum3;
       }
       __name(clone, "clone");
       function defineConstants(obj) {
@@ -9271,16 +9404,16 @@ var require_metanum = __commonJS({
           if (R.hasOwnProperty(prop)) {
             var val = R[prop];
             if (typeof val === "string") {
-              obj[prop] = new MetaNum3(val);
+              obj[prop] = new MetaNum2(val);
             } else if (Object.defineProperty) {
               Object.defineProperty(obj, prop, {
                 configurable: false,
                 enumerable: true,
                 writable: false,
-                value: new MetaNum3(val)
+                value: new MetaNum2(val)
               });
             } else {
-              obj[prop] = new MetaNum3(val);
+              obj[prop] = new MetaNum2(val);
             }
           }
         }
@@ -9314,8 +9447,8 @@ var require_metanum = __commonJS({
         return this;
       }
       __name(config, "config");
-      MetaNum3 = clone(MetaNum3);
-      MetaNum3 = defineConstants(MetaNum3);
+      MetaNum2 = clone(MetaNum2);
+      MetaNum2 = defineConstants(MetaNum2);
       (function() {
         var rawConsumers = [
           "gamma",
@@ -9384,18 +9517,18 @@ var require_metanum = __commonJS({
           })(sfn);
         }
       })();
-      MetaNum3["default"] = MetaNum3.MetaNum = MetaNum3;
+      MetaNum2["default"] = MetaNum2.MetaNum = MetaNum2;
       if (typeof define == "function" && define.amd) {
         define(function() {
-          return MetaNum3;
+          return MetaNum2;
         });
       } else if (typeof module != "undefined" && module.exports) {
-        module.exports = MetaNum3;
+        module.exports = MetaNum2;
       } else {
         if (!globalScope) {
           globalScope = typeof self != "undefined" && self && self.self == self ? self : Function("return this")();
         }
-        globalScope.MetaNum = MetaNum3;
+        globalScope.MetaNum = MetaNum2;
       }
     })(exports);
   }
@@ -9416,12 +9549,24 @@ var require_metanum_plus = __commonJS({
       var LOG2_10 = Math.LOG2E * Math.LN10;
       var LN10 = Math.LN10;
       var LN2 = Math.LN2;
+      var PLAIN_DECIMAL = /^[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?$/;
+      var NUM_TOKEN = "\\d+(?:\\.\\d+)?(?:e[-+]?\\d+)?";
+      var TIER0_E_REPEAT = new RegExp("^(-?)(E{1,3})(-?" + NUM_TOKEN + ")$");
+      var TIER0_E_COUNT = new RegExp("^(-?)E\\^(\\d+) (" + NUM_TOKEN + ")$");
+      function tryParseJSON(text) {
+        try {
+          return JSON.parse(text);
+        } catch (e) {
+          return null;
+        }
+      }
+      __name(tryParseJSON, "tryParseJSON");
       function makeFlat(sign, eLayer, mag) {
-        return new MetaNum3(0, sign, eLayer, mag, null, _INTERNAL);
+        return new MetaNum2(0, sign, eLayer, mag, null, _INTERNAL);
       }
       __name(makeFlat, "makeFlat");
       function makeTier1(core) {
-        return new MetaNum3(1, core.sign, Infinity, 0, core, _INTERNAL);
+        return new MetaNum2(1, core.sign, Infinity, 0, core, _INTERNAL);
       }
       __name(makeTier1, "makeTier1");
       var _INTERNAL = {};
@@ -9450,7 +9595,7 @@ var require_metanum_plus = __commonJS({
           eLayer--;
         }
         if (eLayer === 1) {
-          if (mag >= -308 && mag <= MAX_E) {
+          if (mag >= -308 && mag < MAX_E) {
             var v = Math.pow(10, mag);
             if (v === 0) return T_ZERO;
             if (isFinite(v) && v >= 1e-308 && v <= MAX_SAFE_INTEGER) {
@@ -9476,7 +9621,7 @@ var require_metanum_plus = __commonJS({
       }
       __name(normalizeFlat, "normalizeFlat");
       function fromCore(m) {
-        if (m instanceof MetaNum3) return m;
+        if (m instanceof MetaNum2) return m;
         if (!(m instanceof CoreMetaNum)) m = new CoreMetaNum(m);
         if (m.isNaN()) return T_NAN;
         if (m.isInfinite()) {
@@ -9532,7 +9677,7 @@ var require_metanum_plus = __commonJS({
       }
       __name(toCore, "toCore");
       function coerce(x) {
-        if (x instanceof MetaNum3) return x;
+        if (x instanceof MetaNum2) return x;
         if (typeof x === "number") {
           if (x === 0) return T_ZERO;
           if (isFinite(x)) {
@@ -9624,7 +9769,7 @@ var require_metanum_plus = __commonJS({
             }
             return;
           }
-          var res = input instanceof _MetaNum ? input : fromCore(input2 !== void 0 ? new CoreMetaNum(input, input2, input3) : input);
+          var res = input instanceof _MetaNum ? input : typeof input === "string" && input2 === void 0 ? _MetaNum.fromString(input) : fromCore(input2 !== void 0 ? new CoreMetaNum(input, input2, input3) : input);
           this.tier = res.tier;
           this.sign = res.sign;
           this.eLayer = res.eLayer;
@@ -9650,9 +9795,29 @@ var require_metanum_plus = __commonJS({
           return coerce(n);
         }
         static fromString(s) {
+          if (typeof s === "string") {
+            var t = s.trim();
+            if (PLAIN_DECIMAL.test(t)) {
+              var n = Number(t);
+              if (isFinite(n) && (n !== 0 || !/[1-9]/.test(t.replace(/[eE].*$/, "")))) return coerce(n);
+            }
+            var er = TIER0_E_REPEAT.exec(t), ec = er ? null : TIER0_E_COUNT.exec(t);
+            if (er || ec) {
+              var layers = er ? er[2].length : Number(ec[2]);
+              var magE = Number(er ? er[3] : ec[3]);
+              if (isFinite(magE) && layers >= 1 && (magE >= 0 || layers === 1)) {
+                var flat = normalizeFlat((er || ec)[1] === "-" ? -1 : 1, layers, magE);
+                if (flat.tier === 0 && flat.eLayer === layers && flat.mag === magE) return flat;
+              }
+            }
+          }
           return fromCore(CoreMetaNum.fromString(s));
         }
         static fromJSON(j) {
+          var o = typeof j === "string" ? tryParseJSON(j) : j;
+          if (o && typeof o === "object" && !Array.isArray(o) && Array.isArray(o.array) && o.array.length === 1 && Array.isArray(o.array[0]) && o.array[0].length === 1 && !o.layer && typeof o.array[0][0] === "number" && o.array[0][0] > 0 && o.array[0][0] < 1 && (o.sign === 1 || o.sign === -1)) {
+            return coerce(o.sign * o.array[0][0]);
+          }
           return fromCore(CoreMetaNum.fromJSON(j));
         }
         static fromObject(o) {
@@ -9814,9 +9979,14 @@ var require_metanum_plus = __commonJS({
                 return this.sign === 1 ? c0 : -c0;
               }
               if (this.eLayer === 1) {
-                var oE = Math.log10(oAbs);
-                if (this.mag === oE) return 0;
-                var c1 = this.mag > oE ? 1 : -1;
+                var c1;
+                if (oAbs >= 1e-308 && oAbs <= MAX_SAFE_INTEGER) {
+                  c1 = this.mag < 0 ? -1 : 1;
+                } else {
+                  var oE = Math.log10(oAbs);
+                  if (this.mag === oE) return 0;
+                  c1 = this.mag > oE ? 1 : -1;
+                }
                 return this.sign === 1 ? c1 : -c1;
               }
               return this.sign === 1 ? 1 : -1;
@@ -10224,7 +10394,7 @@ var require_metanum_plus = __commonJS({
           if (typeof other === "number") {
             if (other === 0) return this.isNaN() ? T_NAN : T_ONE;
             if (other === 1) return this.isNaN() ? T_NAN : this;
-            if (other === -1) return this.rec();
+            if (other === -1) return this.isZero() ? T_POS_INF : this.rec();
             if (other === 2) return this.mul(this);
             if (this.tier === 0 && this.sign === 1 && isFinite(other) && isFinite(this.mag)) {
               if (this.eLayer === 0) {
@@ -10285,7 +10455,9 @@ var require_metanum_plus = __commonJS({
           return this.cbrt();
         }
         root(other) {
-          return this.pow(coerce(other).rec());
+          var o = coerce(other);
+          if (this.isNegative() || o.isZero()) return fromCore(toCore(this).root(toCore(o)));
+          return this.pow(o.rec());
         }
         // ── Rounding & Modulo ─────────────────────────────────────────────────
         floor() {
@@ -10331,7 +10503,7 @@ var require_metanum_plus = __commonJS({
           var o = coerce(other);
           if (this.tier === 0 && o.tier === 0 && this.eLayer === 0 && o.eLayer === 0) {
             var a = this.toNumber(), b = o.toNumber();
-            if (b === 0) return T_NAN;
+            if (b === 0) return isNaN(a) ? T_NAN : T_ZERO;
             return coerce(a % b);
           }
           return fromCore(toCore(this).mod(toCore(o)));
@@ -10418,10 +10590,33 @@ var require_metanum_plus = __commonJS({
         valueOf() {
           return this.toNumber();
         }
+        // Exact text: MetaNum.fromString(x.toString()) is x, to the last bit. It
+        // never rounds; use format() / createFormatter() for display.
         toString() {
+          if (this.tier === 0) {
+            if (isNaN(this.sign)) return "NaN";
+            if (this.sign === 0) return "0";
+            if (!isFinite(this.mag)) return this.sign < 0 ? "-Infinity" : "Infinity";
+            var neg = this.sign < 0 ? "-" : "";
+            var text;
+            if (this.eLayer === 0) text = neg + String(this.mag);
+            else if (this.eLayer <= 3) text = neg + "EEE".slice(0, this.eLayer) + String(this.mag);
+            else text = neg + "E^" + this.eLayer + " " + String(this.mag);
+            var back = _MetaNum.fromString(text);
+            if (back.tier === 0 && back.sign === this.sign && back.eLayer === this.eLayer && back.mag === this.mag) return text;
+            return "M0:" + this.sign + ":" + this.eLayer + ":" + this.mag;
+          }
+          return this.inner.toExactString();
+        }
+        // The base MetaNum spelling, rounded to 6-8 significant digits.
+        toRoundedString() {
           return toCore(this).toString();
         }
         toJSON() {
+          if (this.tier === 0 && this.eLayer === 0 && this.sign !== 0 && !isNaN(this.sign) && this.mag < 1 && CoreMetaNum.serializeMode === 0) {
+            return { sign: this.sign, array: [[this.mag]], layer: 0 };
+          }
+          if (CoreMetaNum.serializeMode !== 0) return this.toString();
           return toCore(this).toJSON();
         }
         // ── Guarded hyperop overrides (resolving K01, K02, K04, K05 in MetaNum+) ──
@@ -10510,7 +10705,7 @@ var require_metanum_plus = __commonJS({
         }
       };
       __name(_MetaNum, "MetaNum");
-      let MetaNum3 = _MetaNum;
+      let MetaNum2 = _MetaNum;
       function wrapResult(val) {
         if (val instanceof CoreMetaNum) return fromCore(val);
         if (typeof val === "function") {
@@ -10518,7 +10713,7 @@ var require_metanum_plus = __commonJS({
             var coreArgs = new Array(arguments.length);
             for (var i = 0; i < arguments.length; i++) {
               var a = arguments[i];
-              coreArgs[i] = a instanceof MetaNum3 ? toCore(a) : a;
+              coreArgs[i] = a instanceof MetaNum2 ? toCore(a) : a;
             }
             return wrapResult(val.apply(this, coreArgs));
           };
@@ -10529,56 +10724,56 @@ var require_metanum_plus = __commonJS({
       var coreProtoKeys = Object.keys(CoreMetaNum.prototype);
       for (var ki = 0; ki < coreProtoKeys.length; ki++) {
         var key = coreProtoKeys[ki];
-        if (key === "constructor" || key in MetaNum3.prototype) continue;
+        if (key === "constructor" || key in MetaNum2.prototype) continue;
         (function(methodName) {
-          MetaNum3.prototype[methodName] = function() {
+          MetaNum2.prototype[methodName] = function() {
             var coreSelf = toCore(this);
             var coreArgs = new Array(arguments.length);
             for (var j = 0; j < arguments.length; j++) {
               var a = arguments[j];
-              coreArgs[j] = a instanceof MetaNum3 ? toCore(a) : a;
+              coreArgs[j] = a instanceof MetaNum2 ? toCore(a) : a;
             }
             return wrapResult(coreSelf[methodName].apply(coreSelf, coreArgs));
           };
         })(key);
       }
-      var T_ZERO = new MetaNum3(0, 0, 0, 0, null, _INTERNAL);
-      var T_ONE = new MetaNum3(0, 1, 0, 1, null, _INTERNAL);
-      var T_NEG_ONE = new MetaNum3(0, -1, 0, 1, null, _INTERNAL);
-      var T_TWO = new MetaNum3(0, 1, 0, 2, null, _INTERNAL);
-      var T_TEN = new MetaNum3(0, 1, 0, 10, null, _INTERNAL);
-      var T_NAN = new MetaNum3(0, NaN, 0, NaN, null, _INTERNAL);
-      var T_POS_INF = new MetaNum3(0, 1, Infinity, Infinity, null, _INTERNAL);
-      var T_NEG_INF = new MetaNum3(0, -1, Infinity, Infinity, null, _INTERNAL);
-      MetaNum3.ZERO = T_ZERO;
-      MetaNum3.ONE = T_ONE;
-      MetaNum3.NEGATIVE_ONE = T_NEG_ONE;
-      MetaNum3.TWO = T_TWO;
-      MetaNum3.TEN = T_TEN;
-      MetaNum3.NaN = T_NAN;
-      MetaNum3.POSITIVE_INFINITY = T_POS_INF;
-      MetaNum3.NEGATIVE_INFINITY = T_NEG_INF;
-      MetaNum3.infinity = T_POS_INF;
+      var T_ZERO = new MetaNum2(0, 0, 0, 0, null, _INTERNAL);
+      var T_ONE = new MetaNum2(0, 1, 0, 1, null, _INTERNAL);
+      var T_NEG_ONE = new MetaNum2(0, -1, 0, 1, null, _INTERNAL);
+      var T_TWO = new MetaNum2(0, 1, 0, 2, null, _INTERNAL);
+      var T_TEN = new MetaNum2(0, 1, 0, 10, null, _INTERNAL);
+      var T_NAN = new MetaNum2(0, NaN, 0, NaN, null, _INTERNAL);
+      var T_POS_INF = new MetaNum2(0, 1, Infinity, Infinity, null, _INTERNAL);
+      var T_NEG_INF = new MetaNum2(0, -1, Infinity, Infinity, null, _INTERNAL);
+      MetaNum2.ZERO = T_ZERO;
+      MetaNum2.ONE = T_ONE;
+      MetaNum2.NEGATIVE_ONE = T_NEG_ONE;
+      MetaNum2.TWO = T_TWO;
+      MetaNum2.TEN = T_TEN;
+      MetaNum2.NaN = T_NAN;
+      MetaNum2.POSITIVE_INFINITY = T_POS_INF;
+      MetaNum2.NEGATIVE_INFINITY = T_NEG_INF;
+      MetaNum2.infinity = T_POS_INF;
       var coreStaticKeys = Object.keys(CoreMetaNum);
       for (var si = 0; si < coreStaticKeys.length; si++) {
         var sk = coreStaticKeys[si];
-        if (sk in MetaNum3) continue;
+        if (sk in MetaNum2) continue;
         var sv = CoreMetaNum[sk];
         if (sv instanceof CoreMetaNum) {
-          MetaNum3[sk] = fromCore(sv);
+          MetaNum2[sk] = fromCore(sv);
         } else if (typeof sv === "function") {
           (function(staticName) {
-            MetaNum3[staticName] = function() {
+            MetaNum2[staticName] = function() {
               var coreArgs = new Array(arguments.length);
               for (var j = 0; j < arguments.length; j++) {
                 var a = arguments[j];
-                coreArgs[j] = a instanceof MetaNum3 ? toCore(a) : a;
+                coreArgs[j] = a instanceof MetaNum2 ? toCore(a) : a;
               }
               return wrapResult(CoreMetaNum[staticName].apply(CoreMetaNum, coreArgs));
             };
           })(sk);
         } else {
-          MetaNum3[sk] = sv;
+          MetaNum2[sk] = sv;
         }
       }
       var fastStatics = [
@@ -10619,20 +10814,20 @@ var require_metanum_plus = __commonJS({
       ];
       for (var fi = 0; fi < fastStatics.length; fi++) {
         (function(fnName) {
-          MetaNum3[fnName] = function(x) {
+          MetaNum2[fnName] = function(x) {
             var args = new Array(arguments.length - 1);
             for (var j = 1; j < arguments.length; j++) args[j - 1] = arguments[j];
             return coerce(x)[fnName].apply(coerce(x), args);
           };
         })(fastStatics[fi]);
       }
-      MetaNum3.Core = CoreMetaNum;
-      MetaNum3.TierNum = MetaNum3;
-      MetaNum3.PLUS_VERSION = "0.2.0";
+      MetaNum2.Core = CoreMetaNum;
+      MetaNum2.TierNum = MetaNum2;
+      MetaNum2.PLUS_VERSION = "0.2.0";
       if (typeof module !== "undefined" && module.exports) {
-        module.exports = MetaNum3;
+        module.exports = MetaNum2;
       } else {
-        globalScope.MetaNum = MetaNum3;
+        globalScope.MetaNum = MetaNum2;
       }
     })(typeof globalThis !== "undefined" ? globalThis : typeof window !== "undefined" ? window : global);
   }
@@ -10651,7 +10846,7 @@ var require_metanum_scorer = __commonJS({
     (function(globalScope) {
       "use strict";
       var TierNum = typeof module !== "undefined" && module.exports ? require_metanum_tier0() : globalScope.MetaNumTier0;
-      var MetaNum3 = typeof module !== "undefined" && module.exports ? require_metanum_plus() : globalScope.MetaNumPlus || globalScope.MetaNum;
+      var MetaNum2 = typeof module !== "undefined" && module.exports ? require_metanum_plus() : globalScope.MetaNumPlus || globalScope.MetaNum;
       function toTier(x) {
         return x instanceof TierNum ? x : TierNum.from(x);
       }
@@ -10876,7 +11071,7 @@ var require_metanum_scorer = __commonJS({
               return 0;
             }, "func"),
             invFunc: /* @__PURE__ */ __name(function(u) {
-              if (u < 0.35) return TierNum.from(MetaNum3.GRAHAMS_NUMBER);
+              if (u < 0.35) return TierNum.from(MetaNum2.GRAHAMS_NUMBER);
               if (u < 0.7) return TierNum.from("Aa100");
               var lyr = Math.max(1, Math.round(Math.pow(10, (u - 0.7) / 0.3 * 2)));
               return TierNum.from("1\u03B5" + lyr);
@@ -10889,8 +11084,8 @@ var require_metanum_scorer = __commonJS({
         createScorer: createScorer2,
         createDefaultScorer: createDefaultScorer2
       };
-      MetaNum3.createScorer = createScorer2;
-      MetaNum3.createDefaultScorer = createDefaultScorer2;
+      MetaNum2.createScorer = createScorer2;
+      MetaNum2.createDefaultScorer = createDefaultScorer2;
       TierNum.createScorer = createScorer2;
       TierNum.createDefaultScorer = createDefaultScorer2;
       if (typeof module !== "undefined" && module.exports) {
@@ -10907,10 +11102,10 @@ var require_metanum_codec = __commonJS({
   "metanum-codec.js"(exports, module) {
     (function(globalScope) {
       "use strict";
-      var MetaNum3 = typeof module !== "undefined" && module.exports ? require_metanum_plus() : globalScope.MetaNum;
-      var CoreMetaNum = MetaNum3.Core;
+      var MetaNum2 = typeof module !== "undefined" && module.exports ? require_metanum_plus() : globalScope.MetaNum;
+      var CoreMetaNum = MetaNum2.Core;
       function toCanonicalString2(x) {
-        var m = MetaNum3.fromValue_noAlloc(x);
+        var m = MetaNum2.fromValue_noAlloc(x);
         if (m.isNaN()) return "NaN";
         if (m.isZero()) return "0";
         if (m.isInfinite()) return m.isNegative() ? "-Infinity" : "Infinity";
@@ -10929,15 +11124,15 @@ var require_metanum_codec = __commonJS({
       }
       __name(toCanonicalString2, "toCanonicalString");
       function fromCanonicalString2(str) {
-        if (typeof str !== "string") return MetaNum3.from(str);
+        if (typeof str !== "string") return MetaNum2.from(str);
         var s = str.trim();
-        if (s === "NaN") return MetaNum3.NaN;
-        if (s === "0") return MetaNum3.ZERO;
-        if (s === "Infinity") return MetaNum3.POSITIVE_INFINITY;
-        if (s === "-Infinity") return MetaNum3.NEGATIVE_INFINITY;
+        if (s === "NaN") return MetaNum2.NaN;
+        if (s === "0") return MetaNum2.ZERO;
+        if (s === "Infinity") return MetaNum2.POSITIVE_INFINITY;
+        if (s === "-Infinity") return MetaNum2.NEGATIVE_INFINITY;
         if (s.indexOf("M0:") === 0) {
           var p0 = s.split(":");
-          return MetaNum3.fromComponents(Number(p0[1]), Number(p0[2]), Number(p0[3]));
+          return MetaNum2.fromComponents(Number(p0[1]), Number(p0[2]), Number(p0[3]));
         }
         if (s.indexOf("M1:") === 0) {
           var p1 = s.split(":");
@@ -10955,9 +11150,11 @@ var require_metanum_codec = __commonJS({
           core.array = arr;
           core.sign = sign;
           core.layer = layer;
-          return MetaNum3.fromCore(core);
+          return MetaNum2.fromCore(core);
         }
-        return new MetaNum3(s);
+        var plain = Number(s);
+        if (s !== "" && isFinite(plain) && (plain !== 0 || !/[1-9]/.test(s.replace(/[eE].*$/, "")))) return MetaNum2.from(plain);
+        return new MetaNum2(s);
       }
       __name(fromCanonicalString2, "fromCanonicalString");
       function encodeSignCode(sign, isNan, isInf, isNeg) {
@@ -11015,7 +11212,7 @@ var require_metanum_codec = __commonJS({
       }
       __name(readF64, "readF64");
       function toBinary2(x) {
-        var m = MetaNum3.fromValue_noAlloc(x);
+        var m = MetaNum2.fromValue_noAlloc(x);
         var isNan = m.isNaN();
         var isInf = m.isInfinite();
         var isNeg = m.isNegative();
@@ -11045,20 +11242,20 @@ var require_metanum_codec = __commonJS({
       __name(toBinary2, "toBinary");
       function fromBinary2(bytes) {
         var u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
-        if (u8.length === 0) return MetaNum3.ZERO;
+        if (u8.length === 0) return MetaNum2.ZERO;
         var header = u8[0];
         var tier = header & 1;
         var code = header >>> 1;
-        if (code === 0) return MetaNum3.ZERO;
-        if (code === 5) return MetaNum3.NaN;
-        if (code === 6) return MetaNum3.POSITIVE_INFINITY;
-        if (code === 7) return MetaNum3.NEGATIVE_INFINITY;
+        if (code === 0) return MetaNum2.ZERO;
+        if (code === 5) return MetaNum2.NaN;
+        if (code === 6) return MetaNum2.POSITIVE_INFINITY;
+        if (code === 7) return MetaNum2.NEGATIVE_INFINITY;
         var sign = decodeSignCode(code);
         var state = { pos: 1 };
         if (tier === 0) {
           var eLayer = readVarint(u8, state);
           var mag = readF64(u8, state);
-          return MetaNum3.fromComponents(sign, eLayer, mag);
+          return MetaNum2.fromComponents(sign, eLayer, mag);
         }
         var layer = readVarint(u8, state);
         var numRows = readVarint(u8, state);
@@ -11073,7 +11270,7 @@ var require_metanum_codec = __commonJS({
         coreBin.array = arr;
         coreBin.sign = sign;
         coreBin.layer = layer;
-        return MetaNum3.fromCore(coreBin);
+        return MetaNum2.fromCore(coreBin);
       }
       __name(fromBinary2, "fromBinary");
       var B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
@@ -11124,21 +11321,21 @@ var require_metanum_codec = __commonJS({
         toBase64: toBase642,
         fromBase64: fromBase642
       };
-      MetaNum3.prototype.toCanonicalString = function() {
+      MetaNum2.prototype.toCanonicalString = function() {
         return toCanonicalString2(this);
       };
-      MetaNum3.prototype.toBinary = function() {
+      MetaNum2.prototype.toBinary = function() {
         return toBinary2(this);
       };
-      MetaNum3.prototype.toBase64 = function() {
+      MetaNum2.prototype.toBase64 = function() {
         return toBase642(this);
       };
-      MetaNum3.toCanonicalString = toCanonicalString2;
-      MetaNum3.fromCanonicalString = fromCanonicalString2;
-      MetaNum3.toBinary = toBinary2;
-      MetaNum3.fromBinary = fromBinary2;
-      MetaNum3.toBase64 = toBase642;
-      MetaNum3.fromBase64 = fromBase642;
+      MetaNum2.toCanonicalString = toCanonicalString2;
+      MetaNum2.fromCanonicalString = fromCanonicalString2;
+      MetaNum2.toBinary = toBinary2;
+      MetaNum2.fromBinary = fromBinary2;
+      MetaNum2.toBase64 = toBase642;
+      MetaNum2.fromBase64 = fromBase642;
       if (typeof module !== "undefined" && module.exports) {
         module.exports = codec;
       } else {
@@ -11153,8 +11350,24 @@ var require_metanum_format = __commonJS({
   "metanum-format.js"(exports, module) {
     (function(globalScope) {
       "use strict";
-      var MetaNum3 = typeof module !== "undefined" && module.exports ? require_metanum_plus() : globalScope.MetaNum;
+      var MetaNum2 = typeof module !== "undefined" && module.exports ? require_metanum_plus() : globalScope.MetaNum;
       var Codec = typeof module !== "undefined" && module.exports ? require_metanum_codec() : globalScope.MetaNumCodec;
+      var Letter = null;
+      if (typeof module !== "undefined" && module.exports) {
+        try {
+          Letter = require_format_metanum();
+        } catch (e) {
+          Letter = null;
+        }
+      }
+      function letterEngine() {
+        if (Letter) return Letter;
+        if (typeof format === "function" && typeof FORMAT_OPTIONS !== "undefined") {
+          Letter = { format, FORMAT_OPTIONS };
+        }
+        return Letter;
+      }
+      __name(letterEngine, "letterEngine");
       var DEFAULT_SUFFIXES = ["", "K", "M", "B", "T", "Qa", "Qi", "Sx", "Sp", "Oc", "No", "Dc"];
       var ARROW_LETTERS = "EFGHIJKLMNOPQRSTUVWXYZ";
       function letterForLevel(level) {
@@ -11182,6 +11395,31 @@ var require_metanum_format = __commonJS({
         var psiVariant = cfg.psiVariant || "prefixed";
         var notation = cfg.notation || "auto";
         var fullPrecision = cfg.fullPrecision === true || notation === "full";
+        var letterOpts = {};
+        if (cfg.precision !== void 0) {
+          letterOpts.decimalPlaces = precision;
+          letterOpts.sciSignificantDigits = precision;
+          letterOpts.singleLetterDigits = precision;
+          letterOpts.multiLetterDigits = precision;
+        }
+        if (cfg.letter && typeof cfg.letter === "object") {
+          for (var lk in cfg.letter) if (Object.prototype.hasOwnProperty.call(cfg.letter, lk)) letterOpts[lk] = cfg.letter[lk];
+        }
+        function letterFormat(core) {
+          var eng = letterEngine();
+          if (!eng) return core.toString();
+          var opts = eng.FORMAT_OPTIONS, saved = {}, k;
+          for (k in letterOpts) {
+            saved[k] = opts[k];
+            opts[k] = letterOpts[k];
+          }
+          try {
+            return eng.format(core, precision);
+          } finally {
+            for (k in saved) opts[k] = saved[k];
+          }
+        }
+        __name(letterFormat, "letterFormat");
         var suffixMap = /* @__PURE__ */ Object.create(null);
         for (var si = 1; si < suffixes.length; si++) {
           if (suffixes[si]) suffixMap[suffixes[si].toLowerCase()] = si * 3;
@@ -11299,43 +11537,37 @@ var require_metanum_format = __commonJS({
           return trimFixed(lead, precision) + "F" + hInt;
         }
         __name(formatTowerTier0, "formatTowerTier0");
-        function formatTier1(core) {
-          if (core.layer > 0) {
-            if (notation === "arrow") {
-              return "10{\u03B50:" + core.layer + "}" + trimFixed(core.array[0][0], precision);
-            }
-            return core.toString();
-          }
+        function finiteTop(core) {
+          if (core.layer > 0) return null;
+          var top, idx;
           if (core.array.length > 1) {
-            var top = core.array[core.array.length - 1];
-            var deg = top.length - 2;
-            if (notation === "arrow") {
-              var ordLabel = deg <= 1 ? "\u03C9" : "\u03C9^" + deg;
-              return "10{" + ordLabel + "}" + (top[0] || 1);
-            }
-            if (notation === "beaf") {
-              return deg <= 1 ? "{10, " + ((top[0] || 1) + 1) + ", 1, 2}" : "{10, " + ((top[0] || 1) + 1) + ", " + deg + ", 2}";
-            }
-            return core.toString();
+            top = core.array[core.array.length - 1];
+            for (var ri = 1; ri < core.array.length; ri++) if (core.array[ri].length !== 2) return null;
+            idx = top[1];
+            return { level: idx + 1, height: top[0] + 2 };
           }
           var r0 = core.array[0];
-          var highest = r0.length - 1;
-          while (highest > 0 && !r0[highest]) highest--;
-          if (notation === "arrow") {
-            return "10{" + (highest + 1) + "}" + (r0[highest] + 2);
-          }
-          if (notation === "beaf") {
-            return "{10, " + (r0[highest] + 2) + ", " + (highest + 1) + "}";
-          }
-          if (notation === "hypere") {
-            if (highest <= 6) {
-              return "E10" + "#".repeat(highest) + (r0[highest] + 2);
+          idx = r0.length - 1;
+          while (idx > 0 && !r0[idx]) idx--;
+          if (idx < 1) return null;
+          return { level: idx + 1, height: r0[idx] + 2 };
+        }
+        __name(finiteTop, "finiteTop");
+        function formatTier1(core) {
+          if (notation === "arrow" || notation === "beaf" || notation === "hypere") {
+            var ft = finiteTop(core);
+            if (ft) {
+              if (notation === "arrow") return "10{" + ft.level + "}" + ft.height;
+              if (notation === "beaf") return "{10, " + ft.height + ", " + ft.level + "}";
+              if (ft.level <= 8) return "E10" + "#".repeat(ft.level - 1) + ft.height;
+              return "10{" + ft.level + "}" + ft.height;
             }
-            var hParts = [trimFixed(r0[0], precision)];
-            for (var hi = 1; hi <= highest; hi++) hParts.push(String((r0[hi] || 0) + 1));
-            return "E" + hParts.join("#");
+            return letterFormat(core);
           }
-          if (psiVariant === "rle") {
+          if (psiVariant === "rle" && notation !== "letter" && core.layer === 0 && core.array.length === 1) {
+            var r0 = core.array[0];
+            var highest = r0.length - 1;
+            while (highest > 0 && !r0[highest]) highest--;
             var tokens = [];
             for (var ri = highest; ri >= 1; ri--) {
               var cnt = r0[ri] || 0;
@@ -11346,22 +11578,21 @@ var require_metanum_format = __commonJS({
             }
             return tokens.join("") + trimFixed(r0[0], precision);
           }
-          if (psiVariant === "lazy") {
-            var letSym = letterForLevel(highest);
-            var fracCarry = highest >= 2 ? (r0[highest - 1] || 0) / 10 : 0;
-            return letSym + trimFixed((r0[highest] || 0) + 1 + fracCarry, precision);
+          var text = letterFormat(core);
+          if (psiVariant === "lazy" && notation !== "letter") {
+            var bm = /^(\d+(?:\.\d+)?)([E-Z])(\d+)$/.exec(text.replace(/,/g, ""));
+            if (bm && Number(bm[1]) >= 1 && Number(bm[1]) < 10) {
+              return bm[2] + trimFixed(Number(bm[3]) + Math.log10(Number(bm[1])), precision);
+            }
           }
-          var pSym = letterForLevel(highest);
-          var baseCnt = (r0[highest] || 0) + 1;
-          var fracP = highest >= 2 ? (r0[highest - 1] || 0) / 10 : 0;
-          var leadP = Math.pow(10, fracP);
-          return trimFixed(leadP, precision) + pSym + baseCnt;
+          return text;
         }
         __name(formatTier1, "formatTier1");
         function format2(x) {
-          var m = MetaNum3.fromValue_noAlloc(x);
+          var m = MetaNum2.fromValue_noAlloc(x);
           if (fullPrecision) return Codec.toCanonicalString(m);
           if (m.isNaN()) return "NaN";
+          if (notation === "letter") return letterFormat(m.toCore());
           if (m.isZero()) return "0";
           if (m.isInfinite()) return m.isNegative() ? "-Infinity" : "Infinity";
           var negPrefix = m.isNegative() ? "-" : "";
@@ -11376,29 +11607,45 @@ var require_metanum_format = __commonJS({
             posClone.sign = 1;
             return (c.sign === -2 ? "-1 / (" : "1 / (") + formatTier1(posClone) + ")";
           }
-          return negPrefix + formatTier1(c);
+          if (c.sign === -1) {
+            var absClone = c.clone();
+            absClone.sign = 1;
+            return "-" + formatTier1(absClone);
+          }
+          return formatTier1(c);
         }
         __name(format2, "format");
         function parse(str, parseOpts) {
-          if (typeof str !== "string") return MetaNum3.from(str);
+          if (typeof str !== "string") return MetaNum2.from(str);
           var s = str.trim();
           var mode = parseOpts && parseOpts.mode || "auto";
-          if (s === "NaN") return MetaNum3.NaN;
-          if (s === "Infinity") return MetaNum3.POSITIVE_INFINITY;
-          if (s === "-Infinity") return MetaNum3.NEGATIVE_INFINITY;
-          if (s === "0") return MetaNum3.ZERO;
+          if (s === "NaN") return MetaNum2.NaN;
+          if (s === "Infinity") return MetaNum2.POSITIVE_INFINITY;
+          if (s === "-Infinity") return MetaNum2.NEGATIVE_INFINITY;
+          if (s === "0") return MetaNum2.ZERO;
           if (mode === "canonical" || s.indexOf("M0:") === 0 || s.indexOf("M1:") === 0) {
             return Codec.fromCanonicalString(s);
+          }
+          var recM = /^(-?)1 \/ \(?(.*?)\)?$/.exec(s);
+          if (recM && recM[2]) {
+            var recInner = parse(recM[2], parseOpts).rec();
+            return recM[1] ? recInner.neg() : recInner;
+          }
+          if (mode === "auto") {
+            var autoSuffix = /^(-?\d+(?:\.\d+)?)([A-Za-z]+)$/.exec(s);
+            if (autoSuffix && suffixMap[autoSuffix[2].toLowerCase()] !== void 0) {
+              return MetaNum2.fromMantissaExponent(Number(autoSuffix[1]), suffixMap[autoSuffix[2].toLowerCase()]);
+            }
           }
           if (mode === "suffix") {
             var sm = /^(-?\d+(?:\.\d+)?)([A-Za-z]+)$/.exec(s);
             if (sm) {
               var exp3 = suffixMap[sm[2].toLowerCase()];
               if (exp3 !== void 0) {
-                return MetaNum3.fromMantissaExponent(Number(sm[1]), exp3);
+                return MetaNum2.fromMantissaExponent(Number(sm[1]), exp3);
               }
             }
-            return new MetaNum3(s);
+            return new MetaNum2(s);
           }
           if (mode === "hypere" || mode === "auto" && /^E[\d.]+#+/.test(s)) {
             var hm = /^E(\d+(?:\.\d+)?)(#+)(\d+(?:\.\d+)?)$/.exec(s);
@@ -11407,12 +11654,12 @@ var require_metanum_format = __commonJS({
               var hHashes = hm[2].length;
               var hVal = Number(hm[3]);
               if (hHashes === 1) {
-                if (hBase === 10) return MetaNum3.TEN.tetrate(hVal);
-                return MetaNum3.fromComponents(1, Math.round(hVal), hBase);
+                if (hBase === 10) return MetaNum2.TEN.tetrate(hVal);
+                return MetaNum2.fromComponents(1, Math.round(hVal), hBase);
               }
-              return MetaNum3.from(hBase).arrow(hHashes + 1)(hVal);
+              return MetaNum2.from(hBase).arrow(hHashes + 1)(hVal);
             }
-            return MetaNum3.fromHyperE(s);
+            return MetaNum2.fromHyperE(s);
           }
           if (mode === "beaf" || mode === "auto" && /^-?\{[\d.,\s]+\}(?:⁻¹)?$/.test(s)) {
             var bNeg = s[0] === "-";
@@ -11424,22 +11671,22 @@ var require_metanum_format = __commonJS({
             });
             var bOut;
             if (inner.length === 1) {
-              bOut = MetaNum3.from(inner[0]);
+              bOut = MetaNum2.from(inner[0]);
             } else if (inner.length === 2) {
-              bOut = MetaNum3.from(inner[0]).pow(inner[1]);
+              bOut = MetaNum2.from(inner[0]).pow(inner[1]);
             } else if (inner.length === 3) {
-              bOut = MetaNum3.from(inner[0]).arrow(inner[2])(inner[1]);
+              bOut = MetaNum2.from(inner[0]).arrow(inner[2])(inner[1]);
             } else if (inner.length === 4 && inner[2] === 1 && inner[3] === 2) {
-              bOut = MetaNum3.from(inner[0]).expande(inner[1]);
+              bOut = MetaNum2.from(inner[0]).expande(inner[1]);
             } else {
-              bOut = MetaNum3.fromBeaf(s);
+              bOut = MetaNum2.fromBeaf(s);
             }
             if (bRec) bOut = bOut.rec();
             return bNeg ? bOut.neg() : bOut;
           }
           if (mode === "arrow" || mode === "auto" && /^\d+(?:\.\d+)?\{\d+\}\d+(?:\.\d+)?$/.test(s)) {
             var am = /^(\d+(?:\.\d+)?)\{(\d+)\}(\d+(?:\.\d+)?)$/.exec(s);
-            if (am) return MetaNum3.from(Number(am[1])).arrow(Number(am[2]))(Number(am[3]));
+            if (am) return MetaNum2.from(Number(am[1])).arrow(Number(am[2]))(Number(am[3]));
           }
           if (mode === "psi" || mode === "auto" && /[EFGHIJKLMNOPQRSTUVWXYZe]\{\d+\}/.test(s)) {
             var neg = s[0] === "-";
@@ -11462,21 +11709,20 @@ var require_metanum_format = __commonJS({
             var tail = Number(body.slice(lastIdx));
             if (matchedAny && isFinite(tail) && body.slice(lastIdx).length > 0) {
               slots[0] = tail;
-              var res = MetaNum3.fromArray([slots], neg ? -1 : 1, 0);
+              var res = MetaNum2.fromArray([slots], neg ? -1 : 1, 0);
               return res;
             }
           }
-          if (mode === "psi") {
-            var lm = /^(-?)([EFGHIJKLMNOPQRSTUVWXYZ])(\d+(?:\.\d+)?)$/.exec(s);
-            if (lm) {
-              var lNeg = lm[1] === "-";
-              var lvlL = ARROW_LETTERS.indexOf(lm[2]) + 1;
-              var valL = Number(lm[3]);
-              var outL = MetaNum3.TEN.arrow(lvlL)(valL);
-              return lNeg ? outL.neg() : outL;
+          if (mode === "psi" || mode === "auto") {
+            var lm = /^(-?)(\d+(?:\.\d+)?)?([EFGHIJKLMNOPQRSTUVWXYZ])(\d+(?:\.\d+)?)$/.exec(s.replace(/(\d),(?=\d)/g, "$1"));
+            if (lm && (lm[2] !== void 0 || lm[4].indexOf(".") !== -1) && lm[3] !== "E") {
+              var lvlL = ARROW_LETTERS.indexOf(lm[3]) + 1;
+              var argL = Number(lm[4]) + (lm[2] !== void 0 ? Math.log10(Number(lm[2])) : 0);
+              var outL = lvlL === 2 ? MetaNum2.TEN.tetrate(argL) : MetaNum2.TEN.arrow(lvlL)(argL);
+              return lm[1] === "-" ? outL.neg() : outL;
             }
           }
-          return new MetaNum3(s);
+          return new MetaNum2(s);
         }
         __name(parse, "parse");
         return {
@@ -11488,9 +11734,37 @@ var require_metanum_format = __commonJS({
       __name(createFormatter2, "createFormatter");
       var api = {
         createFormatter: createFormatter2,
+        format: MetaNum2.format,
+        parseNotation: MetaNum2.parseNotation,
         DEFAULT_SUFFIXES
       };
-      MetaNum3.createFormatter = createFormatter2;
+      MetaNum2.createFormatter = createFormatter2;
+      var formatterCache = typeof WeakMap === "function" ? /* @__PURE__ */ new WeakMap() : null;
+      var defaultFormatter = null;
+      function formatterFor(config) {
+        if (config === void 0 || config === null) {
+          return defaultFormatter || (defaultFormatter = createFormatter2());
+        }
+        if (typeof config.format === "function" && typeof config.parse === "function") return config;
+        var f = formatterCache && formatterCache.get(config);
+        if (!f) {
+          f = createFormatter2(config);
+          if (formatterCache) formatterCache.set(config, f);
+        }
+        return f;
+      }
+      __name(formatterFor, "formatterFor");
+      MetaNum2.format = function(x, config) {
+        return formatterFor(config).format(x);
+      };
+      MetaNum2.parseNotation = function(text, parseOpts, config) {
+        return formatterFor(config).parse(text, parseOpts);
+      };
+      var legacyFormat = MetaNum2.prototype.format;
+      MetaNum2.prototype.format = function(arg, small) {
+        if (arg !== null && typeof arg === "object") return formatterFor(arg).format(this);
+        return legacyFormat.call(this, arg, small);
+      };
       if (typeof module !== "undefined" && module.exports) {
         module.exports = api;
       } else {
@@ -11505,7 +11779,7 @@ var require_metanum_ordinals = __commonJS({
   "metanum-ordinals.js"(exports, module) {
     (function(globalScope) {
       "use strict";
-      var MetaNum3 = typeof module !== "undefined" && module.exports ? require_metanum_plus() : globalScope.MetaNum;
+      var MetaNum2 = typeof module !== "undefined" && module.exports ? require_metanum_plus() : globalScope.MetaNum;
       var SUP_DIGITS = "\u2070\xB9\xB2\xB3\u2074\u2075\u2076\u2077\u2078\u2079";
       function toSuperscript(n) {
         var s = String(n);
@@ -11597,7 +11871,7 @@ var require_metanum_ordinals = __commonJS({
         var style = opts.style || "unicode";
         var base = opts.base !== void 0 ? opts.base : 10;
         var S = syms(style);
-        var m = MetaNum3.fromValue_noAlloc(x);
+        var m = MetaNum2.fromValue_noAlloc(x);
         if (m.isNaN()) return "NaN";
         if (m.isInfinite()) return m.isNegative() ? "-Infinity" : "Infinity";
         var fnSym = hierarchy === "hh" ? "H" : hierarchy === "sgh" ? "g" : "f";
@@ -11720,44 +11994,44 @@ var require_metanum_ordinals = __commonJS({
           neg = true;
           raw = raw.slice(1).trim();
         }
-        if (raw === "NaN") return MetaNum3.NaN;
-        if (raw === "Infinity") return neg ? MetaNum3.NEGATIVE_INFINITY : MetaNum3.POSITIVE_INFINITY;
+        if (raw === "NaN") return MetaNum2.NaN;
+        if (raw === "Infinity") return neg ? MetaNum2.NEGATIVE_INFINITY : MetaNum2.POSITIVE_INFINITY;
         var m = raw.match(/^([fHg])_\{?([^()]+?)\}?\(([^)]+)\)$/);
-        if (!m) return MetaNum3.NaN;
+        if (!m) return MetaNum2.NaN;
         var fnSym = m[1];
         var ordRaw = normalizeOrdinalInput(m[2]);
         var argVal = Number(m[3].trim());
-        if (!isFinite(argVal)) return MetaNum3.NaN;
+        if (!isFinite(argVal)) return MetaNum2.NaN;
         var res;
         if (ordRaw === "e0") {
-          res = MetaNum3.fromCore(new MetaNum3.Core([[10]], 1, Math.max(1, Math.floor(argVal))));
+          res = MetaNum2.fromCore(new MetaNum2.Core([[10]], 1, Math.max(1, Math.floor(argVal))));
         } else if (/^\d+$/.test(ordRaw)) {
           var k = parseInt(ordRaw, 10);
           if (k === 0) {
-            res = MetaNum3.from(argVal);
+            res = MetaNum2.from(argVal);
           } else if (k === 1) {
-            res = MetaNum3.from(argVal * 2);
+            res = MetaNum2.from(argVal * 2);
           } else if (k === 2) {
-            res = MetaNum3.fromComponents(1, 1, argVal);
+            res = MetaNum2.fromComponents(1, 1, argVal);
           } else if (k === 3) {
-            res = MetaNum3.TEN.tetr(argVal);
+            res = MetaNum2.TEN.tetr(argVal);
           } else {
-            res = MetaNum3.TEN.arrow(k - 1)(argVal);
+            res = MetaNum2.TEN.arrow(k - 1)(argVal);
           }
         } else {
           var hhMatch = fnSym === "H" ? ordRaw.match(/^w\^\(?(\d+)\)?$/) : null;
           if (hhMatch) {
             var hk = parseInt(hhMatch[1], 10);
             if (hk === 3) {
-              res = MetaNum3.TEN.tetr(argVal);
+              res = MetaNum2.TEN.tetr(argVal);
             } else if (hk >= 4) {
-              res = MetaNum3.TEN.arrow(hk - 1)(argVal);
+              res = MetaNum2.TEN.arrow(hk - 1)(argVal);
             } else {
-              res = MetaNum3.fromComponents(1, 1, argVal);
+              res = MetaNum2.fromComponents(1, 1, argVal);
             }
           } else if (/^w\^\(w/.test(ordRaw) || /^w\^w/.test(ordRaw)) {
             var towerDepth = (ordRaw.match(/w\^/g) || []).length;
-            res = MetaNum3.fromCore(new MetaNum3.Core([[argVal], [1, 1]], 1, Math.max(1, towerDepth)));
+            res = MetaNum2.fromCore(new MetaNum2.Core([[argVal], [1, 1]], 1, Math.max(1, towerDepth)));
           } else {
             var terms = ordRaw.split("+");
             var row = [1];
@@ -11777,11 +12051,11 @@ var require_metanum_ordinals = __commonJS({
                 }
               }
             }
-            if (row.length <= 1) return MetaNum3.NaN;
+            if (row.length <= 1) return MetaNum2.NaN;
             if (row.length === 2 && row[1] === 1) {
-              res = MetaNum3.TEN.aperiote(argVal);
+              res = MetaNum2.TEN.aperiote(argVal);
             } else {
-              res = MetaNum3.fromCore(new MetaNum3.Core([[argVal], row], 1, 0));
+              res = MetaNum2.fromCore(new MetaNum2.Core([[argVal], row], 1, 0));
             }
           }
         }
@@ -11794,13 +12068,13 @@ var require_metanum_ordinals = __commonJS({
         maximize: maximize2,
         hereditaryOrdinal: hereditaryOrdinal2
       };
-      MetaNum3.prototype.toHierarchy = function(opts) {
+      MetaNum2.prototype.toHierarchy = function(opts) {
         return formatHierarchy2(this, opts);
       };
-      MetaNum3.formatHierarchy = formatHierarchy2;
-      MetaNum3.parseHierarchy = parseHierarchy2;
-      MetaNum3.maximize = maximize2;
-      MetaNum3.hereditaryOrdinal = hereditaryOrdinal2;
+      MetaNum2.formatHierarchy = formatHierarchy2;
+      MetaNum2.parseHierarchy = parseHierarchy2;
+      MetaNum2.maximize = maximize2;
+      MetaNum2.hereditaryOrdinal = hereditaryOrdinal2;
       if (typeof module !== "undefined" && module.exports) {
         module.exports = api;
       } else {
@@ -11815,7 +12089,7 @@ var require_metanum_inverse = __commonJS({
   "metanum-inverse.js"(exports, module) {
     (function(globalScope) {
       "use strict";
-      var MetaNum3 = typeof module !== "undefined" && module.exports ? require_metanum_plus() : globalScope.MetaNum;
+      var MetaNum2 = typeof module !== "undefined" && module.exports ? require_metanum_plus() : globalScope.MetaNum;
       function slogSmooth(eLayer, mag) {
         var k = eLayer;
         var v = mag;
@@ -11864,7 +12138,7 @@ var require_metanum_inverse = __commonJS({
       }
       __name(rankPositiveGte1, "rankPositiveGte1");
       function toRank2(x) {
-        var m = MetaNum3.fromValue_noAlloc(x);
+        var m = MetaNum2.fromValue_noAlloc(x);
         if (m.isNaN()) return NaN;
         if (m.isZero()) return 0;
         if (m.isInfinite()) return m.isNegative() ? -Infinity : Infinity;
@@ -11885,8 +12159,8 @@ var require_metanum_inverse = __commonJS({
         var hi = hiInit;
         var fLo = evalFn(lo);
         var cLo = fLo.cmp(target);
-        if (cLo === 0) return MetaNum3.from(lo);
-        if (cLo > 0) return MetaNum3.NaN;
+        if (cLo === 0) return MetaNum2.from(lo);
+        if (cLo > 0) return MetaNum2.NaN;
         var fHi = evalFn(hi);
         var cHi = fHi.cmp(target);
         var expand = 0;
@@ -11898,8 +12172,8 @@ var require_metanum_inverse = __commonJS({
           cHi = fHi.cmp(target);
           expand++;
         }
-        if (cHi === 0) return MetaNum3.from(hi);
-        if (cHi < 0) return MetaNum3.NaN;
+        if (cHi === 0) return MetaNum2.from(hi);
+        if (cHi < 0) return MetaNum2.NaN;
         var rLo = toRank2(fLo);
         var rHi = toRank2(fHi);
         for (var i = 0; i < maxIter; i++) {
@@ -11919,7 +12193,7 @@ var require_metanum_inverse = __commonJS({
           if (mid === lo || mid === hi) break;
           var fMid = evalFn(mid);
           var cMid = fMid.cmp(target);
-          if (cMid === 0) return MetaNum3.from(mid);
+          if (cMid === 0) return MetaNum2.from(mid);
           if (cMid < 0) {
             lo = mid;
             rLo = toRank2(fMid);
@@ -11928,7 +12202,7 @@ var require_metanum_inverse = __commonJS({
             rHi = toRank2(fMid);
           }
         }
-        return MetaNum3.from(0.5 * (lo + hi));
+        return MetaNum2.from(0.5 * (lo + hi));
       }
       __name(solveIncreasing, "solveIncreasing");
       function makeForwardOp(base, level) {
@@ -11950,16 +12224,16 @@ var require_metanum_inverse = __commonJS({
             };
           }
         }
-        var levNum = MetaNum3.from(level);
+        var levNum = MetaNum2.from(level);
         return function(y) {
           return base.arrow(levNum)(y);
         };
       }
       __name(makeForwardOp, "makeForwardOp");
       function megaLog2(target, base, level, opts) {
-        var t = MetaNum3.fromValue_noAlloc(target);
-        var b = MetaNum3.fromValue_noAlloc(base);
-        if (t.isNaN() || b.isNaN()) return MetaNum3.NaN;
+        var t = MetaNum2.fromValue_noAlloc(target);
+        var b = MetaNum2.fromValue_noAlloc(base);
+        if (t.isNaN() || b.isNaN()) return MetaNum2.NaN;
         if (typeof level === "number") {
           if (level === 0) return t.div(b);
           if (level === 1) return t.logBase(b);
@@ -11971,9 +12245,9 @@ var require_metanum_inverse = __commonJS({
       }
       __name(megaLog2, "megaLog");
       function megaRoot2(target, height, level, opts) {
-        var t = MetaNum3.fromValue_noAlloc(target);
-        var h = MetaNum3.fromValue_noAlloc(height);
-        if (t.isNaN() || h.isNaN()) return MetaNum3.NaN;
+        var t = MetaNum2.fromValue_noAlloc(target);
+        var h = MetaNum2.fromValue_noAlloc(height);
+        if (t.isNaN() || h.isNaN()) return MetaNum2.NaN;
         if (typeof level === "number") {
           if (level === 0) return t.div(h);
           if (level === 1) return t.root(h);
@@ -11982,7 +12256,7 @@ var require_metanum_inverse = __commonJS({
         var maxIter = opts && opts.maxIter || 64;
         return solveIncreasing(
           function(x) {
-            return makeForwardOp(MetaNum3.from(x), level)(h);
+            return makeForwardOp(MetaNum2.from(x), level)(h);
           },
           t,
           1.000001,
@@ -11993,16 +12267,16 @@ var require_metanum_inverse = __commonJS({
       }
       __name(megaRoot2, "megaRoot");
       function megaLevel2(target, base, height, opts) {
-        var t = MetaNum3.fromValue_noAlloc(target);
-        var b = MetaNum3.fromValue_noAlloc(base);
-        var h = MetaNum3.fromValue_noAlloc(height);
-        if (t.isNaN() || b.isNaN() || h.isNaN()) return MetaNum3.NaN;
+        var t = MetaNum2.fromValue_noAlloc(target);
+        var b = MetaNum2.fromValue_noAlloc(base);
+        var h = MetaNum2.fromValue_noAlloc(height);
+        if (t.isNaN() || b.isNaN() || h.isNaN()) return MetaNum2.NaN;
         var hNum = h.toNumber();
         if (isFinite(hNum) && hNum > 1 && b.gt(1)) {
           var n = 1;
           var vLow = b.arrow(1)(h);
           var cLow = vLow.cmp(t);
-          if (cLow === 0) return MetaNum3.ONE;
+          if (cLow === 0) return MetaNum2.ONE;
           if (cLow < 0) {
             var vHigh = b.arrow(2)(h);
             var cHigh = vHigh.cmp(t);
@@ -12012,14 +12286,14 @@ var require_metanum_inverse = __commonJS({
               vHigh = b.arrow(n + 1)(h);
               cHigh = vHigh.cmp(t);
             }
-            if (cHigh === 0) return MetaNum3.from(n + 1);
+            if (cHigh === 0) return MetaNum2.from(n + 1);
             if (cHigh > 0) {
               var t0 = megaLog2(vLow, b, n + 1, opts).toNumber();
               var tf = megaLog2(t, b, n + 1, opts).toNumber();
               if (isFinite(t0) && isFinite(tf) && t0 > 0 && tf > 0 && hNum > t0) {
                 var frac = Math.log(tf / t0) / Math.log(hNum / t0);
                 if (isFinite(frac) && frac >= -1e-6 && frac <= 1 + 1e-6) {
-                  return MetaNum3.from(n + Math.max(0, Math.min(1, frac)));
+                  return MetaNum2.from(n + Math.max(0, Math.min(1, frac)));
                 }
               }
             }
@@ -12045,11 +12319,11 @@ var require_metanum_inverse = __commonJS({
         megaRoot: megaRoot2,
         megaLevel: megaLevel2
       };
-      MetaNum3.toRank = toRank2;
-      MetaNum3.megaLog = megaLog2;
-      MetaNum3.megaRoot = megaRoot2;
-      MetaNum3.megaLevel = megaLevel2;
-      MetaNum3.prototype.toRank = function() {
+      MetaNum2.toRank = toRank2;
+      MetaNum2.megaLog = megaLog2;
+      MetaNum2.megaRoot = megaRoot2;
+      MetaNum2.megaLevel = megaLevel2;
+      MetaNum2.prototype.toRank = function() {
         return toRank2(this);
       };
       if (typeof module !== "undefined" && module.exports) {
@@ -12065,41 +12339,41 @@ var require_metanum_inverse = __commonJS({
 var require_index = __commonJS({
   "index.js"(exports, module) {
     "use strict";
-    var MetaNum3 = require_metanum_plus();
+    var MetaNum2 = require_metanum_plus();
     require_metanum_scorer();
     require_metanum_codec();
     require_metanum_format();
     require_metanum_ordinals();
     require_metanum_inverse();
-    module.exports = MetaNum3;
+    module.exports = MetaNum2;
   }
 });
 
 // dist/_esm-entry.tmp.js
-var MetaNum2 = require_index();
-var esm_entry_tmp_default = MetaNum2;
-var Core = MetaNum2.Core;
-var createScorer = MetaNum2.createScorer;
-var createDefaultScorer = MetaNum2.createDefaultScorer;
-var createFormatter = MetaNum2.createFormatter;
-var parseNotation = MetaNum2.parseNotation;
-var toCanonicalString = MetaNum2.toCanonicalString;
-var fromCanonicalString = MetaNum2.fromCanonicalString;
-var toBinary = MetaNum2.toBinary;
-var fromBinary = MetaNum2.fromBinary;
-var toBase64 = MetaNum2.toBase64;
-var fromBase64 = MetaNum2.fromBase64;
-var formatHierarchy = MetaNum2.formatHierarchy;
-var parseHierarchy = MetaNum2.parseHierarchy;
-var maximize = MetaNum2.maximize;
-var hereditaryOrdinal = MetaNum2.hereditaryOrdinal;
-var toRank = MetaNum2.toRank;
-var megaLog = MetaNum2.megaLog;
-var megaRoot = MetaNum2.megaRoot;
-var megaLevel = MetaNum2.megaLevel;
+var MetaNum = require_index();
+var esm_entry_tmp_default = MetaNum;
+var Core = MetaNum.Core;
+var createScorer = MetaNum.createScorer;
+var createDefaultScorer = MetaNum.createDefaultScorer;
+var createFormatter = MetaNum.createFormatter;
+var parseNotation = MetaNum.parseNotation;
+var toCanonicalString = MetaNum.toCanonicalString;
+var fromCanonicalString = MetaNum.fromCanonicalString;
+var toBinary = MetaNum.toBinary;
+var fromBinary = MetaNum.fromBinary;
+var toBase64 = MetaNum.toBase64;
+var fromBase64 = MetaNum.fromBase64;
+var formatHierarchy = MetaNum.formatHierarchy;
+var parseHierarchy = MetaNum.parseHierarchy;
+var maximize = MetaNum.maximize;
+var hereditaryOrdinal = MetaNum.hereditaryOrdinal;
+var toRank = MetaNum.toRank;
+var megaLog = MetaNum.megaLog;
+var megaRoot = MetaNum.megaRoot;
+var megaLevel = MetaNum.megaLevel;
 export {
   Core,
-  MetaNum2 as MetaNum,
+  MetaNum,
   createDefaultScorer,
   createFormatter,
   createScorer,

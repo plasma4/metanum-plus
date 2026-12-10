@@ -3574,7 +3574,7 @@ console.log("\n=== G8.12 formatting helper examples ===");
 })();
 console.log("\n=== G8.13 README contract structure ===");
 (function () {
-  var readme = require("fs").readFileSync("README.md", "utf8");
+  var readme = require("fs").readFileSync(require("fs").existsSync("docs/metanum-base-README.md") ? "docs/metanum-base-README.md" : "README.md", "utf8");
   var changelog = readme.split("# Changelog")[1] || "";
   checkBool("README has one v2.2.0 changelog entry", (changelog.match(/v2\.2\.0/g) || []).length === 1, true);
   checkBool("README v2.2.0 keeps all capability categories",

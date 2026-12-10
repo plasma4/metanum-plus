@@ -14,12 +14,50 @@ Note: This fork was built with substantial AI assistance.
 | **Speed** | ~240 ns per game tick (with PR #56) | ~85 ns per game tick in Chrome/Node (5x to 19x faster than `break_eternity.js`, 14x to 259x faster than `omega_num.js`), and tested fast in Firefox and Safari |
 | **Memory use** | Creates a new copy even when adding a tiny number to a huge one | Skips copying when the smaller number makes no difference (like `1e500 + 1234`, `F100 + ee500`, or `TERR3 + TERR3`), saving memory |
 | **Extra helper methods** | Core MetaNum methods | Adds common methods from BreakEternity and OmegaNum (`isPos`, `isNeg`, `isInt`, `isZero`, `sgn`, `log2`, `pLog10`, `pow10`, `sqr`, `clamp`, `sin` through `atanh`, and more) alongside all core MetaNum methods |
-| **Custom formatter and parser** | `format-metanum.js` | `createFormatter(config)` for custom suffixes, PsiCubed styles (`prefixed`, `lazy`, and run-length `G{n}` when $`n \ge 4`$), Hyper-E, BEAF, and parsing back from each format |
-| **Exact save formats** | `toString()` loses detail past high arrow levels ($`k \ge 23`$) | `metanum-codec.js` saves and loads any number with zero data loss as a canonical string, raw bytes (10 bytes for `1e500`), or Base64 |
+| **Display** | `x.format()` prints letter notation, with settings in one shared `FORMAT_OPTIONS` object | `x.format(options)`, `MetaNum.format(x, options)` and `createFormatter(config)`: suffixes, scientific, PsiCubed styles (`prefixed`, `lazy`, and run-length `G{n}` when $`n \ge 4`$), Hyper-E, BEAF, arrows, or the base letter notation. `parseNotation` reads these spellings back (to the digits shown) |
+| **Exact text** | `toString()` rounds to 6 to 8 significant digits, and merges levels from arrow level 23 up | `toString()` never rounds: `MetaNum.fromString(x.toString())` is `x` to the last bit. So are `toJSON()`, and the canonical string, raw bytes (10 bytes for `1e500`) and Base64 from `metanum-codec.js` |
 | **Hierarchy reading and parsing** | Core Hardy and BEAF helpers | `metanum-ordinals.js` converts to and from FGH ($`f_\alpha(n)`$), Hardy ($`H_\alpha(n)`$), and SGH ($`g_\alpha(n)`$) in ASCII, Unicode, or LaTeX, plus Ordinal Markup `maximize` and `hereditaryOrdinal` |
 | **Faster inverses** | Slower search for `hyper_log` (~105 µs) and fractional arrows | `metanum-inverse.js` adds `megaLog` (4.3 µs), `megaRoot`, and `megaLevel` (380 µs, 48x faster) |
 | **Number scoring** | Not included | `metanum-scorer.js` maps any range of huge numbers onto a smooth regular score (useful for progress bars, balancing, and testing) |
-| **Bug fixes** | Includes some open edge-case bugs (`K01`, `K02`, `K04`, `K05`, sub-unit math) | Includes all 7 upstream fix/speed PRs (#56 through #62) plus safeguards for `K01`, `K02`, `K04`, and `K05` |
+| **Bug fixes** | Includes some open edge-case bugs (`K01`, `K02`, `K04`, `K05`, sub-unit math) | Includes the 7 fix/speed PRs open upstream (#56 through #62, not merged there yet), safeguards for `K01`, `K02`, `K04`, and `K05`, and correct arithmetic on reciprocals of huge values (`2 / (1/G5)`, `(1/F100) * (1/G5)`, `sqrt(1/F5)`, ...) |
+
+## Text: `toString()` is exact, `format()` is for display
+
+```js
+const x = MetaNum.from(10).tetrate(7.123456789);
+
+x.toString();                         // "E^6 21.320203210531165"  every digit, reads back exactly
+MetaNum.fromString(x.toString()).eq(x); // true, and the stored value is identical
+x.toRoundedString();                  // "E^6 21.3202032"          the base MetaNum spelling
+
+x.format();                           // "1.329F7"   letter notation, as in base MetaNum
+x.format({ psiVariant: "lazy" });     // "F7.123"
+x.format({ notation: "hypere" });     // "E10#7.123"
+MetaNum.format(1234567);              // "1.235M"
+MetaNum.format(1234567, { notation: "letter" }); // "1,234,567"
+MetaNum.parseNotation("1.235M");      // 1235000
+```
+
+`toString()` uses the usual spellings (`0.5`, `E500.39794000867204`, `E^98 10000000000`, `FFFE^8 10000000000⁻¹`).
+For the few values those spellings cannot hold exactly (arrow level 23 and up, some ordinal levels) it returns the
+JSON form, which `fromString` also reads. The core class has the same thing as `toExactString()`; its `toString()`
+is unchanged.
+
+Formatter options (`createFormatter(config)`, or pass the same object to `x.format` / `MetaNum.format`):
+
+| Option | Default | Meaning |
+|---|---|---|
+| `notation` | `"auto"` | `auto` (suffixes, then scientific, then letters), `suffix`, `scientific`, `psi`, `hypere`, `beaf`, `arrow`, `letter` (base MetaNum letter notation for every value), `full` (the exact canonical string) |
+| `precision` | `3` | Decimals shown |
+| `suffixes` | `["", "K", "M", "B", "T", "Qa", ...]` | Names for each power of 1000 |
+| `suffixCutoff` | `1000` | Below this, numbers print plainly |
+| `sciCutoffExp` | `suffixes.length * 3` | Exponent where suffixes give way to `e` notation |
+| `eChainCutoff` | `4` | `e`, `ee`, `eee` before switching to `F` |
+| `psiVariant` | `"prefixed"` | `prefixed` (`3.162F100`), `lazy` (`F100.500`), `rle` (`G{4}FFe{5}20`) |
+| `letter` | none | Overrides for the letter engine's `FORMAT_OPTIONS` (`useCommas`, `sciThreshold`, ...), applied to this formatter only |
+
+Values above tetration (pentation and up, ordinal levels) are spelled by the base letter-notation engine in every
+notation that has no form for them, so they always show at their real size.
 
 ## Minimum JavaScript Version
 
@@ -33,10 +71,10 @@ Ready-to-use single-file builds are in `dist/` (rebuild anytime with `npm run bu
 
 | File | Type | Size | When to use |
 |---|---|---:|---|
-| `dist/metanum-plus.min.js` | Single `<script>` (minified) | ~226 KB | Drop-in browser `<script>` tag or Node `require` |
-| `dist/metanum-plus.js` | Single `<script>` (readable) | ~510 KB | Same as above, unminified for debugging |
-| `dist/metanum-plus.min.mjs` | ES Module (minified) | ~226 KB | `<script type="module">` or modern `import` |
-| `dist/metanum-plus.mjs` | ES Module (readable) | ~488 KB | Same as above, unminified |
+| `dist/metanum-plus.min.js` | Single `<script>` (minified) | ~232 KB | Drop-in browser `<script>` tag or Node `require` |
+| `dist/metanum-plus.js` | Single `<script>` (readable) | ~523 KB | Same as above, unminified for debugging |
+| `dist/metanum-plus.min.mjs` | ES Module (minified) | ~233 KB | `<script type="module">` or modern `import` |
+| `dist/metanum-plus.mjs` | ES Module (readable) | ~501 KB | Same as above, unminified |
 
 ### Browser (`<script>`)
 
@@ -81,11 +119,14 @@ const CoreMetaNum = require("./metanum.js"); // Core engine only
 - `metanum-plus.js`: Fast two-level `MetaNum` engine with extra helper methods, fast saturation, and bug guards.
 - `metanum-scorer.js`: Smooth number-to-score converter (`createScorer`, `createDefaultScorer`).
 - `metanum-codec.js`: Exact, lossless text, binary, and Base64 save/load helpers.
-- `metanum-format.js`: Fast custom formatter and parser (`createFormatter`, `parseNotation`).
+- `metanum-format.js`: Formatter and parser (`createFormatter`, `MetaNum.format`, `MetaNum.parseNotation`, `x.format(options)`).
+- `format-metanum.js`: The base MetaNum letter-notation engine (`x.format()`), also used for values above tetration.
 - `metanum-ordinals.js`: FGH, Hardy, and SGH formatting/parsing (ASCII, Unicode, LaTeX) plus Ordinal Markup `maximize`.
 - `metanum-inverse.js`: Fast hyperoperation inverses (`toRank`, `megaLog`, `megaRoot`, `megaLevel`).
 - `bench-matrix.js`: Performance, memory, and accuracy test matrix generator.
 - `bench-browser.html`: Simple browser benchmark page for Chrome, Firefox, and Safari.
+- `docs/metanum-base-README.md`: The base MetaNum README (core API and notation reference).
+- `test_subunit.js`, `test_exact.js`: Sub-unit arithmetic truths for both classes, and exact save / format checks.
 
 ## Scripts
 
