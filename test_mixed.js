@@ -5438,6 +5438,15 @@ console.log("\n=== G10.48: -Infinity sign, mod sign, isint(1.rec()) ===");
   checkBool("G10.48 mod(-17, -5) == -2", new MetaNum(-17).mod(-5).eq(-2), true);
   checkBool("G10.48 isint(1.rec()) == true", new MetaNum(1).rec().isint(), true);
   checkBool("G10.48 isint(0.5) == false", new MetaNum(0.5).isint(), false);
+// G10.49: K04 — base 1 collapses to 1 for high finite arrow and aperiote
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.49: K04 base-1 arrow and aperiote collapse ===");
+(function () {
+  checkBool("G10.49 MetaNum(1).aperiote(10) == 1", new MetaNum(1).aperiote(10).eq(1), true);
+  checkBool("G10.49 MetaNum(1).aperiote(20) == 1", new MetaNum(1).aperiote(20).eq(1), true);
+  checkBool("G10.49 MetaNum(1).aperiote(100) == 1", new MetaNum(1).aperiote(100).eq(1), true);
+  checkBool("G10.49 MetaNum.arrow(1, 39, 39) == 1", MetaNum.arrow(1, 39, 39).eq(1), true);
+  checkBool("G10.49 MetaNum(1).arrow(50)(20) == 1", new MetaNum(1).arrow(50)(20).eq(1), true);
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
