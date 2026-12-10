@@ -5377,6 +5377,21 @@ console.log("\n=== G11: arithmetic, saturation & allocation fast paths ===");
   var r1 = e500.add(e498), r2 = e500.sub(e498), r3 = e500.mul(e498), r4 = e500.div(e498);
   r1.array[0][0] = 999999; r2.array[0][0] = 999999; r3.array[0][0] = 999999; r4.array[0][0] = 999999;
   checkBool("G11 fast-path input immutability", JSON.stringify(e500.array) === snapE500 && JSON.stringify(e498.array) === snapE498, true);
+// G10.44: floor / ceil / round on negative and sub-unit values
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.44: floor / ceil / round sign and sub-unit semantics ===");
+(function () {
+  var cases = [-3.9, -3.1, -3, -0.7, -0.5, -0.3, 0, 0.3, 0.5, 0.7, 3, 3.1, 3.9];
+  for (var i = 0; i < cases.length; i++) {
+    var v = cases[i];
+    var m = new MetaNum(v);
+    checkBool("G10.44 floor(" + v + ")", m.floor().eq(Math.floor(v)), true);
+    checkBool("G10.44 ceil(" + v + ")", m.ceil().eq(Math.ceil(v)), true);
+    checkBool("G10.44 round(" + v + ")", m.round().eq(Math.round(v)), true);
+  }
+  checkBool("G10.44 tiny sub-unit floor/ceil/round",
+    new MetaNum(1e-320).floor().eq(0) && new MetaNum(1e-320).ceil().eq(1) && new MetaNum(1e-320).round().eq(0) &&
+    new MetaNum(-1e-320).floor().eq(-1) && new MetaNum(-1e-320).ceil().eq(0) && new MetaNum(-1e-320).round().eq(0), true);
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
