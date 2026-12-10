@@ -1,30 +1,62 @@
 {
-  "name": "metanum",
-  "version": "2.2.1",
-  "description": "A javascript library that handles numbers as large as f_ε₀(9e15)",
-  "main": "metanum.js",
+  "name": "metanum-plus",
+  "version": "0.2.0",
+  "description": "MetaNum+ — High-performance 2-tier MetaNum fork with BreakEternity/OmegaNum parity, compiled formatter, lossless codecs, ordinal hierarchies, and R-space mega-inverses up to f_ε₀(9e15)",
+  "main": "index.js",
+  "module": "dist/metanum-plus.mjs",
+  "exports": {
+    ".": {
+      "import": "./dist/metanum-plus.mjs",
+      "require": "./index.js"
+    },
+    "./core": "./metanum.js",
+    "./dist/metanum-plus.min.js": "./dist/metanum-plus.min.js",
+    "./dist/metanum-plus.mjs": "./dist/metanum-plus.mjs",
+    "./dist/metanum-plus.min.mjs": "./dist/metanum-plus.min.mjs"
+  },
   "files": [
+    "index.js",
     "metanum.js",
+    "metanum-plus.js",
+    "metanum-tier0.js",
+    "metanum-scorer.js",
+    "metanum-codec.js",
+    "metanum-format.js",
+    "metanum-ordinals.js",
+    "metanum-inverse.js",
     "format-metanum.js",
-    "test-interface.html",
-    "test_mixed.js",
+    "dist/",
     "README.md",
     "LICENSE"
   ],
   "scripts": {
-    "test": "node test_mixed.js"
+    "build": "node scripts/build.js",
+    "test": "node test_mixed.js",
+    "test:plus": "node test_plus.js && node test_tier0.js && node test_scorer.js && node test_round3.js && node test_round4.js",
+    "test:all": "npm run test:plus && npm test",
+    "bench": "node bench-matrix.js"
   },
   "keywords": [
     "large-numbers",
+    "googology",
+    "metanum",
     "hardy-hierarchy",
     "ordinal-arithmetic",
     "hyper-operations",
+    "incremental-games",
     "mathematics"
   ],
-  "author": "dlsdl",
+  "author": "plasma4 (based on MetaNum by dlsdl, Pixel5222, MarchBeta2087, zwork)",
   "license": "MIT",
-  "bugs": {
-    "url": "https://github.com/dlsdl/metanum/issues"
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/plasma4/metanum-plus.git"
   },
-  "homepage": "https://github.com/dlsdl/metanum"
+  "bugs": {
+    "url": "https://github.com/plasma4/metanum-plus/issues"
+  },
+  "homepage": "https://github.com/plasma4/metanum-plus",
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
 }
