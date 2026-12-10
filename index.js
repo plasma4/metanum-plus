@@ -6,7 +6,7 @@
  * Loads the unified 2-tier `MetaNum` class and attaches all MetaNum+ modules:
  *   - Scorer    (`createScorer`, `createDefaultScorer`)
  *   - Codec     (`toCanonicalString`, `fromCanonicalString`, `toBinary`, `fromBinary`, `toBase64`, `fromBase64`)
- *   - Formatter (`createFormatter`, `parseNotation`)
+ *   - Formatter (`createFormatter`, `format`, `parseNotation`, and `x.format(options)`)
  *   - Ordinals  (`formatHierarchy`, `parseHierarchy`, `maximize`, `hereditaryOrdinal`)
  *   - Inverse   (`toRank`, `megaLog`, `megaRoot`, `megaLevel`)
  */
