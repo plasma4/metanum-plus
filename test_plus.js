@@ -1,0 +1,122 @@
+"use strict";
+
+const assert = require("assert");
+const MetaNum = require("./metanum-plus.js");
+
+let passed = 0;
+let failed = 0;
+
+function check(name, fn) {
+  try {
+    fn();
+    passed++;
+  } catch (err) {
+    failed++;
+    console.error("FAIL |", name, "|", err.message);
+  }
+}
+
+// 1. Aliases & predicates
+check("isPos / isNeg / isInt / isNan / isZero", () => {
+  assert.strictEqual(new MetaNum(5).isPos(), true);
+  assert.strictEqual(new MetaNum(0).isPos(), false);
+  assert.strictEqual(new MetaNum(-5).isNeg(), true);
+  assert.strictEqual(new MetaNum(0).isZero(), true);
+  assert.strictEqual(new MetaNum(0.25).isZero(), false);
+  assert.strictEqual(new MetaNum(0.25).isPos(), true);
+  assert.strictEqual(new MetaNum(-0.25).isNeg(), true);
+  assert.strictEqual(new MetaNum(42).isInt(), true);
+  assert.strictEqual(new MetaNum(42.5).isInt(), false);
+  assert.strictEqual(MetaNum.NaN.isNan(), true);
+  assert.strictEqual(MetaNum.isZero(0), true);
+  assert.strictEqual(MetaNum.isPos(10), true);
+  assert.strictEqual(MetaNum.isNeg(-10), true);
+});
+
+check("sgn()", () => {
+  assert.strictEqual(new MetaNum(10).sgn(), 1);
+  assert.strictEqual(new MetaNum(0.25).sgn(), 1);
+  assert.strictEqual(new MetaNum(0).sgn(), 0);
+  assert.strictEqual(new MetaNum(-10).sgn(), -1);
+  assert.strictEqual(new MetaNum(-0.25).sgn(), -1);
+  assert.ok(Number.isNaN(MetaNum.NaN.sgn()));
+});
+
+check("recip / fmod", () => {
+  assert.ok(new MetaNum(4).recip().eq(0.25));
+  assert.ok(new MetaNum(0.25).recip().eq(4));
+  assert.ok(new MetaNum(17).fmod(5).eq(2));
+});
+
+// 2. Logs & powers
+check("log2 plain, sub-unit, E-level, EE-level", () => {
+  assert.ok(Math.abs(new MetaNum(1024).log2().toNumber() - 10) < 1e-12);
+  assert.ok(Math.abs(new MetaNum(0.25).log2().toNumber() - -2) < 1e-12);
+  assert.ok(Math.abs(new MetaNum("1e300").log2().toNumber() - 300 * Math.log2(10)) < 1e-9);
+  assert.ok(new MetaNum("ee100").log2().gt(new MetaNum("1e99")));
+  assert.ok(new MetaNum(-1).log2().isNaN());
+  assert.strictEqual(new MetaNum(0).log2().isInfinite(), true);
+  assert.ok(MetaNum.log2(8).eq(3));
+});
+
+check("pLog10 and absLog10", () => {
+  assert.ok(new MetaNum(1000).pLog10().eq(3));
+  assert.ok(new MetaNum(0).pLog10().eq(0));
+  assert.ok(new MetaNum(-100).pLog10().eq(0));
+  assert.ok(new MetaNum(-1000).absLog10().eq(3));
+  assert.ok(new MetaNum("1e500").pLog10().eq(500));
+});
+
+check("pow10, pow_base, sqr, square, trunc", () => {
+  assert.ok(new MetaNum(500).pow10().eq(new MetaNum("1e500")));
+  assert.ok(MetaNum.pow10(3).eq(1000));
+  assert.ok(new MetaNum(10).pow_base(2).eq(1024));
+  assert.ok(new MetaNum(12).sqr().eq(144));
+  assert.ok(new MetaNum("1e500").square().eq(new MetaNum("1e1000")));
+  assert.ok(new MetaNum(3.9).trunc().eq(3));
+  assert.ok(new MetaNum(-3.9).trunc().eq(-3));
+});
+
+// 3. Clamping & abs comparison
+check("clamp, clampMin, clampMax", () => {
+  assert.ok(new MetaNum(5).clamp(10, 20).eq(10));
+  assert.ok(new MetaNum(25).clamp(10, 20).eq(20));
+  assert.ok(new MetaNum(15).clamp(10, 20).eq(15));
+  assert.ok(new MetaNum(5).clampMin(10).eq(10));
+  assert.ok(new MetaNum(25).clampMax(20).eq(20));
+});
+
+check("cmpabs, minabs, maxabs", () => {
+  assert.strictEqual(new MetaNum(-10).cmpabs(5), 1);
+  assert.strictEqual(new MetaNum(-5).cmpabs(5), 0);
+  assert.ok(new MetaNum(-10).minabs(5).eq(5));
+  assert.ok(new MetaNum(-10).maxabs(5).eq(-10));
+});
+
+// 4. BreakEternity-style constructors
+check("fromValue / fromValue_noAlloc", () => {
+  const x = new MetaNum("1e500");
+  assert.strictEqual(MetaNum.fromValue_noAlloc(x), x);
+  assert.notStrictEqual(MetaNum.fromValue(x), x);
+  assert.ok(MetaNum.fromValue_noAlloc(42).eq(42));
+});
+
+check("fromMantissaExponent", () => {
+  assert.ok(Math.abs(MetaNum.fromMantissaExponent(2.5, 4).toNumber() - 25000) < 1e-9);
+  assert.ok(Math.abs(MetaNum.fromMantissaExponent(3, 500).array[0][0] - (500 + Math.log10(3))) < 1e-12);
+  assert.ok(MetaNum.fromMantissaExponent(-3, 500).isNeg());
+  assert.ok(MetaNum.fromMantissaExponent(0, 500).isZero());
+  assert.ok(MetaNum.fromMantissaExponent(5, -3).eq_tolerance(0.005, 1e-12));
+});
+
+check("fromComponents", () => {
+  assert.ok(MetaNum.fromComponents(1, 0, 42).eq(42));
+  assert.ok(MetaNum.fromComponents(-1, 0, 42).eq(-42));
+  assert.ok(MetaNum.fromComponents(0, 0, 0).isZero());
+  assert.ok(MetaNum.fromComponents(1, 1, 500).eq(new MetaNum("1e500")));
+  assert.ok(MetaNum.fromComponents(1, 2, 500).eq(new MetaNum("ee500")));
+  assert.ok(MetaNum.fromComponents(-1, 1, 500).eq(new MetaNum("-1e500")));
+});
+
+console.log(`MetaNum+ parity tests: ${passed} passed, ${failed} failed`);
+if (failed > 0) process.exit(1);
