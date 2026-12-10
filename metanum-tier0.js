@@ -561,10 +561,10 @@
         }
         if (this.sign < 0) {
           // 10^(-huge) → sub-unit
-          if (this.eLayer === 1 && this.mag <= MAX_SAFE_INTEGER) {
+          if (this.eLayer === 1 && this.mag <= MAX_E) {
             return normalizeFlat(1, 1, -Math.pow(10, this.mag));
           }
-          return fromMetaNum(MetaNum.TEN.pow(toMetaNum(this)));
+          return makeTier1(new MetaNum([[this.mag, this.eLayer + 1]], 2, 0));
         }
         return normalizeFlat(1, this.eLayer + 1, this.mag);
       }
