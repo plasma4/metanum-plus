@@ -5413,6 +5413,20 @@ console.log("\n=== G10.45: rec() and div() on EE / F / G levels ===");
   checkBool("G10.45 div(1234.5, ee500) is sub-unit", new MetaNum(1234.5).div(ee500).lt(1) && new MetaNum(1234.5).div(ee500).gt(0), true);
   checkBool("G10.45 div(1e500, ee500) is sub-unit", new MetaNum("1e500").div(ee500).lt(1) && new MetaNum("1e500").div(ee500).gt(0), true);
   checkBool("G10.45 rec(-ee500) has sign=-2 and < 0", ee500.neg().rec().sign === -2 && ee500.neg().rec().lt(0), true);
+// G10.46: sub-unit + sub-unit addition (1/A + 1/B = (A+B)/(A*B))
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.46: sub-unit + sub-unit addition ===");
+(function () {
+  var t320 = new MetaNum(1e-320);
+  var sum320 = t320.add(t320);
+  checkBool("G10.46 1e-320 + 1e-320 > 1e-320", sum320.gt(t320), true);
+  checkBool("G10.46 (1e-320 + 1e-320) / 1e-320 ≈ 2", Math.abs(sum320.div(t320).toNumber() - 2) < 1e-6, true);
+  var t500 = MetaNum.TEN.pow(-500);
+  var t502 = MetaNum.TEN.pow(-502);
+  var sum500 = t500.add(t502);
+  checkBool("G10.46 1e-500 + 1e-502 ≈ 1.01e-500", Math.abs(sum500.div(t500).toNumber() - 1.01) < 1e-6, true);
+  var t1000 = MetaNum.TEN.pow(-1000);
+  checkBool("G10.46 1e-500 + 1e-1000 saturates to 1e-500", t500.add(t1000).eq(t500) && t1000.add(t500).eq(t500), true);
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
