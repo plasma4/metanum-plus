@@ -236,6 +236,29 @@ const parityMatrix = REGIMES.map((ri, i) =>
   })
 );
 
+// ── 5. Worst-Case Large Arrays Benchmark ──────────────────────────────────
+const maxWidthRow = new Array(20).fill(8);
+maxWidthRow[0] = 1e10;
+const worstCases = [
+  { name: "GRAHAMS_NUMBER (2 rows)", m: MetaNum.GRAHAMS_NUMBER },
+  { name: "TERR3 (11 ordinal rows)", m: MetaNum.TERR3 },
+  { name: "20-col max finite arrow row", m: new MetaNum([maxWidthRow]) },
+  { name: "!Aa10 (20-row cascade)", m: new MetaNum("!Aa10") }
+].map((w) => {
+  const t = TierNum.from(w.m);
+  const f100 = TierNum.from("F100");
+  return {
+    name: w.name,
+    rows: w.m.array.length,
+    cols: w.m.array[0].length,
+    cmpNs: measureNs(() => w.m.cmp(w.m), 20000),
+    cloneNs: measureNs(() => w.m.clone(), 20000),
+    addSatNs: measureNs(() => t.add(f100), 30000),
+    addSameNs: measureNs(() => w.m.add(w.m), 10000),
+    toStrNs: measureNs(() => w.m.toString(), 2000)
+  };
+});
+
 // ── OKLCH Color Helpers ───────────────────────────────────────────────────
 function oklchFromRatio(t) {
   // t in [0, 1]: 0 = green (H=145), 0.5 = amber (H=85), 1 = red (H=25)
@@ -330,6 +353,18 @@ const parityBody = parityMatrix
   })
   .join("\n");
 
+const worstHtml = worstCases
+  .map((w) => `<tr>
+      <td class="left">${w.name}</td>
+      <td>${w.rows}×${w.cols}</td>
+      <td style="background:${oklchLatency(w.cmpNs)}">${w.cmpNs.toFixed(0)} ns</td>
+      <td style="background:${oklchLatency(w.cloneNs)}">${w.cloneNs.toFixed(0)} ns</td>
+      <td style="background:${oklchLatency(w.addSatNs)}">${w.addSatNs.toFixed(0)} ns</td>
+      <td style="background:${oklchLatency(w.addSameNs)}">${w.addSameNs.toFixed(0)} ns</td>
+      <td style="background:${oklchLatency(w.toStrNs / 10)}">${w.toStrNs.toFixed(0)} ns</td>
+    </tr>`)
+  .join("\n");
+
 const html = `<!doctype html>
 <html lang="en">
 <head>
@@ -411,6 +446,16 @@ const html = `<!doctype html>
       </table>
     </div>
   </section>
+
+  <section class="card">
+    <h2>7. Worst-Case Large Arrays <span class="hint">(multi-row ordinal cascades &amp; max-width rows)</span></h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Structure</th><th>Shape</th><th>cmp</th><th>clone</th><th>TierNum add(F100)</th><th>MetaNum add(self)</th><th>toString</th></tr></thead>
+        <tbody>${worstHtml}</tbody>
+      </table>
+    </div>
+  </section>
 </body>
 </html>`;
 
@@ -419,6 +464,10 @@ fs.writeFileSync(outPath, html, "utf8");
 // ── CLI Summary ───────────────────────────────────────────────────────────
 console.log(`=== MetaNum+ Regime Matrix Summary (${process.version}) ===`);
 console.log(`Parity: ${parityPass}/${parityTotal} passed`);
+console.log("\nWorst-Case Large Arrays:");
+for (const w of worstCases) {
+  console.log(`  ${w.name.padEnd(28)} cmp:${w.cmpNs.toFixed(0).padStart(4)}ns  clone:${w.cloneNs.toFixed(0).padStart(4)}ns  T0-sat:${w.addSatNs.toFixed(0).padStart(3)}ns  addSelf:${w.addSameNs.toFixed(0).padStart(4)}ns  toStr:${w.toStrNs.toFixed(0).padStart(6)}ns`);
+}
 console.log("\nAllocation (bytes/op):");
 for (const r of allocRows) {
   console.log(`  ${r.name.padEnd(28)} MetaNum: ${r.bytesM.toFixed(0).padStart(4)} B | TierNum: ${r.bytesT.toFixed(0).padStart(4)} B`);
