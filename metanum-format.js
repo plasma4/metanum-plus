@@ -49,7 +49,7 @@
     var sciCutoffExp = cfg.sciCutoffExp !== undefined ? cfg.sciCutoffExp : suffixes.length * 3;
     var eChainCutoff = cfg.eChainCutoff !== undefined ? cfg.eChainCutoff : 4; // E, EE, EEE -> F4
     var psiVariant = cfg.psiVariant || "prefixed"; // 'prefixed' | 'lazy' | 'rle'
-    var notation = cfg.notation || "auto";         // 'auto' | 'suffix' | 'scientific' | 'psi' | 'hypere' | 'arrow' | 'full'
+    var notation = cfg.notation || "auto";         // 'auto' | 'suffix' | 'scientific' | 'psi' | 'hypere' | 'beaf' | 'arrow' | 'full'
     var fullPrecision = cfg.fullPrecision === true || notation === "full";
 
     // Precompute suffix lookup map for paired parse()
@@ -59,7 +59,8 @@
     }
 
     function formatPlain(val) {
-      if (val === 0) return "0";
+      if (val === 0) return notation === "beaf" ? "{0}" : "0";
+      if (notation === "beaf") return "{" + (Number.isInteger(val) ? String(val) : trimFixed(val, precision)) + "}";
       if (val < suffixCutoff) {
         if (Number.isInteger(val)) return String(val);
         return trimFixed(val, precision);
@@ -74,10 +75,15 @@
       }
       var mant = val / Math.pow(10, exp);
       if (notation === "hypere") return "E" + trimFixed(Math.log10(val), precision);
+      if (notation === "beaf") return "{" + (Number.isInteger(val) ? String(val) : trimFixed(val, precision)) + "}";
       return trimFixed(mant, precision) + "e" + exp;
     }
 
     function formatELevel(eVal) {
+      if (notation === "beaf") {
+        if (eVal < 0) return "{10, " + trimFixed(-eVal, precision) + "}⁻¹";
+        return "{10, " + trimFixed(eVal, precision) + "}";
+      }
       if (eVal < 0) {
         // Sub-unit 10^(-|eVal|)
         var pe = -eVal;
@@ -99,6 +105,10 @@
         }
       }
       if (notation === "hypere") return "E" + trimFixed(eVal, precision);
+      if (notation === "beaf") {
+        if (eVal < 0) return "{10, " + trimFixed(-eVal, precision) + "}⁻¹";
+        return "{10, " + trimFixed(eVal, precision) + "}";
+      }
       if (notation === "arrow") return "10{1}" + trimFixed(eVal, precision);
       if (eVal < 1e9) {
         var eFloor = Math.floor(eVal);
@@ -111,12 +121,22 @@
 
     function formatTowerTier0(eLayer, mag) {
       // Value = 10^(10^(...^mag)) with eLayer nested 10^
+      var magSlog0 = 0;
+      if (mag > 1) {
+        var c0 = mag;
+        while (c0 >= 10) { c0 = Math.log10(c0); magSlog0++; }
+        magSlog0 += Math.log10(c0);
+      }
+      var towerH = eLayer + magSlog0;
       if (notation === "hypere") {
-        return "E" + trimFixed(mag, precision) + "#" + eLayer;
+        if (eLayer <= 3) return "E" + trimFixed(mag, precision) + "#" + eLayer;
+        return "E10#" + trimFixed(towerH, precision);
+      }
+      if (notation === "beaf") {
+        return "{10, " + trimFixed(towerH, precision) + ", 2}";
       }
       if (notation === "arrow") {
-        var slogApprox = eLayer + Math.log10(mag) / 10;
-        return "10{2}" + trimFixed(slogApprox, precision);
+        return "10{2}" + trimFixed(towerH, precision);
       }
       if (eLayer < eChainCutoff) {
         // e.g. eLayer=2 -> "ee500", eLayer=3 -> "eee500"
@@ -152,11 +172,14 @@
         return core.toString();
       }
       if (core.array.length > 1) {
+        var top = core.array[core.array.length - 1];
+        var deg = top.length - 2;
         if (notation === "arrow") {
-          var top = core.array[core.array.length - 1];
-          var deg = top.length - 2;
           var ordLabel = deg <= 1 ? "ω" : "ω^" + deg;
           return "10{" + ordLabel + "}" + (top[0] || 1);
+        }
+        if (notation === "beaf") {
+          return deg <= 1 ? "{10, " + ((top[0] || 1) + 1) + ", 1, 2}" : "{10, " + ((top[0] || 1) + 1) + ", " + deg + ", 2}";
         }
         return core.toString();
       }
@@ -168,7 +191,14 @@
       if (notation === "arrow") {
         return "10{" + (highest + 1) + "}" + (r0[highest] + 2);
       }
+      if (notation === "beaf") {
+        return "{10, " + (r0[highest] + 2) + ", " + (highest + 1) + "}";
+      }
       if (notation === "hypere") {
+        // Extended Hyper-E: E10##h for 10^^^h (highest=2), E10###h for 10^^^^h (highest=3), etc.
+        if (highest <= 6) {
+          return "E10" + "#".repeat(highest) + (r0[highest] + 2);
+        }
         var hParts = [trimFixed(r0[0], precision)];
         for (var hi = 1; hi <= highest; hi++) hParts.push(String((r0[hi] || 0) + 1));
         return "E" + hParts.join("#");
@@ -247,14 +277,45 @@
         return new MetaNum(s);
       }
 
-      // 3. Hyper-E mode (e.g. "E100#2", "E10#10#10")
-      if (mode === "hypere" || (mode === "auto" && /^E[\d.]+#/.test(s))) {
+      // 3. Hyper-E mode (e.g. "E100#2", "E10##5", "E10###4", "E10#10#10")
+      if (mode === "hypere" || (mode === "auto" && /^E[\d.]+#+/.test(s))) {
+        var hm = /^E(\d+(?:\.\d+)?)(#+)(\d+(?:\.\d+)?)$/.exec(s);
+        if (hm) {
+          var hBase = Number(hm[1]);
+          var hHashes = hm[2].length;
+          var hVal = Number(hm[3]);
+          if (hHashes === 1) {
+            if (hBase === 10) return MetaNum.TEN.tetrate(hVal);
+            return MetaNum.fromComponents(1, Math.round(hVal), hBase);
+          }
+          // E10##h = 10{3}h, E10###h = 10{4}h, ...
+          return MetaNum.from(hBase).arrow(hHashes + 1)(hVal);
+        }
         return MetaNum.fromHyperE(s);
       }
 
-      // 4. BEAF mode
-      if (mode === "beaf") {
-        return MetaNum.fromBeaf(s);
+      // 4. BEAF mode (e.g. "{10, 500}", "{10, 5, 3}", "{10, 4, 1, 2}", "{10, 500}⁻¹")
+      if (mode === "beaf" || (mode === "auto" && /^-?\{[\d.,\s]+\}(?:⁻¹)?$/.test(s))) {
+        var bNeg = s[0] === "-";
+        var bBody = bNeg ? s.slice(1) : s;
+        var bRec = bBody.slice(-2) === "⁻¹";
+        if (bRec) bBody = bBody.slice(0, -2);
+        var inner = bBody.slice(1, -1).split(",").map(function (p) { return Number(p.trim()); });
+        var bOut;
+        if (inner.length === 1) {
+          bOut = MetaNum.from(inner[0]);
+        } else if (inner.length === 2) {
+          bOut = MetaNum.from(inner[0]).pow(inner[1]);
+        } else if (inner.length === 3) {
+          bOut = MetaNum.from(inner[0]).arrow(inner[2])(inner[1]);
+        } else if (inner.length === 4 && inner[2] === 1 && inner[3] === 2) {
+          // {a, b, 1, 2} = a{ω+1}b (expande)
+          bOut = MetaNum.from(inner[0]).expande(inner[1]);
+        } else {
+          bOut = MetaNum.fromBeaf(s);
+        }
+        if (bRec) bOut = bOut.rec();
+        return bNeg ? bOut.neg() : bOut;
       }
 
       // 5. Extended arrow mode (e.g. "10{3}5")

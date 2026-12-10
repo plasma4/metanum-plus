@@ -1,0 +1,133 @@
+"use strict";
+
+const assert = require("assert");
+const MetaNum = require("./metanum-plus.js");
+const { createFormatter } = require("./metanum-format.js");
+const { toRank, megaLog, megaRoot, megaLevel } = require("./metanum-inverse.js");
+
+let passed = 0;
+let failed = 0;
+
+function check(name, fn) {
+  try {
+    fn();
+    passed++;
+  } catch (err) {
+    failed++;
+    console.error("FAIL |", name, "|", err.message);
+  }
+}
+
+// ── 1. Expanded Hyper-E & BEAF formatting & parsing ───────────────────────
+check("BEAF formatting and round-trip parsing across regimes", () => {
+  const fBeaf = createFormatter({ notation: "beaf", precision: 0 });
+  assert.strictEqual(fBeaf.format(42), "{42}");
+  assert.strictEqual(fBeaf.format(new MetaNum("1e500")), "{10, 500}");
+  assert.strictEqual(fBeaf.format(MetaNum.TEN.pow(-500)), "{10, 500}⁻¹");
+  assert.strictEqual(fBeaf.format(new MetaNum("F100")), "{10, 100, 2}");
+  assert.strictEqual(fBeaf.format(new MetaNum("G10")), "{10, 10, 3}");
+
+  assert.ok(fBeaf.parse("{10, 500}", { mode: "beaf" }).eq("1e500"));
+  assert.ok(fBeaf.parse("{10, 500}⁻¹", { mode: "beaf" }).eq(MetaNum.TEN.pow(-500)));
+  assert.ok(fBeaf.parse("{10, 5, 3}", { mode: "beaf" }).eq(MetaNum.TEN.arrow(3)(5)));
+  assert.ok(fBeaf.parse("{10, 4, 1, 2}", { mode: "beaf" }).eq(MetaNum.TEN.expande(4)));
+});
+
+check("Hyper-E formatting and parsing (single & multi-hash)", () => {
+  const fHyp = createFormatter({ notation: "hypere", precision: 0 });
+  assert.strictEqual(fHyp.format(new MetaNum("1e500")), "E500");
+  assert.strictEqual(fHyp.format(new MetaNum("ee500")), "E500#2");
+  assert.strictEqual(fHyp.format(new MetaNum("F100")), "E10#100");
+  assert.strictEqual(fHyp.format(new MetaNum("G10")), "E10##10");
+
+  assert.ok(fHyp.parse("E10#5", { mode: "hypere" }).eq(MetaNum.TEN.tetrate(5)));
+  assert.ok(fHyp.parse("E10##5", { mode: "hypere" }).eq(MetaNum.TEN.arrow(3)(5)));
+  assert.ok(fHyp.parse("E10###4", { mode: "hypere" }).eq(MetaNum.TEN.arrow(4)(4)));
+});
+
+// ── 2. R-Space Rank Monotonicity ──────────────────────────────────────────
+check("toRank(x) is strictly increasing across all regimes", () => {
+  const ladder = [
+    new MetaNum("-1e500"),
+    new MetaNum(-100),
+    new MetaNum(-0.5),
+    MetaNum.ZERO,
+    new MetaNum("F100").rec(),
+    MetaNum.TEN.pow(-500),
+    new MetaNum(0.25),
+    MetaNum.ONE,
+    new MetaNum(10),
+    new MetaNum(1234.5),
+    new MetaNum("1e500"),
+    new MetaNum("ee500"),
+    new MetaNum("F10"),
+    new MetaNum("F100"),
+    new MetaNum("G5"),
+    new MetaNum("G10"),
+    MetaNum.GRAHAMS_NUMBER,
+    new MetaNum("1ε100")
+  ];
+  for (let i = 1; i < ladder.length; i++) {
+    const rPrev = toRank(ladder[i - 1]);
+    const rCurr = toRank(ladder[i]);
+    assert.ok(rCurr > rPrev, `toRank not strictly increasing at ${i}: ${rPrev} >= ${rCurr}`);
+  }
+});
+
+// ── 3. Unified Mega-Inverse (megaLog, megaRoot, megaLevel) ────────────────
+check("megaLog solves finite, fractional, and ordinal hyperop heights", () => {
+  const t1 = MetaNum.TEN.tetrate(5.5);
+  assert.ok(Math.abs(megaLog(t1, 10, 2).toNumber() - 5.5) < 1e-9);
+
+  const t2 = MetaNum.TEN.arrow(3)(4);
+  assert.ok(Math.abs(megaLog(t2, 10, 3).toNumber() - 4) < 1e-6);
+
+  const t3 = MetaNum.TEN.aperiote(5);
+  assert.ok(Math.abs(megaLog(t3, 10, "ω").toNumber() - 5) < 0.01);
+
+  const t4 = MetaNum.TEN.expande(4);
+  assert.ok(Math.abs(megaLog(t4, 10, "ω+1").toNumber() - 4) < 0.01);
+});
+
+check("megaRoot solves continuous real bases", () => {
+  const t = new MetaNum(3).tetrate(3);
+  assert.ok(Math.abs(megaRoot(t, 3, 2).toNumber() - 3) < 1e-6);
+
+  const tPow = new MetaNum(7.5).pow(4);
+  assert.ok(Math.abs(megaRoot(tPow, 4, 1).toNumber() - 7.5) < 1e-9);
+});
+
+check("megaLevel solves for hyperoperation level L (integer & fractional)", () => {
+  const t2 = MetaNum.TEN.arrow(2)(5);
+  assert.ok(Math.abs(megaLevel(t2, 10, 5).toNumber() - 2) < 1e-6);
+
+  const t3 = MetaNum.TEN.arrow(3)(4);
+  assert.ok(Math.abs(megaLevel(t3, 10, 4).toNumber() - 3) < 1e-4);
+
+  const tFrac = MetaNum.TEN.arrow(2.5)(4);
+  assert.ok(Math.abs(megaLevel(tFrac, 10, 4).toNumber() - 2.5) < 1e-3);
+});
+
+// ── 4. K01, K02, K04, K05 Guards in MetaNum+ ──────────────────────────────
+check("K01/K02/K04/K05 guards hold in MetaNum+", () => {
+  // K04: 1{L}b = 1 and 1.aperiote(b) = 1
+  assert.ok(new MetaNum(1).aperiote(20).eq(1));
+  assert.ok(new MetaNum(1).arrow(39)(39).eq(1));
+
+  // K02: fractional base in (2, 3) does not stack-overflow megote
+  const m25 = new MetaNum(2.5).megote(3);
+  assert.ok(!m25.isNaN() && m25.gt(10));
+
+  // K01: expande(4, 2.5) does not collapse to 10 and is > expande(3, 2.5)
+  const e4 = new MetaNum(4).expande(2.5);
+  const e3 = new MetaNum(3).expande(2.5);
+  assert.ok(e4.gt(10) && e4.gt(e3), `Expected expande(4,2.5) > expande(3,2.5), got ${e4} vs ${e3}`);
+
+  // K05: epsilonate(10, 1.5) is strictly < epsilonate(10, 2.5) (no collision)
+  const ep15 = new MetaNum(10).epsilonate(1.5);
+  const ep25 = new MetaNum(10).epsilonate(2.5);
+  assert.ok(ep15.lt(ep25), "epsilonate(10, 1.5) must be < epsilonate(10, 2.5)");
+});
+
+console.log(`MetaNum+ Round 4 tests: ${passed} passed, ${failed} failed`);
+if (failed > 0) process.exit(1);

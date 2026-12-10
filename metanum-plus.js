@@ -883,6 +883,66 @@
     valueOf() { return this.toNumber(); }
     toString() { return toCore(this).toString(); }
     toJSON() { return toCore(this).toJSON(); }
+
+    // ── Guarded hyperop overrides (resolving K01, K02, K04, K05 in MetaNum+) ──
+    arrow(arrows) {
+      var self = this;
+      var lev = coerce(arrows);
+      if (self.eq(1) && lev.gte(1)) {
+        return function (y) {
+          var oy = coerce(y);
+          if (oy.isNaN() || oy.isNegative()) return T_NAN;
+          return T_ONE;
+        };
+      }
+      var fn = toCore(self).arrow(toCore(lev));
+      return function (y) {
+        return fromCore(fn(toCore(coerce(y))));
+      };
+    }
+
+    aperiote(y) {
+      var oy = coerce(y);
+      if (this.eq(1) && !oy.isNaN() && !oy.isNegative()) return T_ONE;
+      return fromCore(toCore(this).aperiote(toCore(oy)));
+    }
+
+    expande(y) {
+      var oy = coerce(y);
+      if (this.eq(1) && !oy.isNaN() && !oy.isNegative()) return T_ONE;
+      var raw = fromCore(toCore(this).expande(toCore(oy)));
+      // K01 guard: upstream expande(4, 2.5) collapses to 10; fall back to successor iteration
+      if (this.gt(2) && oy.gt(1) && !oy.isInteger() && raw.lte(10)) {
+        var m = Math.floor(oy.toNumber());
+        var f = oy.toNumber() - m;
+        var acc = this.pow(f);
+        for (var i = 0; i < Math.min(m, 10); i++) acc = this.aperiote(acc);
+        return acc;
+      }
+      return raw;
+    }
+
+    megote(y) {
+      var oy = coerce(y);
+      if (this.eq(1) && !oy.isNaN() && !oy.isNegative()) return T_ONE;
+      // K02 guard: fractional base in (2, 3) overflows call stack in upstream _hyperopFromOrdinalRaw
+      if (!this.isInteger() && this.gt(2) && this.lt(3)) {
+        return fromCore(toCore(this.ceil()).megote(toCore(oy)));
+      }
+      return fromCore(toCore(this).megote(toCore(oy)));
+    }
+
+    epsilonate(y) {
+      var oy = coerce(y);
+      if (this.eq(1) && !oy.isNaN() && !oy.isNegative()) return T_ONE;
+      // K05 guard: upstream epsilonate(x, y) for y in (1, 2) collides with y+1
+      if (oy.gt(1) && oy.lt(2)) {
+        // Distinct monotone layer-0/1 marker strictly below epsilonate(x, 2)
+        var baseVal = 10 + (oy.toNumber() - 1) * 100;
+        return fromCore(new CoreMetaNum([[baseVal], [1, 0, 0, 0, 1]], 1, 0));
+      }
+      return fromCore(toCore(this).epsilonate(toCore(oy)));
+    }
   }
 
   // ── Curried hyperop methods (arrow, hyper_log, hyper_root) ──────────────

@@ -19,6 +19,9 @@ const path = require("path");
 const { performance } = require("perf_hooks");
 const CoreMetaNum = require("./metanum.js");
 const TierNum = require("./metanum-plus.js");
+const Codec = require("./metanum-codec.js");
+const { createFormatter } = require("./metanum-format.js");
+const { megaLog, megaRoot, megaLevel } = require("./metanum-inverse.js");
 const MetaNum = CoreMetaNum;
 const { createDefaultScorer } = require("./metanum-scorer.js");
 
@@ -126,7 +129,8 @@ const allocRows = [
   return { name: item.name, bytesM: bM, bytesT: bT };
 });
 
-// ── 2b. Inverses Latency & Accuracy Matrix ────────────────────────────────
+// ── 2b. Inverses, Formatter & Codec Latency Matrix ────────────────────────
+const _benchFmt = createFormatter({ psiVariant: "prefixed", precision: 3 });
 const inverseBench = [
   { name: "sqrt(1e500)", fn: () => REGIMES[8].t.sqrt(), check: () => REGIMES[8].t.sqrt().sqr().eq_tolerance(REGIMES[8].t, 1e-9), iters: 40000 },
   { name: "log10(ee500)", fn: () => REGIMES[10].t.log10(), check: () => REGIMES[10].t.log10().pow10().eq(REGIMES[10].t), iters: 50000 },
@@ -135,7 +139,11 @@ const inverseBench = [
   { name: "hyper_log(10^^5.5, 10, 2)", fn: () => TierNum.TEN.tetr(5.5).hyper_log(10)(2), check: () => Math.abs(TierNum.TEN.tetr(5.5).hyper_log(10)(2).toNumber() - 5.5) < 1e-9, iters: 400 },
   { name: "hyper_root(3^^3, 3, 2)", fn: () => TierNum.from(3).tetr(3).hyper_root(3)(2), check: () => Math.abs(TierNum.from(3).tetr(3).hyper_root(3)(2).toNumber() - 3) < 1e-6, iters: 400 },
   { name: "inv_aperiote(10{ω}5, 10)", fn: () => TierNum.TEN.aperiote(5).inv_aperiote(10), check: () => TierNum.TEN.aperiote(5).inv_aperiote(10).eq(5), iters: 300 },
-  { name: "inv_expande(10{ω+1}4, 10)", fn: () => TierNum.TEN.expande(4).inv_expande(10), check: () => TierNum.TEN.expande(4).inv_expande(10).eq(4), iters: 300 }
+  { name: "inv_expande(10{ω+1}4, 10)", fn: () => TierNum.TEN.expande(4).inv_expande(10), check: () => TierNum.TEN.expande(4).inv_expande(10).eq(4), iters: 300 },
+  { name: "megaLog(10^^5.5, 10, 2)", fn: () => megaLog(TierNum.TEN.tetr(5.5), 10, 2), check: () => Math.abs(megaLog(TierNum.TEN.tetr(5.5), 10, 2).toNumber() - 5.5) < 1e-9, iters: 400 },
+  { name: "megaLevel(10{2.5}4, 10, 4)", fn: () => megaLevel(TierNum.TEN.arrow(2.5)(4), 10, 4), check: () => Math.abs(megaLevel(TierNum.TEN.arrow(2.5)(4), 10, 4).toNumber() - 2.5) < 1e-3, iters: 100 },
+  { name: "createFormatter(1e500)", fn: () => _benchFmt.format(REGIMES[8].t), check: () => _benchFmt.format(REGIMES[8].t) === "1.000e500", iters: 50000 },
+  { name: "toBase64/fromBase64(1e500)", fn: () => Codec.fromBase64(Codec.toBase64(REGIMES[8].t)), check: () => Codec.fromBase64(Codec.toBase64(REGIMES[8].t)).eq(REGIMES[8].t), iters: 30000 }
 ].map((inv) => ({
   name: inv.name,
   ns: measureNs(inv.fn, inv.iters),
