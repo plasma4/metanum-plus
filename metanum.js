@@ -1361,6 +1361,21 @@
     if (xInf) return this.clone();
     if (oInf) return other.clone();
 
+    // Sub-unit * non-sub-unit: a * (1/b) = a / b. Must run before the
+    // EE_MAX_SAFE_INTEGER / layer saturation shortcuts so F100 * (1/F100) = 1
+    // and 1ε100 * (1/1ε100) = 1 instead of saturating to the huge operand.
+    var xSmall = isSmall(this);
+    var oSmall = isSmall(other);
+    if (xSmall !== oSmall && (!isSimple(this) || !isSimple(other))) {
+      if (xSmall) {
+        var xUnwrapped = this.clone(); xUnwrapped.sign = 1;
+        return other.div(xUnwrapped);
+      } else {
+        var oUnwrapped = other.clone(); oUnwrapped.sign = 1;
+        return this.div(oUnwrapped);
+      }
+    }
+
     // O(1) saturation above EE_MAX_SAFE_INTEGER (includes layer > 0, ordinal rows, F+)
     if (isBeyondEEMaxSafe(this) || isBeyondEEMaxSafe(other)) {
       if (this.layer > 0 || other.layer > 0) {
