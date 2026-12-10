@@ -70,7 +70,11 @@
       eLayer--;
     }
     if (eLayer === 1) {
-      if (mag >= -308 && mag <= MAX_E) {
+      // Strictly below MAX_E: log10(2^53 − 1) and log10(2^53) are the same
+      // double, so mag === MAX_E is a value above MAX_SAFE_INTEGER and must
+      // stay E-form. Turning it into the plain 10^MAX_E = 9007199254740982
+      // put 2^53 below 2^53 − 1.
+      if (mag >= -308 && mag < MAX_E) {
         var v = Math.pow(10, mag);
         if (v === 0) return T_ZERO;
         if (isFinite(v) && v >= 1e-308 && v <= MAX_SAFE_INTEGER) {
@@ -379,9 +383,17 @@
             return this.sign === 1 ? c0 : -c0;
           }
           if (this.eLayer === 1) {
-            var oE = Math.log10(oAbs);
-            if (this.mag === oE) return 0;
-            var c1 = this.mag > oE ? 1 : -1;
+            var c1;
+            if (oAbs >= 1e-308 && oAbs <= MAX_SAFE_INTEGER) {
+              // A plain double. An E-form value lies outside the plain range on
+              // one side or the other; comparing log10 instead made 2^53 equal
+              // to 2^53 − 1 (same log10 as a double) while cmp(MetaNum) said >.
+              c1 = this.mag < 0 ? -1 : 1;
+            } else {
+              var oE = Math.log10(oAbs);
+              if (this.mag === oE) return 0;
+              c1 = this.mag > oE ? 1 : -1;
+            }
             return this.sign === 1 ? c1 : -c1;
           }
           return this.sign === 1 ? 1 : -1;
@@ -728,7 +740,7 @@
       if (typeof other === "number") {
         if (other === 0) return this.isNaN() ? T_NAN : T_ONE;
         if (other === 1) return this.isNaN() ? T_NAN : this;
-        if (other === -1) return this.rec();
+        if (other === -1) return this.isZero() ? T_POS_INF : this.rec(); // 0^-1 = Infinity, as with an object exponent
         if (other === 2) return this.mul(this);
         if (this.tier === 0 && this.sign === 1 && isFinite(other) && isFinite(this.mag)) {
           if (this.eLayer === 0) {
@@ -770,7 +782,14 @@
     squareRoot() { return this.sqrt(); }
     cbrt() { return this.sign < 0 ? this.abs().pow(1 / 3).neg() : this.pow(1 / 3); }
     cubeRoot() { return this.cbrt(); }
-    root(other) { return this.pow(coerce(other).rec()); }
+    root(other) {
+      var o = coerce(other);
+      // A negative radicand follows the core: an odd integer degree gives the
+      // negative real root (root(-8, 3) = -2), anything else NaN. pow(1/n)
+      // alone sees a non-integer exponent and returned NaN for both.
+      if (this.isNegative() || o.isZero()) return fromCore(toCore(this).root(toCore(o)));
+      return this.pow(o.rec());
+    }
 
     // ── Rounding & Modulo ─────────────────────────────────────────────────
     floor() {
@@ -818,7 +837,7 @@
       var o = coerce(other);
       if (this.tier === 0 && o.tier === 0 && this.eLayer === 0 && o.eLayer === 0) {
         var a = this.toNumber(), b = o.toNumber();
-        if (b === 0) return T_NAN;
+        if (b === 0) return isNaN(a) ? T_NAN : T_ZERO; // x mod 0 = 0, as in the core
         return coerce(a % b);
       }
       return fromCore(toCore(this).mod(toCore(o)));

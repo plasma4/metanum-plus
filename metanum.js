@@ -1156,6 +1156,9 @@
 
     // O(1) saturation for EE+ / F+ / ordinal rows / layer > 0
     if (isBeyondEMaxSafe(this) || isBeyondEMaxSafe(other)) {
+      // layerDominant compares layers, not values: a sub-unit tower
+      // (1/ε, sign 2, layer > 0) would win over F100. The value >= 1 does.
+      if (isSmall(this) !== isSmall(other)) return (isSmall(this) ? other : this).clone();
       if (this.layer > 0 || other.layer > 0) {
         var domAdd = layerDominant(this, other);
         if (domAdd !== null) return domAdd.clone().normalize();
@@ -1382,6 +1385,14 @@
     // and 1ε100 * (1/1ε100) = 1 instead of saturating to the huge operand.
     var xSmall = isSmall(this);
     var oSmall = isSmall(other);
+    // Both sub-unit: (1/A) · (1/B) = 1 / (A·B), so the product of two tiny
+    // values is the tinier one (1/F100 · 1/G5 = 1/G5) instead of whatever the
+    // log path makes of two reciprocals.
+    if (xSmall && oSmall && (!isSimple(this) || !isSimple(other))) {
+      var xInvMul = this.clone(); xInvMul.sign = 1;
+      var oInvMul = other.clone(); oInvMul.sign = 1;
+      return xInvMul.mul(oInvMul).rec();
+    }
     if (xSmall !== oSmall && (!isSimple(this) || !isSimple(other))) {
       if (xSmall) {
         var xUnwrapped = this.clone(); xUnwrapped.sign = 1;
@@ -1494,6 +1505,25 @@
     if (xInf) return this.clone();
     if (oInf) return makeRaw([[0]], 1, 0);
 
+    // 0 / y = 0, before any branch that takes log10 of the operands
+    // (0 / F5 used to come out as 1/10).
+    if (xZero) return makeRaw([[0]], 1, 0);
+
+    // A sub-unit operand beyond plain doubles is handled through its
+    // reciprocal, so that only values >= 1 reach the saturation and log paths
+    // (log10 of 1/F100 has no plain form):
+    //   (1/A) / (1/B) = B / A      (1/A) / y = 1 / (A·y)      x / (1/B) = x · B
+    var xSmallDiv = isSmall(this);
+    var oSmallDiv = isSmall(other);
+    if ((xSmallDiv || oSmallDiv) && (!isSimple(this) || !isSimple(other))) {
+      var xInvDiv = this, oInvDiv = other;
+      if (xSmallDiv) { xInvDiv = this.clone(); xInvDiv.sign = 1; }
+      if (oSmallDiv) { oInvDiv = other.clone(); oInvDiv.sign = 1; }
+      if (xSmallDiv && oSmallDiv) return oInvDiv.div(xInvDiv);
+      if (xSmallDiv) return xInvDiv.mul(other).rec();
+      return this.mul(oInvDiv);
+    }
+
     if (isBeyondEEMaxSafe(this) || isBeyondEEMaxSafe(other)) {
       if (this.gt(other)) return this.clone();
       var logDiffHi = this.log10().sub(other.log10());
@@ -1503,7 +1533,6 @@
       return MetaNum.pow(MetaNum.TEN, logDiffHi);
     }
 
-    if (xZero) return makeRaw([[0]], 1, 0);
     if (isSimple(this) && isSimple(other)) {
       var nx = magnitudeOf(this);
       var ny = magnitudeOf(other);
@@ -1570,10 +1599,20 @@
       return MetaNum.NaN.clone();
     }
     if (isZeroFast(other)) return makeRaw([[1]], 1, 0);
-    if (isZeroFast(this)) return makeRaw([[0]], 1, 0);
+    // 0^y: 0 for y > 0, Infinity for y < 0 (was 0 for both).
+    if (isZeroFast(this)) {
+      return (other.sign === -1 || other.sign === -2) ? MetaNum.POSITIVE_INFINITY.clone() : makeRaw([[0]], 1, 0);
+    }
     if (isOneFast(this)) return makeRaw([[1]], 1, 0);
     if (isOneFast(other)) return this.clone();
-    if (isInfFast(this) || isInfFast(other)) return this.clone();
+    // Infinite operands (the base is positive here). This used to return the
+    // base whatever the exponent: 100^(−Infinity) = 100, 0.5^Infinity = 0.5.
+    if (isInfFast(this) || isInfFast(other)) {
+      var expNegInf = other.sign === -1 || other.sign === -2;
+      // Infinity^y, or x^(±Infinity) with x > 1, grows without bound for y > 0
+      var growsInf = isInfFast(this) || this.gt(MetaNum.ONE);
+      return growsInf !== expNegInf ? MetaNum.POSITIVE_INFINITY.clone() : makeRaw([[0]], 1, 0);
+    }
 
     // Fast path: 10^other for positive non-small other
     if (isTenFast(this) && other.sign === 1) {
@@ -1609,6 +1648,23 @@
       var powVal = Math.pow(this.toNumber(), other.toNumber());
       if (Number.isFinite(powVal) && Math.abs(powVal) <= MAX_SAFE_INTEGER && powVal !== 0) return new MetaNum(powVal);
     }
+    // Beyond plain doubles, reduce to a base >= 1 and a positive exponent, so
+    // the log path below never sees a reciprocal:
+    //   x^(−y) = 1 / x^y        (1/A)^y = 1 / A^y
+    if (!isSimple(this) || !isSimple(other)) {
+      if (other.sign === -1 || other.sign === -2) return this.pow(other.neg()).rec();
+      if (isSmall(this)) {
+        var baseInvPow = this.clone(); baseInvPow.sign = 1;
+        return baseInvPow.pow(other).rec();
+      }
+    }
+    // x^(1/B) with B >= x > 1 is at most x^(1/x), which is 1 for any x beyond
+    // plain doubles. The log path cannot see it once log10(x) is absorbed into
+    // x (G5^(1/G5) = 10^(G5/G5) = 10).
+    if (isSmall(other) && !isSimple(this)) {
+      var expInvPow = other.clone(); expInvPow.sign = 1;
+      if (expInvPow.gte(this)) return makeRaw([[1]], 1, 0);
+    }
     // For small exponents: 10^small approaches 1 from above
     if (isSimple(this) && isSimple(other) && isSmall(other)) {
       var smallPow = Math.pow(this.toNumber(), other.toNumber());
@@ -1632,6 +1688,9 @@
 
   P.exponential = P.exp = function () {
     if (this.isNaN()) return MetaNum.NaN.clone();
+    // exp(+Infinity) = Infinity, exp(−Infinity) = 0 (was e and 1/e: pow
+    // returned its base for any infinite operand).
+    if (this.isInfinite()) return this.sign < 0 ? makeRaw([[0]], 1, 0) : this.clone();
     if (this.sign === -1 || this.sign === -2) return this.abs().exp().rec();
     if (isSimple(this) && !isSmall(this)) {
       var ev = Math.exp(this.array[0][0]);
@@ -1661,21 +1720,41 @@
     var x = this.clone();
     other = new MetaNum(other);
     if (x.isNaN() || other.isNaN()) return MetaNum.NaN.clone();
-    if (x.isInfinite()) return x;
     if (other.eq(MetaNum.ZERO)) return MetaNum.POSITIVE_INFINITY.clone();
     if (x.sign === -1 || x.sign === -2) {
       if (other.mod(2).eq(MetaNum.ONE)) return x.abs().root(other).neg();
       return MetaNum.NaN.clone();
     }
+    // A negative degree is the reciprocal of the positive root: root(2, −1) =
+    // 1/2 (the plain branch below read |n| and returned 2).
+    if (other.sign === -1 || other.sign === -2) return x.root(other.neg()).rec();
+    if (x.isInfinite()) return x;
+    // A degree that is not a plain number (F100, 1/G5, …) has no closed form in
+    // the branches below, which returned x unchanged (root(7, G100) = 7).
+    // x^(1/n) through pow handles every size.
+    if (!isNumeric(other)) return x.pow(other.rec());
     if (isNumeric(x) && isNumeric(other)) {
       // magnitudeOf: a sub-unit x (sign 2) stores the reciprocal in r0, so
       // sqrt(0.25) must read 0.25, not the stored 4 (which gave 2).
-      return new MetaNum(Math.pow(magnitudeOf(x), 1 / magnitudeOf(other)));
+      var plainRoot = Math.pow(magnitudeOf(x), 1 / magnitudeOf(other));
+      // Out of double range (1.5^(1/1e-300) overflows, (1e-300)^(1/0.5)
+      // underflows): the pow path keeps the value.
+      if (isFinite(plainRoot) && plainRoot !== 0) return new MetaNum(plainRoot);
+      return x.pow(other.rec());
+    }
+    // Sub-unit radicand beyond plain doubles: root(1/A) = 1/root(A). The
+    // branches below read r0 as a value above 1 and returned a huge number.
+    if (isSmall(x)) {
+      var radicandInv = x.clone();
+      radicandInv.sign = 1;
+      return radicandInv.root(other).rec();
     }
     // Handle E^m format (iterated exponentiation levels)
     if (x.layer === 0 && x.array.length === 1 && x.array[0].length > 1 && isNumeric(other)) {
       var r0 = x.array[0];
-      var n = other.array[0][0];
+      // magnitudeOf: a sub-unit degree (0.00001, sign 2) stores its reciprocal,
+      // so reading r0 directly took the 100000th root instead of the power.
+      var n = magnitudeOf(other);
       // Tower-height encoded: root_n(10↑↑H) = 10^((10↑↑(H-1))/n). When H
       // exceeds double precision H-1 === H and the top exponent (10↑↑(H-1))
       // is so large that dividing by n is representation-level identity, so
@@ -1708,16 +1787,18 @@
         // U = 10^V', so U/n = 10^V'/n = 10^(V' - log10(n))  when V' is still a pure tower
         // Since m >= 3, we can subtract log10(n) from r0[0] at level m-2, but we only have
         // a flat r0; the best uniform approximation is to subtract log10(n) from the base.
+        //
+        // MetaNum+: V = E^m(a), so V^(1/n) = E^(m-1)(E(a)/n) = E^(m-2)(E(a) − log10 n)
+        // counted from the top. For m = 3 that is 10^10^(10^a − log10 n), i.e.
+        // a' = log10(10^a − log10 n); for m >= 4 the correction sits one more
+        // exponential down and vanishes in a double. Subtracting log10 n from a
+        // itself (the m = 2 rule) halves an exponent one level too low:
+        // sqrt(F5) came out as [[9999999999.69897, 3]] and sqrt(x)^2 != x.
         newR0 = r0.slice(0);
-        newR0[0] = r0[0] - Math.log10(n);
-        if (newR0[0] <= 0) {
-          // subtraction would collapse the bottom: try to unwrap one level instead
-          // approximate: reduce the level by 1 and replace r0[0] by (10^r0[0] / n) if computable
-          // if not computable, just keep the small value (log-scale effects dominate anyway)
-          var powVal2 = Math.pow(10, r0[0]);
-          if (isFinite(powVal2) && powVal2 / n > 0) {
-            newR0 = [powVal2 / n, m - 1];
-          }
+        if (m === 3) {
+          var innerPow = Math.pow(10, r0[0]);
+          var corrected = innerPow - Math.log10(n);
+          if (isFinite(innerPow) && corrected > 0) newR0[0] = Math.log10(corrected);
         }
       }
       var result = new MetaNum();
@@ -1747,9 +1828,13 @@
     // RECIPROCAL (e.g. 10^-324 → [[324,1]] sign 2). log10(1/|x|) = -log10(|x|),
     // and rec() unwraps the reciprocal back to the magnitude. Without this,
     // log10(10^-324) returned +324, so 10^-324 · 10^324 became 10^648.
-    if (this.sign === 2 &&
-        this.layer === 0 && this.array.length === 1 && this.array[0].length > 1) {
-      return this.rec().log10().neg();
+    // The same holds for every other sub-unit value (ordinal rows, layer > 0):
+    // those used to fall through and return themselves, a positive sub-unit
+    // number, where the answer is a huge negative one.
+    if (this.sign === 2) {
+      var unwrappedLog = this.clone();
+      unwrappedLog.sign = 1;
+      return unwrappedLog.log10().neg();
     }
     if (this.layer === 0 && this.array.length === 1 && this.array[0].length > 1) {
       var r0 = this.array[0];
@@ -1814,8 +1899,22 @@
     if (other.eq(MetaNum.ZERO)) return MetaNum.ZERO.clone();
     if (this.sign === -1 || this.sign === -2) return this.abs().mod(other.abs()).neg();
     if (other.sign === -1 || other.sign === -2) return this.mod(other.abs());
-    // Handle exponential format: mod(10^m, n) using modular exponentiation
-    if (this.layer === 0 && this.array.length === 1 && this.array[0].length > 1 && isNumeric(other)) {
+    // Both operands are positive from here on. A dividend below the divisor is
+    // its own remainder (1/F5 mod 2 = 1/F5).
+    if (this.lt(other)) return this.clone();
+    // Two plain doubles: the IEEE remainder is exact. x − ⌊x/y⌋·y is not
+    // (3 mod 0.00001 came out as −4.4e-16, 9007199254740991 mod 1.5 as 0).
+    if (isNumeric(this) && isNumeric(other)) {
+      var plainRem = magnitudeOf(this) % magnitudeOf(other);
+      if (isFinite(plainRem)) return new MetaNum(plainRem);
+    }
+    // Handle exponential format: mod(10^m, n) using modular exponentiation.
+    // Only for a plain E-form dividend 10^m and a divisor >= 1: the branch
+    // used to read any longer r0 (F5, or a sub-unit 1/F5) as 10^r0[0], and a
+    // sub-unit divisor 0.5 as its stored reciprocal 2.
+    if (this.sign === 1 && other.sign === 1 &&
+        this.layer === 0 && this.array.length === 1 &&
+        this.array[0].length === 2 && this.array[0][1] === 1 && isNumeric(other)) {
       var exp = this.array[0][0];
       var modVal = other.array[0][0];
       if (Number.isInteger(exp) && Number.isInteger(modVal) && modVal > 0) {
@@ -1830,7 +1929,12 @@
         return new MetaNum(result);
       }
     }
-    return this.sub(this.div(other).floor().mul(other));
+    var quotient = this.div(other);
+    // Past 2^53 the quotient has no unit digit, so the remainder has no digits
+    // either: return 0 rather than x − ⌊x/y⌋·y, which there is x itself
+    // (F100 mod 1/F100, 2 mod 1/G5) or float noise, and not below the divisor.
+    if (quotient.gt(MetaNum.MAX_SAFE_INTEGER)) return makeRaw([[0]], 1, 0);
+    return this.sub(quotient.floor().mul(other));
   };
   Q.modular = Q.mod = function (x, y) {
     return new MetaNum(x).mod(y);
@@ -6490,6 +6594,10 @@
 
   P.toJSON = function () {
     if (MetaNum.serializeMode === 0) {
+      // JSON has no NaN or Infinity: JSON.stringify writes both as null, and
+      // the two could not be told apart on the way back. Write them as strings.
+      if (this.isNaN()) return { sign: 1, array: [["NaN"]], layer: 0 };
+      if (this.isInfinite()) return { sign: this.sign < 0 ? -1 : 1, array: [["Infinity"]], layer: 0 };
       return {
         sign: this.sign,
         array: deepCloneArray(this.array),
@@ -6627,6 +6735,15 @@
     if (Array.isArray(input)) return MetaNum.fromArray(input);
     if (input instanceof MetaNum) return new MetaNum(input);
     if (!(input.array instanceof Array)) throw Error(invalidArgument + "Expected that property 'array' exists");
+    // Non-finite values as toJSON() writes them ("NaN" / "Infinity"), and the
+    // null that JSON.stringify used to leave in their place (read as NaN).
+    if (input.array.length === 1 && input.array[0] instanceof Array && input.array[0].length === 1) {
+      var only = input.array[0][0];
+      if (only === "NaN" || only === null) return MetaNum.NaN.clone();
+      if (only === "Infinity") {
+        return (typeof input.sign === "number" && input.sign < 0 ? MetaNum.NEGATIVE_INFINITY : MetaNum.POSITIVE_INFINITY).clone();
+      }
+    }
     var x = new MetaNum();
     x.array = deepCloneArray(input.array);
     x.sign = typeof input.sign === "number" ?

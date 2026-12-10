@@ -5509,6 +5509,9 @@ console.log("\n=== G10.47: huge * (1/huge) cancellation ===");
   var e500 = new MetaNum("1e500");
   var invE500 = e500.clone(); invE500.sign = 2;
   checkBool("G10.47 1e500 * 1e-500 == 1", e500.mul(invE500).eq(1), true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G10.50: toString() reciprocal form "<expr>⁻¹" parses back
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G10.50: toString() reciprocal form parses back ===");
@@ -5536,6 +5539,9 @@ console.log("\n=== G10.50: toString() reciprocal form parses back ===");
   checkBool("G10.50 format() small form parses (1.000F500\u207B\u00B9)", MetaNum("1.000F500\u207B\u00B9").eq(MetaNum("1/F500")), true);
   checkBool("G10.50 E- forms unchanged", MetaNum("1E-400").eq(MetaNum("1/1e400")) && MetaNum("E-1E500").eq(MetaNum("1/ee500")), true);
   checkBool("G10.50 BEAF reciprocal unchanged", MetaNum.fromBeaf("{10,320}\u207B\u00B9").eq(MetaNum("1e-320")), true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G10.51: x.format() under Node without a global MetaNum
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G10.51: format() under Node without a global MetaNum ===");
