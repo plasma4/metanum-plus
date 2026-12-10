@@ -5427,6 +5427,17 @@ console.log("\n=== G10.46: sub-unit + sub-unit addition ===");
   checkBool("G10.46 1e-500 + 1e-502 ≈ 1.01e-500", Math.abs(sum500.div(t500).toNumber() - 1.01) < 1e-6, true);
   var t1000 = MetaNum.TEN.pow(-1000);
   checkBool("G10.46 1e-500 + 1e-1000 saturates to 1e-500", t500.add(t1000).eq(t500) && t1000.add(t500).eq(t500), true);
+// G10.48: -Infinity sign, mod dividend sign, and isint(1.rec())
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.48: -Infinity sign, mod sign, isint(1.rec()) ===");
+(function () {
+  var ninf = new MetaNum(-Infinity);
+  checkBool("G10.48 new MetaNum(-Infinity).isNegative()", ninf.isNegative() && ninf.isInfinite() && ninf.toString() === "-Infinity", true);
+  checkBool("G10.48 mod(17, -5) == 2", new MetaNum(17).mod(-5).eq(2), true);
+  checkBool("G10.48 mod(-17, 5) == -2", new MetaNum(-17).mod(5).eq(-2), true);
+  checkBool("G10.48 mod(-17, -5) == -2", new MetaNum(-17).mod(-5).eq(-2), true);
+  checkBool("G10.48 isint(1.rec()) == true", new MetaNum(1).rec().isint(), true);
+  checkBool("G10.48 isint(0.5) == false", new MetaNum(0.5).isint(), false);
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
