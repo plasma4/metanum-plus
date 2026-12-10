@@ -2679,8 +2679,16 @@ var require_metanum = __commonJS({
       }
       __name(isSimple, "isSimple");
       function isTowerHeightEncoded(x) {
-        if (!(x.layer === 0 && x.array.length === 1 && x.array[0].length >= 3 && x.array[0][2] > 0)) return false;
+        if (!(x.layer === 0 && x.array.length === 1 && x.array[0].length >= 3)) return false;
         var r0 = x.array[0];
+        var hasHigher = false;
+        for (var i = 2; i < r0.length; i++) {
+          if (r0[i] > 0) {
+            hasHigher = true;
+            break;
+          }
+        }
+        if (!hasHigher) return false;
         return r0[1] > 0 || r0[0] > Math.log10(MAX_SAFE_INTEGER);
       }
       __name(isTowerHeightEncoded, "isTowerHeightEncoded");
@@ -3331,11 +3339,12 @@ var require_metanum = __commonJS({
               newR0[0] = r0[0] - Math.log10(n);
             }
           } else {
-            newR0 = r0.slice(0);
-            if (m === 3) {
-              var innerPow = Math.pow(10, r0[0]);
-              var corrected = innerPow - Math.log10(n);
-              if (isFinite(innerPow) && corrected > 0) newR0[0] = Math.log10(corrected);
+            var wVal = m === 3 ? Math.pow(10, r0[0]) : Infinity;
+            if (isFinite(wVal) && wVal < MAX_SAFE_INTEGER && wVal - Math.log10(n) > 0) {
+              newR0 = r0.slice(0);
+              newR0[0] = Math.log10(wVal - Math.log10(n));
+            } else {
+              return x.clone();
             }
           }
           var result = new MetaNum2();
@@ -4132,6 +4141,85 @@ var require_metanum = __commonJS({
         return { bottom: b(), repeation: array[ptr][1], arrows: array[ptr][0] };
       }
       __name(polarizeLike, "polarizeLike");
+      function fractionalHeightAboveCols(x, L, y) {
+        if (y < 1) return x.pow(y);
+        var xNum = x.toNumber();
+        var rows = [];
+        var lvl = L, z = y;
+        var budget = MetaNum2.maxRows - 2;
+        var res = null;
+        while (lvl > MetaNum2.maxCols) {
+          var n = Math.floor(z);
+          var f = Number((z - n).toPrecision(15));
+          if (f === 0 || f === 1) {
+            z = n + f;
+            break;
+          }
+          if (budget === 0) {
+            res = MetaNum2(10);
+            if (n - 1 > 0) rows.push([n - 1, lvl - 1]);
+            break;
+          }
+          if (n - 1 > 0) rows.push([n - 1, lvl - 1]);
+          z = Math.pow(xNum, f);
+          lvl -= 1;
+          budget--;
+        }
+        if (res === null) res = x.arrow(lvl)(z);
+        if (res.layer > 0) return res;
+        for (var i = rows.length - 1; i >= 0; i--) {
+          res = addOrdinalRow(res, rows[i][0], rows[i][1]);
+        }
+        return res.normalize();
+      }
+      __name(fractionalHeightAboveCols, "fractionalHeightAboveCols");
+      function applyLevelAboveColsOnce(X, L) {
+        if (X.layer > 0) return X.clone();
+        var top = 0, i;
+        for (i = 1; i < X.array.length; i++) {
+          var row = X.array[i];
+          if (!row || row.length < 2) return null;
+          if (row.length >= 3) return X.clone();
+          if (row[0] > 0 && row[1] > top) top = row[1];
+        }
+        if (top === 0) {
+          var r0 = X.array[0];
+          for (i = r0.length - 1; i >= 1; i--) {
+            if (r0[i] > 0) {
+              top = i;
+              break;
+            }
+          }
+        }
+        if (top > L) return X.clone();
+        var out = X.clone();
+        for (i = 1; i < out.array.length; i++) {
+          if (out.array[i].length === 2 && out.array[i][1] === L) {
+            out.array[i][0] = Math.min(out.array[i][0] + 1, MAX_SAFE_INTEGER);
+            return out.normalize();
+          }
+        }
+        if (out.array.length >= MetaNum2.maxRows) dropLowestRowExactly(out);
+        out.array.push([1, L]);
+        return out.normalize();
+      }
+      __name(applyLevelAboveColsOnce, "applyLevelAboveColsOnce");
+      function dropLowestRowExactly(x) {
+        var low = x.array[1], next = x.array[2];
+        if (!low || !next || low.length !== 2 || next.length !== 2) return;
+        var r0 = x.array[0];
+        var saturated = r0.length === MetaNum2.maxCols && r0[0] === 1e10 && low[1] === MetaNum2.maxCols;
+        for (var i = 1; saturated && i < r0.length; i++) if (r0[i] !== 8) saturated = false;
+        var d = low[0] + (saturated ? 2 : 1);
+        x.array.splice(1, 1);
+        if (next[1] === low[1] + 1 && d <= 10) {
+          x.array[0] = [d];
+          next[0] += 1;
+        } else {
+          x.array[0] = [10];
+        }
+      }
+      __name(dropLowestRowExactly, "dropLowestRowExactly");
       function compactSmoothValue(L, alpha) {
         var m = new MetaNum2({ sign: 1, layer: 0, array: [[1], [alpha, L - 1]] });
         return m.normalize();
@@ -4194,6 +4282,7 @@ var require_metanum = __commonJS({
           if (other.eq(MetaNum2.ONE)) return t.clone();
           if (t.eq(MetaNum2.ONE)) return MetaNum2.ONE.clone();
           if (other.eq(2)) {
+            if (t.eq(2)) return MetaNum2(4);
             var diagArrowsNum = arrows.toNumber();
             if (isFinite(diagArrowsNum) && diagArrowsNum >= 2 && diagArrowsNum <= MetaNum2.maxCols && canFastDiagonal(t)) {
               return diagonalChain(t, diagArrowsNum - 1);
@@ -4218,6 +4307,14 @@ var require_metanum = __commonJS({
           }
           var yNumPre = other.toNumber();
           var boundaryFractional = isFinite(yNumPre) && yNumPre !== Math.floor(yNumPre);
+          if (arrowsNum >= MetaNum2.maxCols && isSimple(t) && !isSmall(t) && t.toNumber() >= 2 && other.sign === 1) {
+            if (!isFinite(yNumPre) || yNumPre > MAX_SAFE_INTEGER) {
+              var onceMore = applyLevelAboveColsOnce(other, arrowsNum);
+              if (onceMore !== null) return onceMore;
+            } else if (boundaryFractional && arrowsNum > MetaNum2.maxCols && t.isint()) {
+              return fractionalHeightAboveCols(t, arrowsNum, yNumPre);
+            }
+          }
           var otherFiniteChain = other.layer === 0 && other.array.slice(1).every(function(rr) {
             return rr.length === 2;
           });
@@ -6601,6 +6698,10 @@ var require_metanum = __commonJS({
         var xNum = x.toNumber();
         if (!isFinite(xNum) || xNum < 1) xNum = 10;
         var r0 = [xNum, yNum];
+        if (x.sign === 1 && x.layer === 0 && x.array.length === 1 && x.array[0].length >= 2) {
+          r0 = x.array[0].slice();
+          if (r0.length === 2) r0[1] = Math.min(r0[1] + yNum, MAX_SAFE_INTEGER);
+        }
         return Q._layerMarker(r0, 1, [[1, 0, 1]]);
       };
       P.iteraperiate = P.itap = P.hw0w = function(y) {
@@ -6614,6 +6715,12 @@ var require_metanum = __commonJS({
         var yc = metaFiniteCount(y);
         if (yc <= MAX_SAFE_INTEGER) {
           return Q._iteraperiateFinite(x, y);
+        }
+        if (y.sign === 1 && y.layer === 0 && y.array.length === 1) {
+          var towerY = MetaNum2.TEN.clone().tetr(y);
+          if (towerY.layer === 0 && towerY.array.length === 1 && !towerY.isNaN()) {
+            return Q._layerMarker(towerY.array[0], 1, [[1, 0, 1]]);
+          }
         }
         var v = y.clone();
         if (v.layer < 1) v.layer = 1;
@@ -7838,7 +7945,7 @@ var require_metanum = __commonJS({
         x.sign = 1;
         x.layer = 0;
         var s = input.trim();
-        s = s.replace(/(\d),(?=\d)/g, "$1");
+        if (s.indexOf("[") === -1) s = s.replace(/(\d),(?=\d)/g, "$1");
         if (s === "" || s === "0") {
           return x;
         }
@@ -8199,17 +8306,17 @@ var require_metanum = __commonJS({
               return x.normalize();
             }
           }
-          var chainMatch = rem.match(/^((?:[A-Z][a-z]+)*)((?:(?:[A-Z]+\^\d+|\d+Aa\d+)\s+)+)([A-Z]*)(\d+(?:\.\d+)?)\s*$/);
+          var chainMatch = rem.match(/^((?:[A-Z][a-z]+(?:\^\d+)?\s*)*)((?:(?:[A-Z]+(?:\^\d+)?|\d+Aa\d+)\s+)+)([A-Z]*)(\d+(?:\.\d+)?(?:[Ee][+-]?\d+)?)\s*$/);
           if (chainMatch) {
             var chainOk = true;
             var chainFin = {};
-            var chainTokRe = /([A-Z]+)\^(\d+)|(\d+)Aa(\d+)/g;
+            var chainTokRe = /(\d+)Aa(\d+)|([A-Z]+)(?:\^(\d+))?/g;
             var chainTokM;
             while ((chainTokM = chainTokRe.exec(chainMatch[2])) !== null) {
               var cLevel, cCount;
-              if (chainTokM[1] !== void 0) {
-                var cLetters = chainTokM[1];
-                cCount = parseInt(chainTokM[2], 10);
+              if (chainTokM[3] !== void 0) {
+                var cLetters = chainTokM[3];
+                cCount = chainTokM[4] !== void 0 ? parseInt(chainTokM[4], 10) : 1;
                 for (var cli = 0; cli < cLetters.length; cli++) {
                   var clLevel = cLetters.charCodeAt(cli) - 68;
                   if (clLevel < 1 || clLevel > 99) {
@@ -8220,8 +8327,8 @@ var require_metanum = __commonJS({
                 }
                 if (!chainOk) break;
               } else {
-                cLevel = parseInt(chainTokM[4], 10);
-                cCount = parseInt(chainTokM[3], 10);
+                cLevel = parseInt(chainTokM[2], 10);
+                cCount = parseInt(chainTokM[1], 10);
                 if (cLevel < 1 || cLevel > 99) {
                   chainOk = false;
                   break;
@@ -8244,15 +8351,16 @@ var require_metanum = __commonJS({
                   x.array[0][ckey] = (x.array[0][ckey] || 0) + chainFin[ckey];
                 }
                 var chainOrd = chainMatch[1] || "";
-                var chainOrdRe = /[A-Z][a-z]+/g;
+                var chainOrdRe = /([A-Z][a-z]+)(?:\^(\d+))?/g;
                 var chainOrdM;
                 var chainGroups = [];
                 while ((chainOrdM = chainOrdRe.exec(chainOrd)) !== null) {
-                  var ctk = chainOrdM[0];
+                  var ctk = chainOrdM[1];
+                  var ctkCount = chainOrdM[2] !== void 0 ? parseInt(chainOrdM[2], 10) : 1;
                   if (chainGroups.length > 0 && chainGroups[chainGroups.length - 1].token === ctk) {
-                    chainGroups[chainGroups.length - 1].count++;
+                    chainGroups[chainGroups.length - 1].count += ctkCount;
                   } else {
-                    chainGroups.push({ token: ctk, count: 1 });
+                    chainGroups.push({ token: ctk, count: ctkCount });
                   }
                 }
                 var chainRows = [];
