@@ -1288,6 +1288,19 @@
     var q = n ? other : x;
     var t;
 
+    // Two sub-unit values with the smaller one below the E range
+    // (1/F100 − 1/G5): the larger one is the result. The q.div(p) test below
+    // cannot see this, since log10 of such a reciprocal has no plain form,
+    // and every branch was skipped (sub returned undefined).
+    if (isSmall(p) && isSmall(q)) {
+      var pInv = p.clone();
+      pInv.sign = 1;
+      if (pInv.gt(MetaNum.E_MAX_SAFE_INTEGER)) {
+        t = q.clone();
+        return n ? t.neg() : t;
+      }
+    }
+
     if (q.gt(MetaNum.E_MAX_SAFE_INTEGER) || q.div(p).gt(MetaNum.MAX_SAFE_INTEGER)) {
       t = q.clone();
       t = n ? t.neg() : t;
