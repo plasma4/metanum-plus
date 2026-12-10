@@ -1,51 +1,45 @@
 # MetaNum+ (`metanum-plus`)
 
-A high-performance, feature-rich fork of **[MetaNum](https://github.com/dlsdl/metanum)** supporting numbers up to $f_{\varepsilon_0}(9 \times 10^{15})$ (and reciprocals down to $1 / f_{\varepsilon_0}(9 \times 10^{15})$).
+A faster, expanded fork of [MetaNum](https://github.com/dlsdl/metanum) for working with huge numbers up to $`f_{\varepsilon_0}(9 \times 10^{15})`$ and tiny numbers down to $`1 / f_{\varepsilon_0}(9 \times 10^{15})`$.
 
-> **Attribution & Naming**: Based on [MetaNum](https://github.com/dlsdl/metanum) by **dlsdl**, with substantial contributions from **Pixel5222**, **MarchBeta2087**, and **zwork**.
-> The JavaScript class/type remains **`MetaNum`** (`MetaNum.name === "MetaNum"`); **"MetaNum+"** is project branding only.
+Based on [MetaNum](https://github.com/dlsdl/metanum) by dlsdl (with major contributions from Pixel5222, MarchBeta2087, and zwork). See the [original MetaNum repository](https://github.com/dlsdl/metanum) for full core documentation, math specs, and upstream fixes.
 
----
+Note: This fork was built with substantial AI assistance.
 
-## Differences vs. Base MetaNum
+## What's Different from Base MetaNum
 
-| Area | Base `MetaNum` (`dlsdl/metanum` v2.2.1) | **MetaNum+** (`plasma4/metanum-plus`) |
+| Feature | Base MetaNum | MetaNum+ |
 |---|---|---|
-| **Internal Architecture** | Always allocates 2D `array[][]` + `sign` + `layer` | **2-Tier Flat Engine**: Tier 0 uses flat monomorphic `f64` fields `(tier, sign, eLayer, mag, inner: null)` up to `F(9e15)` with **0 array allocations**; seamlessly promotes/demotes to Tier 1 (`CoreMetaNum`) for `> F(9e15)`, finite arrows $k \ge 3$, ordinal rows, and `layer >= 1` |
-| **Game-Loop Speed** | ~240 ns/tick (with PR #56) / >2,000 ns (v2.2.1) | **~85 ns/tick** in V8 (**5×–19× faster than `break_eternity.js`**, **14×–259× faster than `omega_num.js`**); verified fast in Firefox (SpiderMonkey) & Safari (JavaScriptCore) |
-| **GC Pressure** | Allocates on every saturation (`TERR3 + TERR3`: 962 B/op) | **0 B/op** on Tier-0 and Tier-1 saturation (`1e500 + 1234`, `F100 + ee500`, `TERR3 + TERR3`, `1ε100 + F100`) and zero-alloc raw-number fast paths (`x.mul(1.05)`) |
-| **API Parity** | Core MetaNum methods | Full **BreakEternity / OmegaNum parity** (`isPos`, `isNeg`, `isInt`, `isZero`, `sgn`, `log2`, `pLog10`, `absLog10`, `pow10`, `pow_base`, `sqr`, `clamp*`, `cmpabs`, `minabs`, `maxabs`, `fromMantissaExponent`, `fromComponents`, `fromValue_noAlloc`, trig & hyperbolic `sin`–`atanh`) + all ~470 core methods |
-| **Compiled Formatter & Parser** | `format-metanum.js` | **`createFormatter(config)`** (~51 ns/op for `1e500`): custom suffixes, PsiCubed `'prefixed'` / `'lazy'` / `'rle'` (`G{n}` only for $n \ge 4$; `G`/`GG`/`GGG` for $n \le 3$), bidirectional **Hyper-E** & **BEAF**, `fullPrecision`, disambiguated `parse(str, { mode })` |
-| **Lossless Codecs** | Lossy `toString()` at high arrow $k \ge 23$; verbose JSON | **`metanum-codec.js`**: 100% lossless `toCanonicalString`/`fromCanonicalString` (`M0:`/`M1:`), compact `toBinary`/`fromBinary` (10 bytes for `1e500`), and `toBase64`/`fromBase64` |
-| **Ordinal Hierarchies** | Core Hardy / BEAF helpers | **`metanum-ordinals.js`**: Bidirectional `formatHierarchy` & `parseHierarchy` for **FGH** ($f_\alpha(n)$), **Hardy** ($H_\alpha(n)$), and **SGH** ($g_\alpha(n)$) in **ASCII**, **Unicode**, and **LaTeX**, plus Ordinal Markup/Pringles `maximize` & `hereditaryOrdinal` |
-| **Unified Inverses** | Bisection `hyper_log` (~105 µs) & slow fractional `arrow` | **`metanum-inverse.js`**: Continuous monotone R-space `toRank(x)`, `megaLog` (**4.3 µs**, 24× faster), `megaRoot`, and closed-form `megaLevel` (**380 µs**, 48× faster) |
-| **Number Scoring** | — | **`metanum-scorer.js`**: Piecewise continuous `createScorer(segments)` / `createDefaultScorer()` with contiguity & monotonicity checks + `fromScore(s)` inverse |
-| **Bug Fixes & Guards** | Open defects `K01`, `K02`, `K04`, `K05` + sub-unit bugs | Includes all **7 upstream PRs (#56–#62)** plus `K01`/`K02`/`K04`/`K05` guards in `MetaNum+` |
+| **Two-level storage** | Stores every number in a 2D array | Uses three simple numbers up to `F(9e15)` (`10^^9e15`), then switches to the full 2D ordinal array automatically for larger numbers |
+| **Speed** | ~240 ns per game tick (with PR #56) | ~85 ns per game tick in Chrome/Node (5x to 19x faster than `break_eternity.js`, 14x to 259x faster than `omega_num.js`), and tested fast in Firefox and Safari |
+| **Memory use** | Creates a new copy even when adding a tiny number to a huge one | Skips copying when the smaller number makes no difference (like `1e500 + 1234`, `F100 + ee500`, or `TERR3 + TERR3`), saving memory |
+| **Extra helper methods** | Core MetaNum methods | Adds common methods from BreakEternity and OmegaNum (`isPos`, `isNeg`, `isInt`, `isZero`, `sgn`, `log2`, `pLog10`, `pow10`, `sqr`, `clamp`, `sin` through `atanh`, and more) alongside all core MetaNum methods |
+| **Custom formatter and parser** | `format-metanum.js` | `createFormatter(config)` for custom suffixes, PsiCubed styles (`prefixed`, `lazy`, and run-length `G{n}` when $`n \ge 4`$), Hyper-E, BEAF, and parsing back from each format |
+| **Exact save formats** | `toString()` loses detail past high arrow levels ($`k \ge 23`$) | `metanum-codec.js` saves and loads any number with zero data loss as a canonical string, raw bytes (10 bytes for `1e500`), or Base64 |
+| **Hierarchy reading and parsing** | Core Hardy and BEAF helpers | `metanum-ordinals.js` converts to and from FGH ($`f_\alpha(n)`$), Hardy ($`H_\alpha(n)`$), and SGH ($`g_\alpha(n)`$) in ASCII, Unicode, or LaTeX, plus Ordinal Markup `maximize` and `hereditaryOrdinal` |
+| **Faster inverses** | Slower search for `hyper_log` (~105 µs) and fractional arrows | `metanum-inverse.js` adds `megaLog` (4.3 µs), `megaRoot`, and `megaLevel` (380 µs, 48x faster) |
+| **Number scoring** | Not included | `metanum-scorer.js` maps any range of huge numbers onto a smooth regular score (useful for progress bars, balancing, and testing) |
+| **Bug fixes** | Includes some open edge-case bugs (`K01`, `K02`, `K04`, `K05`, sub-unit math) | Includes all 7 upstream fix/speed PRs (#56 through #62) plus safeguards for `K01`, `K02`, `K04`, and `K05` |
 
----
+## Minimum JavaScript Version
 
-## Minimum ECMAScript Version
+- **ES2015 (ES6)** is required (`class`, `Map`, typed arrays, `Number.isInteger`, and ES2015 `Math` functions).
+- Works in **Node.js 6+**, **Chrome 49+**, **Firefox 45+**, **Safari 10+**, and **Edge 14+**.
+- **ES2020** is only needed if you call `MetaNum.fromBigInt(...)`.
 
-- **Minimum target: ES2015 (ES6)**
-  - Uses `class`, `Map`, `Uint8Array` / `Float64Array` / `DataView`, `Number.isInteger`, and ES2015 `Math.*` (`log10`, `log2`, `expm1`, `trunc`, `sinh`/`cosh`/`tanh`/`asinh`/`acosh`/`atanh`).
-  - Zero ES2016+ syntax (`**`, `?.`, `??`, `Array.prototype.includes`, `async`/`await`, BigInt literals `1n`).
-  - Compatible with **Node.js ≥ 6**, **Chrome ≥ 49**, **Firefox ≥ 45**, **Safari ≥ 10**, and **Edge ≥ 14**.
-- **Optional ES2020**: Only required if you explicitly call `MetaNum.fromBigInt(bigintVal)`.
+## Prebuilt Files and Usage
 
----
+Ready-to-use single-file builds are in `dist/` (rebuild anytime with `npm run build`):
 
-## Bundle Variants & Usage
-
-Prebuilt bundles live in `dist/` (rebuilt via `npm run build`):
-
-| File | Format | Size | Use Case |
+| File | Type | Size | When to use |
 |---|---|---:|---|
-| `dist/metanum-plus.min.js` | Classic `<script>` / UMD (minified) | ~226 KB | Drop-in browser `<script>` or CommonJS |
-| `dist/metanum-plus.js` | Classic `<script>` / UMD | ~510 KB | Readable single-file UMD bundle |
-| `dist/metanum-plus.min.mjs` | ES Module (minified) | ~226 KB | `<script type="module">` or modern bundlers |
-| `dist/metanum-plus.mjs` | ES Module | ~488 KB | Readable ESM bundle with named exports |
+| `dist/metanum-plus.min.js` | Single `<script>` (minified) | ~226 KB | Drop-in browser `<script>` tag or Node `require` |
+| `dist/metanum-plus.js` | Single `<script>` (readable) | ~510 KB | Same as above, unminified for debugging |
+| `dist/metanum-plus.min.mjs` | ES Module (minified) | ~226 KB | `<script type="module">` or modern `import` |
+| `dist/metanum-plus.mjs` | ES Module (readable) | ~488 KB | Same as above, unminified |
 
 ### Browser (`<script>`)
+
 ```html
 <script src="dist/metanum-plus.min.js"></script>
 <script>
@@ -55,7 +49,8 @@ Prebuilt bundles live in `dist/` (rebuilt via `npm run build`):
 </script>
 ```
 
-### Browser / Node ES Module (`<script type="module">`)
+### Browser or Node ES Module (`<script type="module">`)
+
 ```js
 import MetaNum, {
   createFormatter,
@@ -73,41 +68,35 @@ console.log(formatHierarchy(a, { hierarchy: "hh", style: "unicode" })); // "H_{�
 console.log(parseHierarchy("H_{ω³}(100)").eq(a)); // true
 ```
 
-### Node.js CommonJS
+### Node.js (`require`)
+
 ```js
-const MetaNum = require("./index.js"); // loads unified MetaNum + all modules
-// Or load upstream-clean core only:
-const CoreMetaNum = require("./metanum.js");
+const MetaNum = require("./index.js"); // Full MetaNum+ with all modules
+const CoreMetaNum = require("./metanum.js"); // Core engine only
 ```
 
----
+## Included Files
 
-## Modules
-
-- **`metanum.js`**: Upstream-clean core engine (all 7 upstream PRs #56–#62 applied).
-- **`metanum-plus.js`**: Unified 2-tier `class MetaNum`, BreakEternity/OmegaNum parity, Tier-1 zero-GC saturation, fast cached fractional `arrow`, `K01`/`K02`/`K04`/`K05` guards.
-- **`metanum-scorer.js`**: `createScorer(segments, opts)` and `createDefaultScorer()`.
-- **`metanum-codec.js`**: Lossless `toCanonicalString`/`fromCanonicalString`, `toBinary`/`fromBinary`, `toBase64`/`fromBase64`.
-- **`metanum-format.js`**: Compiled `createFormatter(config)` + bidirectional Hyper-E / BEAF / PsiCubed / suffix parser.
-- **`metanum-ordinals.js`**: Bidirectional FGH / Hardy / SGH formatter & parser (ASCII, Unicode, LaTeX) + `maximize` & `hereditaryOrdinal`.
-- **`metanum-inverse.js`**: Continuous monotone `toRank(x)` + R-space `megaLog`, `megaRoot`, and closed-form `megaLevel`.
-- **`bench-matrix.js`**: 16×16 OKLCH latency, GC (`bytes/op`), precision, parity, `TERR3` variants, and complex-op benchmark report generator.
-- **`bench-browser.html`**: Cross-browser ES6 `class` vs. prototype harness.
-
----
+- `metanum.js`: Core MetaNum engine with upstream PRs #56 through #62 applied.
+- `metanum-plus.js`: Fast two-level `MetaNum` engine with extra helper methods, fast saturation, and bug guards.
+- `metanum-scorer.js`: Smooth number-to-score converter (`createScorer`, `createDefaultScorer`).
+- `metanum-codec.js`: Exact, lossless text, binary, and Base64 save/load helpers.
+- `metanum-format.js`: Fast custom formatter and parser (`createFormatter`, `parseNotation`).
+- `metanum-ordinals.js`: FGH, Hardy, and SGH formatting/parsing (ASCII, Unicode, LaTeX) plus Ordinal Markup `maximize`.
+- `metanum-inverse.js`: Fast hyperoperation inverses (`toRank`, `megaLog`, `megaRoot`, `megaLevel`).
+- `bench-matrix.js`: Performance, memory, and accuracy test matrix generator.
+- `bench-browser.html`: Simple browser benchmark page for Chrome, Firefox, and Safari.
 
 ## Scripts
 
 ```bash
-npm run build      # Rebuild dist/metanum-plus.{js,min.js,mjs,min.mjs}
-npm run test:plus  # Run MetaNum+ module & parity test suites
-npm test           # Run full upstream MetaNum regression suite (test_mixed.js)
-npm run test:all   # Run all MetaNum+ and core regression tests
-npm run bench      # Run 16x16 OKLCH performance & GC matrix
+npm run build      # Rebuild all files in dist/
+npm run test:plus  # Run MetaNum+ tests
+npm test           # Run core MetaNum test suite (test_mixed.js)
+npm run test:all   # Run all tests
+npm run bench      # Run the performance and accuracy matrix
 ```
-
----
 
 ## License
 
-MIT — see [LICENSE](./LICENSE).
+MIT. See [LICENSE](./LICENSE).
