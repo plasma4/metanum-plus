@@ -71,10 +71,10 @@ Ready-to-use single-file builds are in `dist/` (rebuild anytime with `npm run bu
 
 | File | Type | Size | When to use |
 |---|---|---:|---|
-| `dist/metanum-plus.min.js` | Single `<script>` (minified) | ~232 KB | Drop-in browser `<script>` tag or Node `require` |
-| `dist/metanum-plus.js` | Single `<script>` (readable) | ~523 KB | Same as above, unminified for debugging |
-| `dist/metanum-plus.min.mjs` | ES Module (minified) | ~233 KB | `<script type="module">` or modern `import` |
-| `dist/metanum-plus.mjs` | ES Module (readable) | ~501 KB | Same as above, unminified |
+| `dist/metanum-plus.min.js` | Single `<script>` (minified) | ~234 KB | Drop-in browser `<script>` tag or Node `require` |
+| `dist/metanum-plus.js` | Single `<script>` (readable) | ~527 KB | Same as above, unminified for debugging |
+| `dist/metanum-plus.min.mjs` | ES Module (minified) | ~235 KB | `<script type="module">` or modern `import` |
+| `dist/metanum-plus.mjs` | ES Module (readable) | ~505 KB | Same as above, unminified |
 
 ### Browser (`<script>`)
 
@@ -115,7 +115,7 @@ const CoreMetaNum = require("./metanum.js"); // Core engine only
 
 ## Included Files
 
-- `metanum.js`: Core MetaNum engine with upstream PRs #56 through #62 applied.
+- `metanum.js`: Core MetaNum engine: upstream `main` (through PR #55) with the open PRs #56 through #62 and the fixes listed above applied.
 - `metanum-plus.js`: Fast two-level `MetaNum` engine with extra helper methods, fast saturation, and bug guards.
 - `metanum-scorer.js`: Smooth number-to-score converter (`createScorer`, `createDefaultScorer`).
 - `metanum-codec.js`: Exact, lossless text, binary, and Base64 save/load helpers.
