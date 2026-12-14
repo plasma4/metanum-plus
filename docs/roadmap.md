@@ -11,6 +11,20 @@ committed). This page lists what is known and not yet done.
 - #66 (one spelling for sub-unit values past 2^53; `rec(rec(1e20)) < 5e19`) is open.
 - MetaNum+ already carries both fixes, so merging them upstream later is a no-op here.
 
+### Fixes written but never filed upstream
+
+Four branches from 2026-12-10 are pushed to the fork (plasma4/metanum) with no PR. All four bugs
+still reproduce on upstream `main`; MetaNum+ has its own fixes for each. They append tests at the same
+spot in `test_mixed.js` as #66, so file them **one at a time after #65 and #66 merge**: rebase each on
+`upstream/main`, renumber its G10.5x block, rerun on Node 22.
+
+| Branch | Bug on upstream `main` | Who files |
+|---|---|---|
+| `fix/zero-over-huge` | `0 / F5` is 0.1 (`1E-1`), and `0 mod` misbehaves through it | agent (correctness) |
+| `fix/format-in-node` | `require("./metanum.js")` then `x.format()` throws "MetaNum is not defined" | agent (correctness) |
+| `fix/tostring-reciprocal-parse` | `fromString(toString(1/F500))` is 0 ("E^498 10000000000⁻¹" is not parsed) | user (parser change) |
+| `fix/format-small-flag` | `format(x, p, true)` / `formatSmall` ignore the small flag since v2.1.2 | user (formatter change) |
+
 ## Open findings, not fixed
 
 1. **The parser accepts anything.** Unrecognised strings become 0: `"10^10"`, `"2^3"`, `"10{4}10"`,
