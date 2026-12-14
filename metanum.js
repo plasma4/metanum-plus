@@ -9196,6 +9196,8 @@
       return Q.BEAF.apply(null, args);
     }
     if (s.charAt(0) !== '{') return MetaNum.NaN.clone();
+    // toBeaf() writes zero as "{0}"; an entry inside an array is still >= 1
+    if (/^\{\s*0\s*\}$/.test(s)) return MetaNum.ZERO.clone();
     var out = parseArray(0);
     if (bad || pos !== s.length) return MetaNum.NaN.clone();
     if (reciprocal) out = out.rec();

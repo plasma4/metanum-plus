@@ -2750,6 +2750,9 @@ console.log("\n=== G4.6b toBeaf finite arrow levels ===");
   ok("fromBeaf('{10, {10, 100}, 2}') with spaces", MetaNum.fromBeaf("{10, {10, 100}, 2}").eq(new MetaNum("FE100")));
   ok("fromBeaf('{10,{10,100}') is NaN", MetaNum.fromBeaf("{10,{10,100}").isNaN());
   ok("fromBeaf('{10,,2}') is NaN", MetaNum.fromBeaf("{10,,2}").isNaN());
+  // zero: toBeaf() writes "{0}" and it reads back; 0 inside an array does not
+  ok("fromBeaf(MetaNum(0).toBeaf()).eq(0)", MetaNum(0).toBeaf() === "{0}" && MetaNum.fromBeaf("{0}").eq(0), MetaNum.fromBeaf("{0}").toString());
+  ok("fromBeaf('{10,0}') is NaN", MetaNum.fromBeaf("{10,0}").isNaN());
   ok("fromBeaf('{10,2}}') is NaN", MetaNum.fromBeaf("{10,2}}").isNaN());
 
   // the text orders the same way the values do (same level: by height)
