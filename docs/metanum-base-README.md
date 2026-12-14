@@ -53,7 +53,9 @@ const l = MetaNum.fromObject({ sign: 1, array: [[1, 2]], layer: 0 });
 const m = MetaNum.fromBigInt(10n ** 100n);
 
 // From Hyper-E notation
-const n = MetaNum.fromHyperE("EE100");
+const n = MetaNum.fromHyperE("EE100");            // 10^10^100
+const n2 = MetaNum.fromHyperE("E1#1#3");          // 10^^^3
+const n3 = MetaNum.fromHyperE("E100#100#100");    // any number of #-separated arguments
 ```
 
 ## Constants
@@ -617,6 +619,10 @@ new MetaNum(100).toFixed(2);               // "100.00"
 new MetaNum(100).toExponential(2);         // "1.00e+2"
 new MetaNum(100).toPrecision(3);           // "100"
 new MetaNum(100).toHyperE();               // "E2"
+new MetaNum("F100").toHyperE();            // "E1#100"            10^^100
+new MetaNum("FE100").toHyperE();           // "E1#(E100)"         10^^(10^100)
+new MetaNum("GGFF10").toHyperE();          // "E1#1#(E1#1#3)#2"   exact, reads back with fromHyperE()
+new MetaNum("GGFF10").toHyperE({ flat: true }); // "E1#1#1#3.4771212547196626"  one term, 10{4}h with a real h
 new MetaNum(100).toStringWithDecimalPlaces(4); // "100.0000"
 new MetaNum(100).toJSON();                 // {sign:1, array:[[100]], layer:0}
 new MetaNum(100).format();                 // letter notation (format-metanum.js), e.g. MetaNum.hardy(4166).format() → "2.397G5", optional args: format(precision, small)

@@ -241,6 +241,7 @@ var GATE_COUNTS = { fail: 0, error: 0 };
 //     G4.5  v2.0.2 hardy(n > 1e10) round 2
 //     G4.6  D02 toBeaf base preservation
 //     G4.6b toBeaf finite arrow levels
+//     G4.6c Hyper-E conversions
 //     G4.7  D03 toBeaf unrepresentable behavior
 //     G4.8  hardy base extension
 // G5  PLAIN FORMAT()
@@ -341,6 +342,7 @@ var GATE_COUNTS = { fail: 0, error: 0 };
 //     G4.5  v2.0.2 hardy(n > 1e10) round 2
 //     G4.6  D02 toBeaf base preservation
 //     G4.6b toBeaf finite arrow levels
+//     G4.6c Hyper-E conversions
 //     G4.7  D03 toBeaf unrepresentable behavior
 //     G4.8  hardy base extension
 // G5  PLAIN FORMAT()
@@ -2756,6 +2758,91 @@ console.log("\n=== G4.6b toBeaf finite arrow levels ===");
     if (!(asc[i - 1].lt(asc[i]) && (p.level < q.level || (p.level === q.level && p.height < q.height)))) mono = false;
   }
   ok("_arrowCoordinate is monotone over F10 < FE100 < FF10 < G10 < GF10 < GGFF10 < H10", mono);
+})();
+
+// ─────────────────────────────────────────────────────────────
+// Hyper-E: fromHyperE() reads what toHyperE() writes, and both cover every
+// finite arrow level (fromHyperE("EE100") used to be 10^100, "EEEE100" was
+// 10^^^100, and toHyperE() of 1e-320 overflowed the stack)
+// ─────────────────────────────────────────────────────────────
+console.log("\n=== G4.6c Hyper-E conversions ===");
+(function () {
+  // k leading E's are k applications of 10^
+  ok("fromHyperE('E100') = 10^100", MetaNum.fromHyperE("E100").eq(new MetaNum("1e100")));
+  ok("fromHyperE('EE100') = 10^10^100", MetaNum.fromHyperE("EE100").eq(MetaNum.fromArray([[100, 2]])),
+    MetaNum.fromHyperE("EE100").toString());
+  ok("fromHyperE('EEE100') = E^3 100", MetaNum.fromHyperE("EEE100").eq(MetaNum.fromArray([[100, 3]])));
+  ok("fromHyperE('EEEE100') = E^4 100", MetaNum.fromHyperE("EEEE100").eq(MetaNum.fromArray([[100, 4]])),
+    MetaNum.fromHyperE("EEEE100").toString());
+  ok("fromHyperE('E100#2') = fromHyperE('EE100')", MetaNum.fromHyperE("E100#2").eq(MetaNum.fromHyperE("EE100")));
+  ok("fromHyperE('E1#16') = 10^^16", MetaNum.fromHyperE("E1#16").eq(MetaNum.TEN.tetr(16)));
+
+  var exactVectors = [
+    ["E100", "E100"],
+    ["EE100", "EE100"],
+    ["E^4 100", "EEEE100"],
+    ["E^5 100", "E100#5"],
+    ["F16", "E1#16"],
+    ["F100", "E1#100"],
+    ["FE100", "E1#(E100)"],
+    ["FF10", "E1#1#3"],
+    ["G10", "E1#1#10"],
+    ["GF10", "E1#1#(E1#10)"],
+    ["GGFF10", "E1#1#(E1#1#3)#2"],
+    ["GE20", "E1#1#(E20)"],
+    ["H10", "E1#1#1#10"]
+  ];
+  exactVectors.forEach(function (p) {
+    var v = new MetaNum(p[0]), s = v.toHyperE();
+    eq(p[0] + ".toHyperE()", s, p[1]);
+    ok("fromHyperE(" + p[0] + ".toHyperE()).eq(" + p[0] + ")", MetaNum.fromHyperE(s).eq(v), s);
+  });
+  ok("GGFF10.toHyperE() is Hyper-E, not the letter spelling", !/[F-Z]/.test(new MetaNum("GGFF10").toHyperE()));
+
+  // the tower 3↑↑↑3 keeps its exact row: E a#k
+  var tri = MetaNum.BEAF(3, 3, 3);
+  ok("fromHyperE(BEAF(3,3,3).toHyperE()).eq(BEAF(3,3,3))", MetaNum.fromHyperE(tri.toHyperE()).eq(tri), tri.toHyperE());
+
+  // levels at or past maxCols
+  var a25 = MetaNum.arrow(10, 25, 3), s25 = a25.toHyperE();
+  eq("arrow(10,25,3).toHyperE()", s25, "E1" + new Array(24).join("#1") + "#3");
+  ok("fromHyperE(arrow(10,25,3).toHyperE()).eq(arrow(10,25,3))", MetaNum.fromHyperE(s25).eq(a25));
+  var a25f = MetaNum.arrow(10, 25, new MetaNum("F10"));
+  ok("fromHyperE(arrow(10,25,F10).toHyperE()).eq(arrow(10,25,F10))", MetaNum.fromHyperE(a25f.toHyperE()).eq(a25f), a25f.toHyperE());
+
+  // multi-argument Hyper-E
+  ok("E1#1#3 = 10^^^3", MetaNum.fromHyperE("E1#1#3").eq(MetaNum.arrow(10, 3, 3)));
+  ok("E1#1#1#10 = 10{4}10", MetaNum.fromHyperE("E1#1#1#10").eq(MetaNum.arrow(10, 4, 10)));
+  ok("E100#100#100 = F^99 E^100 100", MetaNum.fromHyperE("E100#100#100").eq(MetaNum.fromArray([[100, 100, 99]])),
+    MetaNum.fromHyperE("E100#100#100").toString());
+  ok("E100#100 < E100#100#100 < E100#100#100#100",
+    MetaNum.fromHyperE("E100#100").lt(MetaNum.fromHyperE("E100#100#100")) &&
+    MetaNum.fromHyperE("E100#100#100").lt(MetaNum.fromHyperE("E100#100#100#100")));
+  ok("E1#(E1#1#5)#3 = 10^^^8", MetaNum.fromHyperE("E1#(E1#1#5)#3").eq(MetaNum.arrow(10, 3, 8)));
+  ok("EE1#10 = 10^^11", MetaNum.fromHyperE("EE1#10").eq(MetaNum.TEN.tetr(11)));
+
+  // flat: one term for the whole value
+  var gg = new MetaNum("GGFF10"), sf = gg.toHyperE({ flat: true });
+  var mf = /^E1#1#1#(\d+\.\d+)$/.exec(sf);
+  ok("GGFF10 flat is E1#1#1#h", !!mf && Math.abs(Number(mf[1]) - (3 + Math.log10(3))) < 1e-9, sf);
+  var bf = MetaNum.fromHyperE(sf);
+  ok("fromHyperE(GGFF10 flat) is between 10{4}3 and 10{4}4",
+    bf.gt(MetaNum.arrow(10, 4, 3)) && bf.lt(MetaNum.arrow(10, 4, 4)), bf.toString());
+  eq("F100 flat", new MetaNum("F100").toHyperE({ flat: true }), "E1#100");
+
+  // sub-unit values: no stack overflow, and the reciprocal is marked
+  var tiny = MetaNum("1e-320"), st = null;
+  try { st = tiny.toHyperE(); } catch (e) { st = "THROWS " + e.message; }
+  eq("MetaNum('1e-320').toHyperE()", st, "E-320");
+  ok("fromHyperE('E-320').eq(1e-320)", MetaNum.fromHyperE("E-320").eq(tiny));
+  eq("MetaNum('-1e-320').toHyperE()", MetaNum("-1e-320").toHyperE(), "-E-320");
+  var rf = new MetaNum("F100").rec();
+  eq("(1/F100).toHyperE()", rf.toHyperE(), "E1#100⁻¹");
+  ok("fromHyperE('E1#100⁻¹').eq(1/F100)", MetaNum.fromHyperE("E1#100⁻¹").eq(rf));
+
+  // text that is not Hyper-E still goes to fromString
+  ok("fromHyperE('F100') = F100", MetaNum.fromHyperE("F100").eq(new MetaNum("F100")));
+  ok("fromHyperE('E^5 100') = E^5 100", MetaNum.fromHyperE("E^5 100").eq(new MetaNum("E^5 100")));
 })();
 
 // ─────────────────────────────────────────────────────────────

@@ -6872,9 +6872,27 @@
     return this.toString();
   };
 
-  P.toHyperE = function () {
-    if (this.sign === -1 || this.sign === -2) return "-" + this.abs().toHyperE();
+  // Hyper-E text.  With E a = 10^a, E a#b = E applied b times to a, and
+  // E a#b#c = E a#(E a#b#(c-1)), a leading run of ones selects the arrow level:
+  //   E1#h = 10^^h,   E1#1#h = 10^^^h,   E1#1#1#h = 10{4}h,  …
+  // and a trailing count applies that level's operation repeatedly:
+  //   E1#x#c = 10^^(10^^(…x)) with c applications,  E1#1#x#c likewise one level up.
+  // So a value made of finite arrow levels has an exact spelling:
+  //
+  //   toHyperE()                E100 → "E100",  EE100 → "EE100",  F100 → "E1#100"
+  //                             10^^(10^100)  → "E1#(E100)"
+  //                             GGFF10        → "E1#1#(E1#1#3)#2"
+  //   toHyperE({ flat: true })  one term E1#…#h for the whole value, h real:
+  //                             GGFF10 → "E1#1#1#3.4771212547196626" (= 10{4}h).
+  //                             h is a double, so this is the value to about 16
+  //                             significant digits of its top height.
+  //
+  // Both read back with fromHyperE().  A real height is the library's
+  // fractional-height rule, not part of Hyper-E.  A value with ordinal rows or
+  // a layer keeps the MetaNum spelling (toString()).
+  P.toHyperE = function (options) {
     if (this.isNaN()) return "NaN";
+    if (this.sign === -1 || this.sign === -2) return "-" + this.abs().toHyperE(options);
     if (this.isInfinite()) return "Infinity";
     if (isSimple(this)) {
       var v = magnitudeOf(this);   // sub-unit r0 holds the reciprocal
@@ -6882,34 +6900,45 @@
       // Ea means 10^a; drop the toFixed tail so E15 is not "E15.000000".
       return "E" + String(Number(Math.log10(v).toFixed(6)));
     }
+    var levels = finiteArrowLevels(this);
     // Hyper-E has no faithful compact form for ordinal rows / ε layers; keep
     // the exact MetaNum spelling instead of emitting a bogus E…#… chain.
-    if (this.layer > 0) return this.toString();
-    if (this.array.length === 1 && this.array[0].length >= 2) {
-      var row = this.array[0];
-      var a = row[0];
-      var k = row[1];
-      // A pure 10^ tower [a, k] (all higher entries are zero) is Ea#k.
-      // Canonicalise integer-height tetration to E1#n (10^^n), which is
-      // both shorter and round-trippable: 10^^16 = E1#16.
-      if (row.length === 2 && isFinite(k) && k === Math.floor(k) && k >= 1) {
-        var sl = this.slog();
-        if (sl.layer === 0 && sl.array.length === 1 &&
-            sl.array[0].length === 1) {
-          var n = sl.toNumber();
-          if (isFinite(n) && n === Math.floor(n) && n >= 1) {
-            return "E1#" + String(n);
-          }
-        }
-        // short towers stay in the ordinary E-prefix form (E16, EE16, …);
-        // longer ones use the compact argument form Ea#k.
-        if (k <= 4) return "E".repeat(k) + String(a);
-        return "E" + String(a) + "#" + String(k);
-      }
-      // rows with 10^^ / higher levels: no compact faithful form yet
-      return this.toString();
+    if (!levels || !levels.length) return this.toString();
+    var r0 = this.array[0];
+    // A sub-unit value stores its reciprocal: 10^-320 is r0 = [320, 1], "E-320".
+    // Past that, the reciprocal is spelled and marked "⁻¹", as toBeaf() does.
+    if (this.sign === 2) {
+      if (levels.length === 1 && levels[0][0] === 1 && levels[0][1] === 1) return "E-" + String(r0[0]);
+      var recip = this.clone();
+      recip.sign = 1;
+      return recip.toHyperE(options) + "\u207B\u00B9";
     }
-    return this.toString();
+    var flat = !!(options && options.flat);
+    var text = String(r0[0]);
+    function ones(n) { var o = ""; for (var i = 0; i < n; i++) o += "#1"; return o; }
+    // an argument that is itself an expression goes in parentheses
+    function arg(t) { return /^[0-9.]+(?:e[+-]?[0-9]+)?$/i.test(t) ? t : "(" + t + ")"; }
+    var top = walkArrowLevels(this, levels, function (lvl, cnt, u, exact) {
+      if (flat) return;
+      if (exact) {
+        // exactly 10{L}n: E1#1#…#n with L-1 hyperions (10^^16 = E1#16)
+        text = "E1" + ones(exact[0] - 2) + "#" + exact[1];
+      } else if (lvl === 1) {
+        // short towers stay in the ordinary E-prefix form (E16, EE16, …);
+        // longer ones use the argument form Ea#k.
+        if (cnt <= 4) { var es = ""; for (var k = 0; k < cnt; k++) es += "E"; text = es + text; }
+        else text = "E" + text + "#" + cnt;
+      } else {
+        // (10{lvl})^cnt applied to what is written so far
+        text = "E1" + ones(lvl - 2) + "#" + arg(text) + (cnt === 1 ? "" : "#" + cnt);
+      }
+    });
+    if (flat) {
+      if (top.exact) text = "E1" + ones(top.exact[0] - 2) + "#" + top.exact[1];
+      else if (levels.length === 1 && levels[0][0] === 1 && levels[0][1] === 1) text = "E" + text;
+      else text = "E1" + ones(top.level - 2) + "#" + String(top.height);
+    }
+    return text;
   };
 
   Q.fromNumber = function (input) {
@@ -7102,6 +7131,99 @@
     }
   };
 
+  // (10{L})^c applied to x: the level-L operation, c times
+  // (10{1}v = 10^v, 10{2}v = 10^^v, …).  c is a number or a MetaNum.
+  function applyArrowLevel(x, L, c) {
+    c = new MetaNum(c);
+    if (x.isNaN() || c.isNaN()) return MetaNum.NaN.clone();
+    if (c.eq(MetaNum.ZERO)) return x;
+    var cNum = plainNumericValue(c);              // null when c is structured
+    if (cNum !== null ? cNum < 0 : c.sign !== 1) return MetaNum.NaN.clone();
+    var cInt = cNum !== null && cNum === Math.floor(cNum);
+    if (x.sign !== 1) {
+      // below 1 or negative: only 10^ applies, and it lands at or above 1
+      if (L !== 1 || !cInt) return MetaNum.NaN.clone();
+      return applyArrowLevel(MetaNum.TEN.pow(x), 1, cNum - 1);
+    }
+    var levels = finiteArrowLevels(x);
+    var xTop = !levels ? Infinity : (levels.length ? levels[levels.length - 1][0] : 0);
+    var r0 = x.array[0], i;
+    // Exact: the count is the row entry at index L.
+    if (xTop <= L && cInt && L < MetaNum.maxCols && x.array.length === 1 && isFinite(r0[0])) {
+      var row = r0.slice(0);
+      while (row.length <= L) row.push(0);
+      row[L] += cNum;
+      return MetaNum.fromArray([row], 1, 0);
+    }
+    // A short count is applied one operation at a time, which is exact
+    // wherever x sits.
+    if (cInt && cNum <= 64) {
+      var v = x;
+      for (i = 0; i < cNum; i++) v = L === 1 ? MetaNum.TEN.pow(v) : MetaNum.arrow(MetaNum.TEN, L, v);
+      return v;
+    }
+    if (xTop <= L) {
+      // Through the height one level up: (10{L})^c(x) = 10{L+1}(c + H_{L+1}(x)).
+      var h;
+      if (!levels.length) h = arrowHeightOfNumber(L + 1, r0[0]);
+      else {
+        var top = walkArrowLevels(x, levels, function () {});
+        h = top.height;
+        for (i = top.level; i <= L; i++) {
+          var nh = 1 + arrowHeightOfNumber(i + 1, h);
+          if (nh === h) break;
+          h = nh;
+        }
+      }
+      return MetaNum.arrow(MetaNum.TEN, L + 1, c.add(h));
+    }
+    // x = 10{L+1}y with one application on top: (10{L})^c(x) = 10{L+1}(y + c)
+    if (xTop === L + 1 && x.array.length === 1 && r0[L + 1] === 1) {
+      return MetaNum.arrow(MetaNum.TEN, L + 1, MetaNum.fromArray([r0.slice(0, L + 1)], 1, 0).add(c));
+    }
+    // x is far above level L: the count only matters if it is larger still
+    return x.max(MetaNum.arrow(MetaNum.TEN, L + 1, c));
+  }
+
+  // E a1#a2#…#an for MetaNum arguments.
+  function evalHyperEChain(args) {
+    var n = args.length;
+    if (n === 1) {
+      // 10^-a as the reciprocal of 10^a: a double 10^-320 is subnormal
+      var a0 = plainNumericValue(args[0]);
+      return a0 !== null && a0 < 0 ? MetaNum.TEN.pow(-a0).rec() : MetaNum.TEN.pow(args[0]);
+    }
+    if (n === 2) return applyArrowLevel(args[0], 1, args[1]);
+    // E @#b#c = W^c(b) with W(x) = E @#x, and W is the level-(n-1) operation
+    // 10{n-1}x exactly when every argument before b is 1.
+    var L = n - 1, b = args[n - 2], c = args[n - 1], allOnes = true;
+    for (var i = 0; i < n - 2; i++) if (!args[i].eq(MetaNum.ONE)) { allOnes = false; break; }
+    if (allOnes) return applyArrowLevel(b, L, c);
+    // General arguments: apply W while the value is still a plain number (a
+    // few steps at most), after which W(x) is 10{n-1}x to within the
+    // representation and the rest of the count is applied at once.
+    var prefix = args.slice(0, n - 2), v = b, done = 0;
+    var cNum = isSimple(c) && c.sign === 1 ? c.array[0][0] : null;
+    if (cNum !== null) {
+      while (done < Math.floor(cNum) && done < 64 && isSimple(v)) {
+        v = evalHyperEChain(prefix.concat([v]));
+        done++;
+      }
+      if (v.isNaN()) return v;
+      return cNum - done > 0 ? applyArrowLevel(v, L, cNum - done) : v;
+    }
+    return applyArrowLevel(v, L, c);
+  }
+
+  // Reads Hyper-E text:
+  //   E100, EE100, EEE100          10^100, 10^10^100, …  (k E's = E100#k)
+  //   E100#2, E1#16, E1#5.5        E a#b: E applied b times to a (10^^16, 10^^5.5)
+  //   E1#1#3, E100#100#100         any number of #-separated arguments
+  //   E1#1#(E1#1#3)#2              an argument may be a parenthesised expression
+  //   E-320, E1#100⁻¹              10^-320, and the reciprocal of 10^^100
+  // A non-integer final argument is read with the library's fractional-height
+  // rule when the arguments before it are ones.  Text that is not Hyper-E is
+  // passed to fromString().
   Q.fromHyperE = function (input) {
     if (typeof input !== "string") throw Error(invalidArgument + "Expected String");
     var s = input.trim();
@@ -7116,31 +7238,52 @@
       x.sign = negateIt ? -1 : 1;
       return x;
     }
-    // Ea#b / E1#n (Hyper-E argument form) goes through the fromString path.
-    if (s.indexOf('#') >= 0) {
-      return MetaNum.fromString((negateIt ? "-" : "") + s);
+    var reciprocal = false;
+    if (s.slice(-2) === "\u207B\u00B9" && s.charAt(0) === "E") { reciprocal = true; s = s.slice(0, -2).trim(); }
+    var pos = 0, bad = false;
+    function skipSpace() { while (pos < s.length && /\s/.test(s.charAt(pos))) pos++; }
+    function parseNumber() {
+      var m = /^-?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?/.exec(s.slice(pos));
+      if (!m) { bad = true; return null; }
+      pos += m[0].length;
+      return new MetaNum(Number(m[0]));
     }
-    var count = 0;
-    while (s[0] === "E") {
-      count++;
-      s = s.substring(1).trim();
-      if (s[0] === "#") {
-        s = s.substring(1);
+    function parseArg(depth) {
+      skipSpace();
+      if (s.charAt(pos) === "(") {
+        pos++;
+        var inner = parseExpr(depth + 1);
+        skipSpace();
+        if (bad || s.charAt(pos) !== ")") { bad = true; return null; }
+        pos++;
+        return inner;
       }
+      return parseNumber();
     }
-    if (count === 0) {
-      return MetaNum.fromString((negateIt ? "-" : "") + s);
+    function parseExpr(depth) {
+      if (depth > 200) { bad = true; return null; }
+      skipSpace();
+      var es = 0;
+      while (s.charAt(pos) === "E") { es++; pos++; skipSpace(); }
+      if (es === 0) return parseArg(depth);
+      var args = [parseArg(depth)];
+      skipSpace();
+      while (!bad && s.charAt(pos) === "#") {
+        pos++;
+        args.push(parseArg(depth));
+        skipSpace();
+      }
+      if (bad) return null;
+      var value = evalHyperEChain(args);
+      // each extra leading E is one more 10^
+      return es > 1 ? applyArrowLevel(value, 1, es - 1) : value;
     }
-    var x = new MetaNum();
-    if (count === 1) {
-      x.array = [[Math.pow(10, Number(s))]];
-    } else {
-      x.array = [[Number(s)]];
-      for (var i = 1; i < count; i++) x.array[0].push(i === count - 1 ? 1 : 0);
+    var out = s.charAt(0) === "E" ? parseExpr(0) : null;
+    if (out === null || bad || pos !== s.length) {
+      return MetaNum.fromString((negateIt ? "-" : "") + s + (reciprocal ? "\u207B\u00B9" : ""));
     }
-    x.sign = negateIt ? -1 : 1;
-    x.layer = 0;
-    return x.normalize();
+    if (reciprocal) out = out.rec();
+    return negateIt ? out.neg() : out;
   };
 
   Q.fromString = function (input) {
