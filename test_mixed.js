@@ -242,6 +242,7 @@ var GATE_COUNTS = { fail: 0, error: 0 };
 //     G4.6  D02 toBeaf base preservation
 //     G4.6b toBeaf finite arrow levels
 //     G4.6c Hyper-E conversions
+//     G4.6d BEAF with a huge level
 //     G4.7  D03 toBeaf unrepresentable behavior
 //     G4.8  hardy base extension
 // G5  PLAIN FORMAT()
@@ -343,6 +344,7 @@ var GATE_COUNTS = { fail: 0, error: 0 };
 //     G4.6  D02 toBeaf base preservation
 //     G4.6b toBeaf finite arrow levels
 //     G4.6c Hyper-E conversions
+//     G4.6d BEAF with a huge level
 //     G4.7  D03 toBeaf unrepresentable behavior
 //     G4.8  hardy base extension
 // G5  PLAIN FORMAT()
@@ -2843,6 +2845,25 @@ console.log("\n=== G4.6c Hyper-E conversions ===");
   // text that is not Hyper-E still goes to fromString
   ok("fromHyperE('F100') = F100", MetaNum.fromHyperE("F100").eq(new MetaNum("F100")));
   ok("fromHyperE('E^5 100') = E^5 100", MetaNum.fromHyperE("E^5 100").eq(new MetaNum("E^5 100")));
+})();
+
+// ─────────────────────────────────────────────────────────────
+// BEAF(a,b,c) with a level c past 2^53: {10,10,c} = 10{c}10 grows with c
+// (it returned 10{10}10 for any c with ordinal rows, and did not return at
+// all for a single-row c such as 10^^10)
+// ─────────────────────────────────────────────────────────────
+console.log("\n=== G4.6d BEAF with a huge level ===");
+(function () {
+  var j10 = MetaNum.arrow(10, 10, 10), k3 = MetaNum.TEN.expande(3), k4 = MetaNum.TEN.expande(4);
+  ok("BEAF(10,10,10{10}10) = 10{ω+1}3", MetaNum.BEAF(10, 10, j10).eq(k3), MetaNum.BEAF(10, 10, j10).toString());
+  ok("BEAF(10,10,10{ω+1}3) = 10{ω+1}4", MetaNum.BEAF(10, 10, k3).eq(k4), MetaNum.BEAF(10, 10, k3).toString());
+  ok("BEAF(10,10,c) > c for c = 10{ω+1}3", MetaNum.BEAF(10, 10, k3).gt(k3));
+  var tower = new MetaNum("F10"), bt = MetaNum.BEAF(10, 10, tower);
+  ok("BEAF(10,10,10^^10) returns, above 10^^10 and below 10{ω+1}3", bt.gt(tower) && bt.lt(k3), bt.toString());
+  ok("BEAF(10,10,10^^10) <= BEAF(10,10,10^^^10)", bt.lte(MetaNum.BEAF(10, 10, new MetaNum("G10"))));
+  ok("fromBeaf('{10,10,{10,10,10}}') = 10{ω+1}3", MetaNum.fromBeaf("{10,10,{10,10,10}}").eq(k3));
+  // finite levels are untouched
+  ok("BEAF(10,10,3) = 10^^^10", MetaNum.BEAF(10, 10, 3).eq(MetaNum.arrow(10, 3, 10)));
 })();
 
 // ─────────────────────────────────────────────────────────────
