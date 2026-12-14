@@ -9312,8 +9312,8 @@ var require_metanum = __commonJS({
               return args[0].arrow(cNum)(args[1]);
             }
           }
-          if (c.array.length > 1 || c.layer > 0) {
-            return Q._ordinalHyperop(args[0], args[1], [0, 1]);
+          if (c.sign === 1 && (c.array.length > 1 || c.layer > 0 || !isFinite(c.toNumber()))) {
+            return args[0].arrow(c)(args[1]);
           }
         }
         if (args[1].eq(MetaNum2.ONE)) return args[0].clone();

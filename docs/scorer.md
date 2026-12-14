@@ -56,6 +56,13 @@ k + 1), is monotone wherever `arrow(k)(h)` is monotone in h, and inverts exactly
 `x = 10{k+1}(2 · 5^(L − k))`. Tetration is the k = 1 case and lines up with `slog`. The same idea
 extends to ordinal levels through their fundamental sequences, which is the hard part.
 
+Since 2026-12-14 the pieces exist. `MetaNum._arrowCoordinate(x)` (core) returns `{ level, height }`
+for any value made of finite arrow levels, so `L(x)` needs no bisection. `L(x) + 1` is PsiCubed2's `J`
+argument, and the notation builder prototype (`metanum-notation.js`, `psiState` / `psiCoordinate`)
+carries the same coordinate through the ordinal levels below ω² as the letters K, L, M, N, checked
+against 42 published values. See [notation-builder.md](notation-builder.md) and the "Notation" section
+of [roadmap.md](roadmap.md).
+
 ### Smoothing the rate (the "curve")
 
 Linear maps from each region's coordinate to its score range are continuous but have kinks: the slope
