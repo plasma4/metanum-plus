@@ -35,7 +35,9 @@
     "test:plus": "node test_plus.js && node test_tier0.js && node test_scorer.js && node test_round3.js && node test_round4.js && node test_subunit.js && node test_exact.js && node test_properties.js --impl=plus",
     "test:all": "npm run test:plus && npm test && node test_properties.js",
     "bench": "node bench-matrix.js",
-    "test:properties": "node test_properties.js && node test_properties.js --impl=plus"
+    "test:properties": "node test_properties.js && node test_properties.js --impl=plus",
+    "fuzz": "node test_fuzz.js",
+    "fuzz:scorer": "node test_fuzz.js --scorer"
   },
   "keywords": [
     "large-numbers",
