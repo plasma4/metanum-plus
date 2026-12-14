@@ -8868,7 +8868,110 @@
     return Q._beafRecursive(metaArgs);
   };
 
+  // ── Finite-arrow coordinates (toBeaf / toHyperE) ─────────────────────────
+  // Notation used in the comments below (LaTeX; KaTeX renders it as written):
+  //   10\{L\}h   the level-L hyperoperation, 10 \uparrow^{L} h
+  //   H_L(v)      the height h with 10\{L\}h = v
+  // For a non-integer height the library's rule is the letter-notation one,
+  //   10\{L\}h = (10\{L-1\})^{\lfloor h \rfloor}\,(10^{h - \lfloor h \rfloor}),
+  // which gives the recurrence
+  //   H_1(v) = \log_{10} v, \qquad
+  //   H_L(v) = \log_{10} v \ (v < 10), \qquad
+  //   H_L(v) = 1 + H_L(H_{L-1}(v)) \ (v \ge 10).
+
+  // H_L(y) for a plain positive number y.  Above level 2 the iterate is
+  // below 10, so each further level is one log10; it settles on the fixed
+  // point 1, which ends the loop however large L is.
+  function arrowHeightOfNumber(L, y) {
+    if (y < 10) return Math.log10(y);
+    var t = Math.log10(y);
+    for (var l = 2; l <= L; l++) {
+      var next = 1 + arrowHeightOfNumber(l, t);
+      if (next === t) break;
+      t = next;
+    }
+    return t;
+  }
+
+  // The finite arrow levels of a positive layer-0 value, lowest first, as
+  // [level, count] pairs: row 0 holds levels 1..maxCols-1 by index and each
+  // further row is [count, level].  null when the value has ordinal rows
+  // (three or more entries) or a layer, which are not finite arrow levels.
+  function finiteArrowLevels(x) {
+    if (x.layer !== 0) return null;
+    var r0 = x.array[0], levels = [], i;
+    for (i = 1; i < r0.length; i++) if (r0[i] > 0) levels.push([i, r0[i]]);
+    var rows = [];
+    for (i = 1; i < x.array.length; i++) {
+      var row = x.array[i];
+      if (row.length !== 2 || !(row[0] > 0) || !(row[1] >= 1) || row[1] !== Math.floor(row[1])) return null;
+      rows.push([row[1], row[0]]);
+    }
+    rows.sort(function (p, q) { return p[0] - q[0]; });
+    for (i = 0; i < rows.length; i++) {
+      if (levels.length && rows[i][0] <= levels[levels.length - 1][0]) return null;
+      levels.push(rows[i]);
+    }
+    return levels;
+  }
+
+  // Walks the levels of a value v = ...(10\{j\})^{c_j}...(a), keeping
+  //   u      the running height: after level j, v_j = 10\{j+1\}u
+  //   exact  [L, n] while v_j is exactly 10\{L\}n for an integer n, else null.
+  //          It is tracked from the structure, not from u: a float u reaches an
+  //          integer by rounding (10\{60\}(10\uparrow\uparrow 10) has u = 2 in
+  //          doubles and is not 10\{61\}2).
+  // `visit(level, count, u, exact)` is called once per level that has a count.
+  function walkArrowLevels(x, levels, visit) {
+    var a = x.array[0][0];
+    var u = Math.log10(a), small = a < 10, cur = 0;
+    var exact = null, ten = a === 10;
+    if (!ten && a > 10) {
+      var k = Math.round(u);
+      if (k >= 2 && k <= 15 && Math.pow(10, k) === a) exact = [1, k];
+    }
+    for (var i = 0; i < levels.length; i++) {
+      var lvl = levels[i][0], cnt = levels[i][1];
+      if (!small) {
+        // levels cur+1 .. lvl-1 carry no count: H_{j+1}(v) = 1 + H_{j+1}(H_j(v))
+        for (var j = cur + 1; j < lvl; j++) {
+          var nu = 1 + arrowHeightOfNumber(j + 1, u);
+          if (nu === u) break;
+          u = nu;
+        }
+      }
+      u = cnt + (small ? u : 1 + arrowHeightOfNumber(lvl + 1, u));
+      // (10\{j\})^c(10) = 10\{j+1\}(c+1), and 10\{j\}10 = 10\{j+1\}2
+      if (ten) exact = [lvl + 1, cnt + 1];
+      else if (exact && exact[0] === lvl && exact[1] === 10) exact = [lvl + 1, cnt + 2];
+      else exact = null;
+      if (exact && exact[1] > MAX_SAFE_INTEGER) exact = null;
+      ten = false;
+      small = false;
+      cur = lvl;
+      visit(lvl, cnt, u, exact);
+    }
+    return { level: cur + 1, height: u, exact: exact };
+  }
+
+  // { level, height } with x = 10\{level\}height for a positive layer-0 value
+  // built from finite arrow levels; null for anything else (plain numbers
+  // included: they have no level).  `height` is a double, so it is the value
+  // to about 16 significant digits of the top height, and no more.
+  Q._arrowCoordinate = function (x) {
+    x = new MetaNum(x);
+    if (x.sign !== 1 || x.isNaN() || x.isInfinite()) return null;
+    var levels = finiteArrowLevels(x);
+    if (!levels || !levels.length) return null;
+    var top = walkArrowLevels(x, levels, function () {});
+    if (top.exact) return { level: top.exact[0], height: top.exact[1] };
+    return { level: top.level, height: top.height };
+  };
+
   // Parse BEAF string: {a,b,c,...}
+  // An entry is a number or another array, so the nested spellings toBeaf()
+  // writes read back: "{10,{10,100},2}" = 10^^(10^100).  A non-integer second
+  // entry uses the library's fractional-height rule ({10,3.5,4} = 10{4}3.5).
   // Also accepts the sign/reciprocal spellings toBeaf() emits (issue #21):
   //   "-{5}" (negative) and "{10,320}⁻¹" (sub-unit).
   Q.fromBeaf = function(str) {
@@ -8878,19 +8981,38 @@
     if (s.charAt(0) === '-') { negate = true; s = s.slice(1).trim(); }
     var reciprocal = false;
     if (s.slice(-2) === '\u207B\u00B9') { reciprocal = true; s = s.slice(0, -2).trim(); }
-    if (s.charAt(0) !== '{' || s.charAt(s.length - 1) !== '}') {
-      return MetaNum.NaN.clone();
+    var pos = 0, bad = false;
+    function skipSpace() { while (pos < s.length && /\s/.test(s.charAt(pos))) pos++; }
+    function parseArray(depth) {
+      if (depth > 200) { bad = true; return null; }
+      pos++;                                   // the "{"
+      var args = [];
+      for (;;) {
+        skipSpace();
+        if (s.charAt(pos) === '{') {
+          var nested = parseArray(depth + 1);
+          if (bad) return null;
+          args.push(nested);
+        } else {
+          var start = pos;
+          while (pos < s.length && s.charAt(pos) !== ',' && s.charAt(pos) !== '}' && s.charAt(pos) !== '{') pos++;
+          var text = s.slice(start, pos).trim();
+          var val = text === '' ? NaN : Number(text);
+          if (!isFinite(val) || val < 1) { bad = true; return null; }
+          args.push(val);
+        }
+        skipSpace();
+        var ch = s.charAt(pos);
+        if (ch === ',') { pos++; continue; }
+        if (ch === '}') { pos++; break; }
+        bad = true;
+        return null;
+      }
+      return Q.BEAF.apply(null, args);
     }
-    var inner = s.slice(1, -1).trim();
-    if (inner === '') return MetaNum.NaN.clone();
-    var parts = inner.split(',');
-    var args = [];
-    for (var i = 0; i < parts.length; i++) {
-      var val = Number(parts[i].trim());
-      if (!isFinite(val) || val < 1) return MetaNum.NaN.clone();
-      args.push(val);
-    }
-    var out = Q.BEAF.apply(null, args);
+    if (s.charAt(0) !== '{') return MetaNum.NaN.clone();
+    var out = parseArray(0);
+    if (bad || pos !== s.length) return MetaNum.NaN.clone();
     if (reciprocal) out = out.rec();
     if (negate) out = out.neg();
     return out;
@@ -8916,15 +9038,37 @@
   }
 
   // Build the error thrown when a value has no faithful BEAF text form.
-  function unrepresentableToBeaf(x) {    var err = new Error(metaNumError + 'toBeaf: value has no BEAF representation ' +
-      '(multi-row / layered internal form cannot be encoded as {a,b,...})');
+  function unrepresentableToBeaf(x) {
+    var err = new Error(metaNumError + 'toBeaf: value has no BEAF representation ' +
+      '(ordinal-row / layered internal form cannot be encoded as {a,b,...})');
     err.name = 'MetaNumUnrepresentableError';
     err.code = 'METANUM_UNREPRESENTABLE';
     return err;
   }
 
-  // Convert to BEAF string: {a,b,c,...}
-  P.toBeaf = function() {
+  // Shortest decimal text that reads back as the same double.
+  function beafNumber(v) {
+    return String(v);
+  }
+
+  // Convert to BEAF string.  {a} is the number a, {a,b} = a^b and
+  // {a,b,c} = a{c}b, so a value made of finite arrow levels is spelled
+  //
+  //   toBeaf()                nested arrays, one per applied operation:
+  //                             10^^(10^100)  → "{10,{10,100},2}"
+  //                             GGFF10        → "{10,{10,{10,3,3},3},3}"
+  //                           A run of more than `maxNest` (default 4) equal
+  //                           operations is folded into one array with a real
+  //                           height instead of being written out:
+  //                             3↑↑↑3 = 10^^7625597484986.1 → "{10,7625597484986.1,2}"
+  //   toBeaf({ flat: true })  one array {10,h,L} = 10{L}h for the whole value,
+  //                           h real: GGFF10 → "{10,3.477121254719662,4}".
+  //                           h is a double, so this is the value to about 16
+  //                           significant digits of its top height.
+  //
+  // Both read back with fromBeaf().  A value with ordinal rows or a layer has
+  // no spelling here and throws MetaNumUnrepresentableError.
+  P.toBeaf = function(options) {
     var x = this.clone().normalize();
     if (x.isNaN()) return 'NaN';
     // issue #21: a negative value keeps its sign — "-" prefixed to the BEAF of
@@ -8934,7 +9078,7 @@
     if (x.sign === -1 || x.sign === -2) {
       var pos = x.clone();
       pos.sign = (x.sign === -1) ? 1 : 2;
-      return '-' + pos.toBeaf();
+      return '-' + pos.toBeaf(options);
     }
     // issue #21: a sub-unit value (sign 2 — r0 holds the RECIPROCAL) spells the
     // BEAF of the value it represents with a "⁻¹" suffix:
@@ -8947,25 +9091,39 @@
       suffix = '\u207B\u00B9';
       x = x.rec();
     }
-    if (x.layer === 0 && x.array.length === 1) {
+    if (x.layer === 0 && x.array.length === 1 && x.array[0].length === 1) {
       if (x.eq(MetaNum.ZERO)) return '{0}';
-      var r0 = x.array[0];
-      // [e, 1] is exactly 10^e = BEAF {10, e}. Keep the base instead of
-      // dropping it and emitting the bare exponent (issue #17 D02:
-      // BEAF(10,16) used to come back as "{16}"). Only a positive value with a
-      // round-trippable argument (e >= 1) is encoded this way; everything else
-      // keeps the historical decimal approximation of the leading term.
-      if (x.sign === 1 && r0.length === 2 && r0[1] === 1 &&
-          typeof r0[0] === 'number' && isFinite(r0[0]) && r0[0] >= 1) {
-        return '{10,' + decimalPlaces(r0[0], 6) + '}' + suffix;
-      }
-      return '{' + decimalPlaces(r0[0], 6) + '}' + suffix;
+      return '{' + decimalPlaces(x.array[0][0], 6) + '}' + suffix;
     }
-    // A multi-row / layered value has no faithful BEAF text: the ordinal-row
-    // form does not determine the BEAF iteration count `b`, and dumping the
-    // internal rows is never acceptable output (issue #17 D03). Fail loudly
-    // instead of emitting `[...]` literals or a placeholder `?` argument.
-    throw unrepresentableToBeaf(x);
+    // Ordinal rows and layers: the row form does not determine the BEAF
+    // iteration count `b`, and dumping the internal rows is never acceptable
+    // output (issue #17 D03). Fail loudly instead of emitting `[...]` literals
+    // or a placeholder `?` argument.
+    var levels = finiteArrowLevels(x);
+    if (!levels || !levels.length || x.sign !== 1) throw unrepresentableToBeaf(x);
+
+    var flat = !!(options && options.flat);
+    var maxNest = options && typeof options.maxNest === 'number' && options.maxNest >= 0 ?
+      Math.floor(options.maxNest) : 4;
+    // The whole value sits in one array only when it is a single 10^e.
+    var text = beafNumber(x.array[0][0]);
+    var top = walkArrowLevels(x, levels, function (lvl, cnt, u, exact) {
+      if (flat) return;
+      if (exact) {
+        // exactly 10{L}n: one array, whatever the counts below it were
+        text = '{10,' + exact[1] + ',' + exact[0] + '}';
+      } else if (cnt > maxNest) {
+        text = '{10,' + beafNumber(u) + ',' + (lvl + 1) + '}';
+      } else {
+        for (var k = 0; k < cnt; k++) text = '{10,' + text + (lvl === 1 ? '' : ',' + lvl) + '}';
+      }
+    });
+    if (flat) {
+      if (top.exact) text = '{10,' + top.exact[1] + ',' + top.exact[0] + '}';
+      else if (levels.length === 1 && levels[0][0] === 1 && levels[0][1] === 1) text = '{10,' + text + '}';
+      else text = '{10,' + beafNumber(top.height) + ',' + top.level + '}';
+    }
+    return text + suffix;
   };
 
 

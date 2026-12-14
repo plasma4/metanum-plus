@@ -451,10 +451,27 @@ MetaNum.fromBeaf("{3,3,3}");         // 3↑↑↑3
 MetaNum.fromBeaf("{3,3,3,3}");       // 3{ω*2+3}3
 MetaNum.fromBeaf("{10,2,1,1,2}");    // 10{ω^2}2
 
+// Parse nested arrays (an entry may be another array)
+MetaNum.fromBeaf("{10,{10,100},2}"); // 10^^(10^100)
+
 // Convert to BEAF string
-new MetaNum(7625597484987).toBeaf();  // "{7625597484987}"
-MetaNum.BEAF(3,3,3).toBeaf();        // "{3638334640023.7783}"
+new MetaNum(7625597484987).toBeaf();  // "{7625597484987}"   ({a} is the number a)
+new MetaNum("1e100").toBeaf();        // "{10,100}"
+new MetaNum("F100").toBeaf();         // "{10,100,2}"        10^^100
+new MetaNum("FE100").toBeaf();        // "{10,{10,100},2}"   10^^(10^100)
+new MetaNum("GGFF10").toBeaf();       // "{10,{10,{10,3,3},3},3}"
+MetaNum.BEAF(3,3,3).toBeaf();         // "{10,7625597484986.041,2}"  3↑↑↑3 as 10^^h
+
+// One array for the whole value: {10,h,L} = 10{L}h with a real height h
+new MetaNum("GGFF10").toBeaf({ flat: true });  // "{10,3.4771212547196626,4}"
 ```
+
+`toBeaf()` writes one array per applied operation, so the text is exact and `fromBeaf()` reads it back.
+A run of more than `maxNest` equal operations (default 4, `toBeaf({ maxNest: n })`) is folded into a single
+array with a real height, as in the `3↑↑↑3` line above. `{ flat: true }` always gives the single array
+`{10,h,L}`; `h` is a double, so it carries the value to about 16 significant digits of its top height.
+Real heights use the library's fractional-height rule (the one `arrow()` uses) and are not part of BEAF itself.
+Values with ordinal rows or a layer throw `MetaNumUnrepresentableError`.
 
 ### nested BEAF
 

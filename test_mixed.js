@@ -240,6 +240,7 @@ var GATE_COUNTS = { fail: 0, error: 0 };
 //     G4.4  hardy(n ≥ 1e10) : base & cascade
 //     G4.5  v2.0.2 hardy(n > 1e10) round 2
 //     G4.6  D02 toBeaf base preservation
+//     G4.6b toBeaf finite arrow levels
 //     G4.7  D03 toBeaf unrepresentable behavior
 //     G4.8  hardy base extension
 // G5  PLAIN FORMAT()
@@ -339,6 +340,7 @@ var GATE_COUNTS = { fail: 0, error: 0 };
 //     G4.4  hardy(n ≥ 1e10) : base & cascade
 //     G4.5  v2.0.2 hardy(n > 1e10) round 2
 //     G4.6  D02 toBeaf base preservation
+//     G4.6b toBeaf finite arrow levels
 //     G4.7  D03 toBeaf unrepresentable behavior
 //     G4.8  hardy base extension
 // G5  PLAIN FORMAT()
@@ -2658,7 +2660,17 @@ console.log("\n=== G4.6 D02 toBeaf base preservation ===");
   eq("BEAF(10,15).toBeaf()", MetaNum.BEAF(10, 15).toBeaf(), "{1000000000000000}");
   // README examples
   eq("7625597484987.toBeaf()", new MetaNum(7625597484987).toBeaf(), "{7625597484987}");
-  eq("BEAF(3,3,3).toBeaf()", MetaNum.BEAF(3, 3, 3).toBeaf(), "{3638334640023.7783}");
+  // 3↑↑↑3 = E^7625597484984(3638334640023.7783) is a power tower, not the
+  // number 3638334640023.7783: the old "{3638334640023.7783}" dropped the tower.
+  (function () {
+    var tri = MetaNum.BEAF(3, 3, 3), st = tri.toBeaf();
+    var mt = /^\{10,(\d+(?:\.\d+)?),2\}$/.exec(st);
+    ok("BEAF(3,3,3).toBeaf() is {10,h,2}", !!mt, st);
+    ok("BEAF(3,3,3).toBeaf() height ≈ 7625597484986.04", mt && Math.abs(Number(mt[1]) - 7625597484986.041) < 0.01, st);
+    var back = MetaNum.fromBeaf(st);
+    ok("fromBeaf(BEAF(3,3,3).toBeaf()) is between 10^^7625597484986 and 10^^7625597484987",
+      back.gt(MetaNum.TEN.tetr(7625597484986)) && back.lt(MetaNum.TEN.tetr(7625597484987)), back.toString());
+  })();
   // issue #21 (FU-03): negatives and sub-units keep their semantics
   eq("(-5).toBeaf()", new MetaNum(-5).toBeaf(), "-{5}");
   ok("fromBeaf('-{5}').eq(-5)", MetaNum.fromBeaf("-{5}").eq(new MetaNum(-5)));
@@ -2668,6 +2680,82 @@ console.log("\n=== G4.6 D02 toBeaf base preservation ===");
   ok("fromBeaf('{1000}⁻¹').eq(0.001)", MetaNum.fromBeaf("{1000}⁻¹").eq(MetaNum("0.001")));
   eq("(-1e-320).toBeaf()", MetaNum("-1e-320").toBeaf(), "-{10,320}⁻¹");
   ok("fromBeaf('-{10,320}⁻¹').eq(-1e-320)", MetaNum.fromBeaf("-{10,320}⁻¹").eq(MetaNum("-1e-320")));
+})();
+
+// ─────────────────────────────────────────────────────────────
+// toBeaf() above 10^e: every finite arrow level is spelled, not only r0[0]
+// (EE100 used to come back as "{100}", GGFF10 as "{10000000000}")
+// ─────────────────────────────────────────────────────────────
+console.log("\n=== G4.6b toBeaf finite arrow levels ===");
+(function () {
+  var exactVectors = [
+    ["EE100", "{10,{10,100}}"],
+    ["EEE100", "{10,{10,{10,100}}}"],
+    ["F10", "{10,10,2}"],
+    ["F100", "{10,100,2}"],
+    ["FE100", "{10,{10,100},2}"],
+    ["FF10", "{10,3,3}"],
+    ["G10", "{10,10,3}"],
+    ["GF10", "{10,{10,10,2},3}"],
+    ["GGFF10", "{10,{10,{10,3,3},3},3}"],
+    ["GE20", "{10,{10,20},3}"],
+    ["H10", "{10,10,4}"],
+    ["Z10", "{10,10,22}"]
+  ];
+  exactVectors.forEach(function (p) {
+    var v = new MetaNum(p[0]), s = v.toBeaf();
+    eq(p[0] + ".toBeaf()", s, p[1]);
+    ok("fromBeaf(" + p[0] + ".toBeaf()).eq(" + p[0] + ")", MetaNum.fromBeaf(s).eq(v), s);
+  });
+  ok("GGFF10.toBeaf() is not the bare r0[0]", new MetaNum("GGFF10").toBeaf() !== "{10000000000}");
+  ok("EE100 and EEE100 spell differently", new MetaNum("EE100").toBeaf() !== new MetaNum("EEE100").toBeaf());
+
+  // levels at or past maxCols live in [count, level] rows
+  var a25 = MetaNum.arrow(10, 25, 3), s25 = a25.toBeaf();
+  eq("arrow(10,25,3).toBeaf()", s25, "{10,3,25}");
+  ok("fromBeaf('{10,3,25}').eq(arrow(10,25,3))", MetaNum.fromBeaf(s25).eq(a25), s25);
+
+  // a run longer than maxNest folds into one array with a real height
+  var e5 = new MetaNum("E^5 100"), s5 = e5.toBeaf();
+  var m5 = /^\{10,(\d+\.\d+),2\}$/.exec(s5);
+  ok("E^5 100 folds to {10,h,2}", !!m5 && Math.abs(Number(m5[1]) - 6.30103) < 1e-5, s5);
+  eq("E^5 100 with maxNest 5", e5.toBeaf({ maxNest: 5 }), "{10,{10,{10,{10,{10,100}}}}}");
+  ok("fromBeaf(E^5 100 maxNest 5).eq(E^5 100)", MetaNum.fromBeaf(e5.toBeaf({ maxNest: 5 })).eq(e5));
+
+  // flat: one array {10,h,L} for the whole value
+  var gg = new MetaNum("GGFF10"), sf = gg.toBeaf({ flat: true });
+  var mf = /^\{10,(\d+\.\d+),4\}$/.exec(sf);
+  ok("GGFF10 flat is {10,h,4}", !!mf && Math.abs(Number(mf[1]) - (3 + Math.log10(3))) < 1e-9, sf);
+  var bf = MetaNum.fromBeaf(sf);
+  ok("fromBeaf(GGFF10 flat) is between 10{4}3 and 10{4}4",
+    bf.gt(MetaNum.arrow(10, 4, 3)) && bf.lt(MetaNum.arrow(10, 4, 4)), bf.toString());
+  eq("F100 flat", new MetaNum("F100").toBeaf({ flat: true }), "{10,100,2}");
+  eq("E100 flat keeps {10,e}", new MetaNum("E100").toBeaf({ flat: true }), "{10,100}");
+  var c = MetaNum._arrowCoordinate(gg);
+  ok("_arrowCoordinate(GGFF10) = level 4, height 3 + log10(3)",
+    c && c.level === 4 && Math.abs(c.height - (3 + Math.log10(3))) < 1e-12, JSON.stringify(c));
+  eq("_arrowCoordinate(5)", MetaNum._arrowCoordinate(new MetaNum(5)), null);
+
+  // sign and reciprocal wrap the same spelling
+  var rf = new MetaNum("F100").rec();
+  eq("(1/F100).toBeaf()", rf.toBeaf(), "{10,100,2}⁻¹");
+  ok("fromBeaf('{10,100,2}⁻¹').eq(1/F100)", MetaNum.fromBeaf("{10,100,2}⁻¹").eq(rf));
+  eq("(-FE100).toBeaf()", new MetaNum("FE100").neg().toBeaf(), "-{10,{10,100},2}");
+
+  // fromBeaf: nested entries, and malformed nesting reads as NaN
+  ok("fromBeaf('{10, {10, 100}, 2}') with spaces", MetaNum.fromBeaf("{10, {10, 100}, 2}").eq(new MetaNum("FE100")));
+  ok("fromBeaf('{10,{10,100}') is NaN", MetaNum.fromBeaf("{10,{10,100}").isNaN());
+  ok("fromBeaf('{10,,2}') is NaN", MetaNum.fromBeaf("{10,,2}").isNaN());
+  ok("fromBeaf('{10,2}}') is NaN", MetaNum.fromBeaf("{10,2}}").isNaN());
+
+  // the text orders the same way the values do (same level: by height)
+  var asc = ["F10", "FE100", "FF10", "G10", "GF10", "GGFF10", "H10"].map(function (t) { return new MetaNum(t); });
+  var mono = true;
+  for (var i = 1; i < asc.length; i++) {
+    var p = MetaNum._arrowCoordinate(asc[i - 1]), q = MetaNum._arrowCoordinate(asc[i]);
+    if (!(asc[i - 1].lt(asc[i]) && (p.level < q.level || (p.level === q.level && p.height < q.height)))) mono = false;
+  }
+  ok("_arrowCoordinate is monotone over F10 < FE100 < FF10 < G10 < GF10 < GGFF10 < H10", mono);
 })();
 
 // ─────────────────────────────────────────────────────────────
