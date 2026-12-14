@@ -18,8 +18,8 @@ Note: This fork was built with substantial AI assistance.
 | **Exact text** | `toString()` rounds to 6 to 8 significant digits, and merges levels from arrow level 23 up | `toString()` never rounds: `MetaNum.fromString(x.toString())` is `x` to the last bit. So are `toJSON()`, and the canonical string, raw bytes (10 bytes for `1e500`) and Base64 from `metanum-codec.js` |
 | **Hierarchy reading and parsing** | Core Hardy and BEAF helpers | `metanum-ordinals.js` converts to and from FGH ($`f_\alpha(n)`$), Hardy ($`H_\alpha(n)`$), and SGH ($`g_\alpha(n)`$) in ASCII, Unicode, or LaTeX, plus Ordinal Markup `maximize` and `hereditaryOrdinal` |
 | **Faster inverses** | Slower search for `hyper_log` (~105 µs) and fractional arrows | `metanum-inverse.js` adds `megaLog` (4.3 µs), `megaRoot`, and `megaLevel` (380 µs, 48x faster) |
-| **Number scoring** | Not included | `metanum-scorer.js` maps any range of huge numbers onto a smooth regular score (useful for progress bars, balancing, and testing) |
-| **Bug fixes** | Includes some open edge-case bugs (`K01`, `K02`, `K05`, some sub-unit math) | Includes every upstream fix through #62 (with the merge repair from #64), safeguards for `K01`, `K02`, and `K05`, and correct arithmetic on reciprocals of huge values (`2 / (1/G5)`, `(1/F100) * (1/G5)`, `sqrt(1/F5)`, ...) |
+| **Number scoring** | Not included | `metanum-scorer.js` maps ranges of huge numbers onto a score (useful for progress bars and balancing). `createScorer` takes your own segments; the built-in default curve is being reworked above F100 (see [docs/scorer.md](docs/scorer.md)) |
+| **Bug fixes** | Includes some open edge-case bugs (`K01`, `K02`, `K05`, some sub-unit math) | Includes every upstream fix through #64, plus #65 and #66 (open upstream: arrow levels above 20 with a `MetaNum` height, and one spelling for sub-unit values past 2^53), safeguards for `K01`, `K02`, and `K05`, and correct arithmetic on reciprocals of huge values (`2 / (1/G5)`, `(1/F100) * (1/G5)`, `sqrt(1/F5)`, ...) |
 
 ## Text: `toString()` is exact, `format()` is for display
 
@@ -115,9 +115,9 @@ const CoreMetaNum = require("./metanum.js"); // Core engine only
 
 ## Included Files
 
-- `metanum.js`: Core MetaNum engine: upstream `main` through PR #62 (with the #64 merge repair), plus the fixes listed above.
+- `metanum.js`: Core MetaNum engine: upstream `main` through PR #64, with #65 and #66 applied, plus the fixes listed above.
 - `metanum-plus.js`: Fast two-level `MetaNum` engine with extra helper methods, fast saturation, and bug guards.
-- `metanum-scorer.js`: Smooth number-to-score converter (`createScorer`, `createDefaultScorer`).
+- `metanum-scorer.js`: Number-to-score converter (`createScorer`, `createDefaultScorer`). Known issues and the rewrite plan: [docs/scorer.md](docs/scorer.md).
 - `metanum-codec.js`: Exact, lossless text, binary, and Base64 save/load helpers.
 - `metanum-format.js`: Formatter and parser (`createFormatter`, `MetaNum.format`, `MetaNum.parseNotation`, `x.format(options)`).
 - `format-metanum.js`: The base MetaNum letter-notation engine (`x.format()`), also used for values above tetration.
@@ -127,6 +127,8 @@ const CoreMetaNum = require("./metanum.js"); // Core engine only
 - `bench-browser.html`: Simple browser benchmark page for Chrome, Firefox, and Safari.
 - `docs/metanum-base-README.md`: The base MetaNum README (core API and notation reference).
 - `test_subunit.js`, `test_exact.js`: Sub-unit arithmetic truths for both classes, and exact save / format checks.
+- `test_properties.js`: Rules over generated value families for core and MetaNum+ ([docs/property-tests.md](docs/property-tests.md)).
+- `test_fuzz.js`: Randomized pairs of edge and random values, core vs MetaNum+, and scorer checks ([docs/fuzzing.md](docs/fuzzing.md)).
 
 ## Scripts
 
@@ -135,6 +137,9 @@ npm run build      # Rebuild all files in dist/
 npm run test:plus  # Run MetaNum+ tests
 npm test           # Run core MetaNum test suite (test_mixed.js)
 npm run test:all   # Run all tests
+npm run test:properties  # Property suites for core and MetaNum+
+npm run fuzz       # Randomized stress test (new seed each run)
+npm run fuzz:scorer  # Check the default scorer for decreases, jumps and flat runs
 npm run bench      # Run the performance and accuracy matrix
 ```
 

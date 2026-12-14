@@ -5,6 +5,17 @@
  * (e.g. 0..1e10 -> 0..10, 1e10..F10 -> 10..20, F10..G10 -> 20..25) into a
  * continuous, strictly monotone Float64 score, with optional inverse
  * `fromScore(s)` for uniform regime sampling and game-balance curves.
+ *
+ * KNOWN ISSUES (2026-12-14, rewrite planned; details, target curve and acceptance
+ * checks in docs/scorer.md; measure with `npm run fuzz:scorer`):
+ * createScorer itself is sound. createDefaultScorer's curve is not, from F100 up:
+ *   - G segment: func reads the integer array[0][2], so 10^^^h is a staircase
+ *     (386 of 400 steps flat) and G10 .. ~J10 all score 35;
+ *   - ordinal segment: piecewise constants; Aa100 (38.75) outscores 1ε1 (37.25)
+ *     although Aa100 < 1ε1 (a monotonicity break);
+ *   - invFunc of both rounds or returns fixed points, so score(fromScore(s)) is up
+ *     to 6.9 points off;
+ *   - segments are scaled independently, so the score's growth rate kinks at joins.
  */
 (function (globalScope) {
   "use strict";
@@ -197,6 +208,8 @@
 
   /**
    * Default multi-regime scorer spanning 0 -> 1e10 -> 1e1000 -> F100 -> G10 -> 1ε100.
+   * The last two segments are known to be broken (see the header and docs/scorer.md);
+   * the first three are monotone with exact inverses.
    */
   function createDefaultScorer() {
     var LOG_10 = Math.LN10;

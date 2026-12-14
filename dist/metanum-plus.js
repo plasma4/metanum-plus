@@ -2004,10 +2004,7 @@ var MetaNum = (() => {
           var posExp = -expVal;
           var subSgn = negSign ? -2 : 2;
           if (!_skipCanon) {
-            if (posExp <= 308) {
-              var inv = Math.pow(10, posExp);
-              if (isFinite(inv)) return makeRaw([[inv]], subSgn, 0);
-            }
+            if (posExp < MAX_E) return makeRaw([[Math.pow(10, posExp)]], subSgn, 0);
             return makeRaw([[posExp, 1]], subSgn, 0);
           }
           if (posExp <= 308) {
@@ -2163,7 +2160,11 @@ var MetaNum = (() => {
           if (r.length === 1) {
             var v = r[0];
             if (!(typeof v === "number") || !isFinite(v) || v <= 0 || v >= 1) return x;
-            r[0] = 1 / v;
+            var rv = 1 / v;
+            if (rv > MAX_SAFE_INTEGER) {
+              r[0] = -Math.log10(v);
+              r[1] = 1;
+            } else r[0] = rv;
             x.sign = x.sign === -1 ? -2 : 2;
             return x;
           }
@@ -2249,7 +2250,7 @@ var MetaNum = (() => {
               r0.pop();
               b = true;
             }
-            if (!small && x.layer === 0 && r0[0] > MAX_SAFE_INTEGER) {
+            if ((!small || r0.length === 1 && (x.sign === 2 || x.sign === -2)) && x.layer === 0 && r0[0] > MAX_SAFE_INTEGER) {
               r0[1] = (r0[1] || 0) + 1;
               r0[0] = Math.log10(r0[0]);
               b = true;
@@ -2864,6 +2865,10 @@ var MetaNum = (() => {
             if (minInv.gt(MetaNum.E_MAX_SAFE_INTEGER) || maxInv.gt(MetaNum.E_MAX_SAFE_INTEGER) || maxInv.div(minInv).gt(MetaNum.MAX_SAFE_INTEGER)) {
               return (xInv.lte(oInv) ? x : other).clone();
             }
+            var xNum = x.toNumber(), oNum = other.toNumber();
+            if (isFinite(xNum) && isFinite(oNum) && Math.min(xNum, oNum) >= 22250738585072014e-324) {
+              return new MetaNum(xNum + oNum);
+            }
             return xInv.add(oInv).div(xInv.mul(oInv));
           }
           var cmpVal = x.cmp(other);
@@ -2949,10 +2954,18 @@ var MetaNum = (() => {
           if (isSmall(p) && isSmall(q)) {
             var pInv = p.clone();
             pInv.sign = 1;
-            if (pInv.gt(MetaNum.E_MAX_SAFE_INTEGER)) {
+            if (pInv.gt(MetaNum.E_MAX_SAFE_INTEGER) || q.div(p).gt(MetaNum.MAX_SAFE_INTEGER)) {
               t = q.clone();
               return n ? t.neg() : t;
             }
+            var xNum = x.toNumber(), oNum = other.toNumber();
+            if (xNum > 0 && oNum > 0 && isFinite(xNum) && isFinite(oNum) && Math.min(xNum, oNum) >= 22250738585072014e-324) {
+              return new MetaNum(xNum - oNum);
+            }
+            var qInv = q.clone();
+            qInv.sign = 1;
+            t = pInv.sub(qInv).div(pInv.mul(qInv));
+            return n ? t.neg() : t;
           }
           if (q.gt(MetaNum.E_MAX_SAFE_INTEGER) || q.div(p).gt(MetaNum.MAX_SAFE_INTEGER)) {
             t = q.clone();
@@ -3176,16 +3189,6 @@ var MetaNum = (() => {
           if (this.isNaN()) return MetaNum.NaN.clone();
           if (this.eq(MetaNum.ZERO)) return MetaNum.NaN.clone();
           if (this.isInfinite()) return MetaNum.ZERO.clone();
-          if (this.layer === 0 && this.array.length === 1 && this.array[0].length === 2 && this.array[0][1] === 1 && !isSmall(this)) {
-            var r0 = this.array[0].slice(0);
-            r0[0] = -r0[0];
-            var result = new MetaNum();
-            result.array = [r0];
-            result.sign = this.sign;
-            result.layer = 0;
-            result.normalize = P.normalize;
-            return result.normalize();
-          }
           var x = this.clone();
           x.sign = x.sign === 1 ? 2 : x.sign === 2 ? 1 : x.sign === -1 ? -2 : -1;
           _skipCanon++;
@@ -4309,7 +4312,7 @@ var MetaNum = (() => {
             }
             var yNumPre = other.toNumber();
             var boundaryFractional = isFinite(yNumPre) && yNumPre !== Math.floor(yNumPre);
-            if (arrowsNum >= MetaNum.maxCols && isSimple(t) && !isSmall(t) && t.toNumber() >= 2 && other.sign === 1) {
+            if (arrowsNum >= MetaNum.maxCols && isSimple(t) && !isSmall(t) && t.toNumber() >= 2 && (other.sign === 1 || other.sign === 2)) {
               if (!isFinite(yNumPre) || yNumPre > MAX_SAFE_INTEGER) {
                 var onceMore = applyLevelAboveColsOnce(other, arrowsNum);
                 if (onceMore !== null) return onceMore;
@@ -9349,7 +9352,7 @@ var MetaNum = (() => {
                   }
                 }
                 if (!_skipCanon) {
-                  x.array = [[1 / av]];
+                  x.array = 1 / av > MAX_SAFE_INTEGER ? [[-Math.log10(av), 1]] : [[1 / av]];
                   x.sign = sgn === -1 ? -2 : 2;
                 } else {
                   x.array = [[av]];
