@@ -5,17 +5,14 @@ committed). This page lists what is known and not yet done.
 
 ## Upstream (dlsdl/metanum) state
 
-- #51–#64 merged. #64 repaired `main`, which did not load after the #56–#62 merges, and made CI
-  pass on Node 22, 24, and 26.
-- #65 (`10{k}(MetaNum(0.5))` for k > 20) is green and waiting to be merged.
-- #66 (one spelling for sub-unit values past 2^53; `rec(rec(1e20)) < 5e19`) is open.
-- MetaNum+ already carries both fixes, so merging them upstream later is a no-op here.
+- #51–#66 merged. #64 repaired `main`, which did not load after the #56–#62 merges, and made CI
+  pass on Node 22, 24, and 26. `upstream/main` is 2ec3d11.
 
 ### Fixes written but never filed upstream
 
 Four branches from 2026-12-10 are pushed to the fork (plasma4/metanum) with no PR. All four bugs
 still reproduce on upstream `main`; MetaNum+ has its own fixes for each. They append tests at the same
-spot in `test_mixed.js` as #66, so file them **one at a time after #65 and #66 merge**: rebase each on
+spot in `test_mixed.js` as #66, so file them **one at a time**: rebase each on
 `upstream/main`, renumber its G10.5x block, rerun on Node 22.
 
 | Branch | Bug on upstream `main` | Who files |
@@ -25,20 +22,26 @@ spot in `test_mixed.js` as #66, so file them **one at a time after #65 and #66 m
 | `fix/tostring-reciprocal-parse` | `fromString(toString(1/F500))` is 0 ("E^498 10000000000⁻¹" is not parsed) | user (parser change) |
 | `fix/format-small-flag` | `format(x, p, true)` / `formatSmall` ignore the small flag since v2.1.2 | user (formatter change) |
 
-### Notation fixes, committed locally on 2026-12-14 and not pushed
+### Fixes committed locally on 2026-12-14 and not pushed
 
-Three branches in `../metanum-upstream`, stacked in this order on `upstream/main` (2ec3d11). MetaNum+
-carries all three (cherry-picked) plus its own formatter correction. Each has regression vectors in
-`test_mixed.js` (G4.6b, G4.6c, G4.6d) that fail before the change, checked on Node 22 and 26.
+Eight branches in `../metanum-upstream`. Seven are independent, each one commit on `upstream/main`
+(2ec3d11); `feat/hypere-levels` is stacked on two of them. MetaNum+ carries all of them. Each has a
+regression block in `test_mixed.js` that fails before the change, checked on Node 22 and 26.
 
-| Branch | Bug on upstream `main` | Who files |
-|---|---|---|
-| `fix/tobeaf-single-row` | `toBeaf()` prints only `r0[0]` past 10^e: `EE100` is `{100}`, `GGFF10` is `{10000000000}`, `3↑↑↑3` is `{3638334640023.7783}`. Now nested arrays, `{ flat: true }` for one `{10,h,L}`, and `fromBeaf` reads nested arrays | agent for the `toBeaf` half (correctness); the nested `fromBeaf` is a parser change, so the user decides whether it goes in the same PR |
-| `fix/hypere-conversions` | `fromHyperE("EE100")` is 10^100 and `"EEEE100"` is 10^^^100; `toHyperE()` of `1e-320` overflows the stack; past tetration `toHyperE()` returns letter text and `fromHyperE("E1#1#3")` is 0 | user (parser change), may be rejected |
-| `fix/beaf-huge-level` | `BEAF(10,10,c)` ignores a `c` with ordinal rows (returns `10{10}10`) and does not return for a single-row `c` past 2^53 (`BEAF(10,10,"F10")`) | agent (correctness); file it before or with the nested `fromBeaf`, which makes the hang reachable from text |
+| Branch | Bug on upstream `main` | Tests | Who files |
+|---|---|---|---|
+| `fix/root-subunit-eform` | `sqrt(1e-20)` is `1e10`: `root()` of a value below 2^-53 returns the root of its reciprocal. Also `root(1e400, 0.5)` is `1e200`, `root(16, -2)` is 4, `root(1e400, 1e20)` is `1e400` | G10.54 | agent (correctness). MetaNum+ already had this fix |
+| `fix/normalize-fractional-count` | `MetaNum("F5507.164")` is `[[1e10, 5505.164]]`, `"F0.5"` is `[[1e10, -1.5]]`, `"3.3G5"` has a fractional top count that `arrow()` floors | G10.52; three G7.12 expectations corrected | agent (correctness) |
+| `fix/pentate-log-fraction` | `pent(3.5).pent_log()` is 3.316, the result is not increasing in x, and every non-whole height above 100 returns 100 | G10.55 | agent (correctness) |
+| `fix/pow10-subnormal` | `TEN.pow(-320)` is `10^-320.000004834948` (subnormal `Math.pow`) | G10.53 | agent (correctness) |
+| `fix/beaf-huge-level` | `BEAF(10,10,c)` ignores a `c` with ordinal rows and does not return for a single-row `c` past 2^53 (`BEAF(10,10,"F10")`) | G10.56 | agent (correctness) |
+| `fix/hypere-prefix-forms` | `fromHyperE("EE100")` is a googol, `"E400"` is NaN, `toHyperE()` of `1e-320` overflows the stack, `toHyperE(12345)` is `E4.091491` | G10.51 | agent (correctness); it reads the `⁻¹` suffix it writes, no other new syntax |
+| `fix/tobeaf-single-row` | `toBeaf()` prints only `r0[0]` past 10^e: `EE100` is `{100}`, `GGFF10` is `{10000000000}`. Now nested arrays, `{ flat: true }` for one `{10,h,L}`; `fromBeaf` reads nested arrays and `{0}` | G4.6b | user: the writer is a correctness fix, but it needs the nested reader to round-trip, and that is a parser change |
+| `feat/hypere-levels` (on the two above) | past tetration `toHyperE()` returns letter text and `fromHyperE("E1#1#3")` is 0. Now `E1#1#3`, `E1#1#(E1#1#3)#2`, `{ flat: true }`, and a reader for `#` chains and parenthesised arguments | G4.6c | user (new notation and parser), may be rejected |
 
-They are stacked because they touch the same lines of `test_mixed.js`. File one at a time, after the
-four branches above, rebasing each on `upstream/main`.
+The independent branches add their tests at different places in `test_mixed.js`, so they do not
+conflict with each other; they may still need a rebase after the four older branches above. File
+one at a time.
 
 ## Notation: where it stands and what is next
 
@@ -47,6 +50,9 @@ four branches above, rebasing each on `upstream/main`.
   returns `{ level, height }` with `x = 10{level}height`. Spec: `notation-semantics.md` §4 and §4b.
 - **MetaNum+ formatter, done:** `notation: "hypere" | "beaf" | "arrow"` use that coordinate
   (`E1#1#1#3.477`, not `E10###4`).
+- **MetaNum+ readers, done:** `metanum-parse.js` sits in front of the core readers: `1/X`, `X⁻¹` and
+  `X^-1` in any notation, NaN for text that is not Hyper-E, letters in written order, a mantissa
+  before any letter. Tests: `test_parse.js`.
 - **Notation builder, prototype, uncommitted:** `metanum-notation.js`, `test_notation.js`,
   [notation-builder.md](notation-builder.md). One config gives `format`, `parse` and `check()`;
   PsiCubed2's letters E to N with the published real-argument rules.
@@ -87,17 +93,29 @@ Next, in order:
    `itermult` linear marker and #40's `epsilonate` integer part. These are candidates for upstream
    issues.
 5. **The scorer:** see [scorer.md](scorer.md).
-6. **`normalize()` is not idempotent for a fractional base under a zero count.**
-   `MetaNum.fromArray([5507.164, 0, 1])` is `[[1e10, 5505.164]]`, a fractional count; normalizing again
-   floors it to `[[1e10, 5505]]`, and the two are not `eq`. The zero-compression step copies `r0[0]`
-   into a count slot without flooring.
-7. **`pow(10, a)` loses digits for a in (-324, -308).** `MetaNum.TEN.pow(-320)` goes through a
-   subnormal double and is `9.99989E-321`, not equal to `MetaNum("1e-320")`. `rec()` of `10^320` is
-   exact.
-8. **Letter text that does not read back.** `format()` prints `FF10` as `F1.000F10`, which both the
-   core parser and `parseNotation` read as 0. `new MetaNum("FG10")` equals `GF10` (about `10{4}2.3`)
-   and not `F(G10) = G11`: letters out of descending order are reordered, not rejected.
-   `toHyperE()` of a plain number keeps 6 decimals of its log (`12345` is `E4.091491`).
+6. **Sub-unit numbers are stored as their reciprocal, which does not keep the double.**
+   `new MetaNum(x).toNumber() !== x` for 17% of random doubles in (0, 1) (3,482 of 20,000), and for
+   44% in (0.9, 1): 0.9673480992053394 comes back as 0.9673480992053395. This is the source of every
+   elementary-operation error above 2 ulp measured on values at or above 2^-53: `log10` and `ln` of a
+   value just below 1 (79,000 ulp at 0.9999937, a relative error of about 2e-11), `sub` of nearly
+   equal values (770 ulp), `pow` with a fractional exponent (7 ulp). Computing `-log10(r)` from the
+   stored reciprocal instead of `log10(1 / r)` removes 6% of the worst case (measured), so it is not
+   a fix. A fix means storing a plain sub-unit double as itself and keeping the reciprocal form for
+   values below 2^-53; that changes the representation `sign ±2` describes, so it is a design
+   decision, not a patch. Values above 2^53 and below 2^-53 are E-form and resolve to about
+   `2.3 · e` ulp at exponent `e`, which is expected.
+7. **`format()` text that the documented rule reads as a different value.** The README defines
+   `αΓβ = Γ(β + log α)`. Reading the letter engine's output by that rule (`metanum-parse.js`) returns
+   the value for whole heights and for 39 of 40 ladder values, but for fractional heights at level 5
+   and up it often does not: `10{5}2.45` prints `H6.582G2`, which the rule reads as `10{5}2.16`
+   (`H6.582H2` would be right), and `10{22}2.5` prints `YX1.453X3` (reads as 2.40). On a sweep of
+   levels 2 to 22 and heights 1.05 to 5.95, 328 of 1,022 letter texts read back more than 0.2% off in
+   the top height. Either the engine names the wrong inner letter there or its compressed chains have
+   a second, undocumented meaning (the README's `3{9}3 → L2.376K2` only fits `K` applied twice).
+   Not investigated further; it decides whether `format()` output can be read back at all.
+8. **Core letter text.** `new MetaNum("FG10")` equals `GF10` and `"EF100"` equals `FE100`: the core
+   parser sorts letters by level. `MetaNum.parseNotation` reads them in written order and reads
+   `F1.000F10`; the core still returns the sorted value, or 0.
 9. **The letter engine is slow where a height is fractional above tetration.** Measured on Node 26,
    per `format()` call: `GGFF10` 0.48 ms, `10{4}3.3` 0.09 ms, `10{15}3.3` 2.6 ms, Graham's number
    0.2 ms, against about 1 µs for plain numbers and whole heights. `format-metanum.js` recovers the
@@ -105,8 +123,19 @@ Next, in order:
    builds 3,359 `arrow()` values and makes 43,402 `cmp` calls. The argument has a closed form
    (`MetaNum._arrowCoordinate`, about 20 float operations), which the notation builder uses at about
    1 µs per value.
-10. **To check:** `MetaNum.arrow(10, 3, 3.5).pent_log()` returned 3.316, not 3.5. Not investigated;
-    it may be a different fractional rule in `pentate_log`.
+10. **`hyper_log` returns NaN for values it cannot land on.** `new MetaNum("GGFF10").hyper_log(10)(4)`
+    and `hyper_log(x, 10, 3)` for `GF10`, `GGG10`, `GE100` report "stagnated": the bisection works on
+    a double height and these values carry more than 53 bits of structure. `_arrowCoordinate` returns
+    the height directly. `pentate_log` no longer depends on it for these.
+11. **Rows `[count, level]` are not canonicalised.** `MetaNum.fromArray([[1e10], [3, 22]])` is kept
+    as written and is not `eq` to the same value built with `arrow()`, which expands the lower levels.
+    Build such values through the API.
+12. **Core `toString()` keeps about 7 decimals of `r0[0]`** (`FEE28.381824` for
+    `[[28.38182395437815, 2, 1]]`), so `new MetaNum(x.toString()).eq(x)` is false for most
+    non-integer E-form values. MetaNum+ `toString()` prints every digit; the core has
+    `toExactString()`.
+13. **Docs batch (base README):** say that `x.aperiote(y)` is `x{y}y` while the letter `Aa y` is
+    `10{y}10`, so `aperiote(2.43)` is not `Aa2.43`.
 
 ## Suggestions
 
