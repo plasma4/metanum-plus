@@ -36,6 +36,9 @@ x.format({ notation: "hypere" });     // "E1#7.123"  (E1#h = 10^^h)
 MetaNum.format(1234567);              // "1.235M"
 MetaNum.format(1234567, { notation: "letter" }); // "1,234,567"
 MetaNum.parseNotation("1.235M");      // 1235000
+MetaNum.parseNotation("1/E1#100");    // reciprocal of 10^^100; "E1#100⁻¹" and "E1#100^-1" read the same
+MetaNum.parseNotation("FG10");        // F(G10) = 10^^(10^^^10): letters apply in the order written
+MetaNum.fromHyperE("hello").isNaN();  // true (base MetaNum returns a number for most text)
 ```
 
 `toString()` uses the usual spellings (`0.5`, `E500.39794000867204`, `E^98 10000000000`, `FFFE^8 10000000000⁻¹`).
@@ -120,6 +123,7 @@ const CoreMetaNum = require("./metanum.js"); // Core engine only
 - `metanum-scorer.js`: Number-to-score converter (`createScorer`, `createDefaultScorer`). Known issues and the rewrite plan: [docs/scorer.md](docs/scorer.md).
 - `metanum-codec.js`: Exact, lossless text, binary, and Base64 save/load helpers.
 - `metanum-format.js`: Formatter and parser (`createFormatter`, `MetaNum.format`, `MetaNum.parseNotation`, `x.format(options)`).
+- `metanum-parse.js`: Lenient readers behind `MetaNum.fromHyperE`, `MetaNum.fromBeaf` and `parseNotation` (`MetaNum.Parse`): the reciprocal spellings `1/X`, `X⁻¹`, `X^-1`; `NaN` for text that is not the notation; letter text read in written order, with a mantissa before any letter (`F1.000F10`). `metanum.js` keeps the strict readers.
 - `format-metanum.js`: The base MetaNum letter-notation engine (`x.format()`), also used for values above tetration.
 - `metanum-ordinals.js`: FGH, Hardy, and SGH formatting/parsing (ASCII, Unicode, LaTeX) plus Ordinal Markup `maximize`.
 - `metanum-inverse.js`: Fast hyperoperation inverses (`toRank`, `megaLog`, `megaRoot`, `megaLevel`).

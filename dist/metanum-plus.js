@@ -1871,7 +1871,7 @@ var MetaNum = (() => {
           maxCols: 20,
           serializeMode: 0,
           debug: 0
-        }, external = true, metaNumError = "[MetaNumError] ", invalidArgument = metaNumError + "Invalid argument: ", MAX_SAFE_INTEGER = 9007199254740991, MAX_E = Math.log10(MAX_SAFE_INTEGER), P = {}, Q = {}, R = {};
+        }, external = true, metaNumError = "[MetaNumError] ", invalidArgument = metaNumError + "Invalid argument: ", MAX_SAFE_INTEGER = 9007199254740991, MAX_E = Math.log10(MAX_SAFE_INTEGER), MIN_NORMAL = 22250738585072014e-324, P = {}, Q = {}, R = {};
         R.ZERO = 0;
         R.ONE = 1;
         R.NEGATIVE_ONE = -1;
@@ -2262,8 +2262,9 @@ var MetaNum = (() => {
             }
             if (!small && x.layer === 0 && r0.length > 2 && !r0[1]) {
               for (var i = 2; !r0[i]; ++i) continue;
-              r0[i - 1] = r0[0];
-              r0[0] = 1;
+              var whole = Math.floor(r0[0]);
+              r0[i - 1] = whole;
+              r0[0] = r0[0] === whole ? 1 : Math.pow(10, r0[0] - whole);
               r0[i]--;
               b = true;
             }
@@ -3246,7 +3247,7 @@ var MetaNum = (() => {
           }
           if (isSimple(this) && isSimple(other)) {
             var powVal = Math.pow(this.toNumber(), other.toNumber());
-            if (Number.isFinite(powVal) && Math.abs(powVal) <= MAX_SAFE_INTEGER && powVal !== 0) return new MetaNum(powVal);
+            if (Number.isFinite(powVal) && Math.abs(powVal) <= MAX_SAFE_INTEGER && Math.abs(powVal) >= MIN_NORMAL) return new MetaNum(powVal);
           }
           if (!isSimple(this) || !isSimple(other)) {
             if (other.sign === -1 || other.sign === -2) return this.pow(other.neg()).rec();
@@ -3895,9 +3896,23 @@ var MetaNum = (() => {
           }
           var r = 0;
           for (var i = 0; i < 100; i++) {
+            if (isSimple(base) && x.sign === 1 && x.layer === 0 && x.array.length === 1) {
+              var xr = x.array[0];
+              if (xr.length > 4) return x.clone();
+              if (xr.length === 4) {
+                var inner = xr.slice(0);
+                inner[3]--;
+                return new MetaNum(r).add(MetaNum.fromArray([inner], 1, 0));
+              }
+              if (xr.length === 3 && xr[2] > 8) {
+                r += xr[2] - 8;
+                x = MetaNum.fromArray([[xr[0], xr[1], 8]], 1, 0);
+                continue;
+              }
+            }
             if (x.lte(base)) {
               if (x.lte(1)) return new MetaNum(r);
-              return new MetaNum(r + x.array[0][0] / base.array[0][0]);
+              return new MetaNum(r).add(x.logBase(base));
             } else {
               r++;
               x = x.slog(base);
@@ -7700,8 +7715,9 @@ var MetaNum = (() => {
           if (this.isInfinite()) return "Infinity";
           if (isSimple(this)) {
             var v = magnitudeOf(this);
-            if (v < 10) return String(v);
-            return "E" + String(Number(Math.log10(v).toFixed(6)));
+            var k = Math.round(Math.log10(v));
+            if (k >= 1 && Math.pow(10, k) === v) return "E" + String(k);
+            return String(v);
           }
           var levels = finiteArrowLevels(this);
           if (!levels || !levels.length) return this.toString();
@@ -7731,7 +7747,7 @@ var MetaNum = (() => {
             } else if (lvl === 1) {
               if (cnt <= 4) {
                 var es = "";
-                for (var k = 0; k < cnt; k++) es += "E";
+                for (var k2 = 0; k2 < cnt; k2++) es += "E";
                 text = es + text;
               } else text = "E" + text + "#" + cnt;
             } else {
@@ -9489,6 +9505,7 @@ var MetaNum = (() => {
           }
           __name(parseArray, "parseArray");
           if (s.charAt(0) !== "{") return MetaNum.NaN.clone();
+          if (/^\{\s*0\s*\}$/.test(s)) return MetaNum.ZERO.clone();
           var out = parseArray(0);
           if (bad || pos !== s.length) return MetaNum.NaN.clone();
           if (reciprocal) out = out.rec();
@@ -9910,6 +9927,184 @@ var MetaNum = (() => {
     }
   });
 
+  // metanum-parse.js
+  var require_metanum_parse = __commonJS({
+    "metanum-parse.js"(exports, module) {
+      (function(globalScope) {
+        "use strict";
+        var Core = typeof module !== "undefined" && module.exports ? require_metanum() : globalScope.MetaNum;
+        if (!Core) {
+          throw new Error("[MetaNum+] Core metanum.js must be loaded before metanum-parse.js");
+        }
+        var SUP_MINUS_ONE = "\u207B\xB9";
+        var LETTERS = "EFGHIJKLMNOPQRSTUVWXYZ";
+        var PLAIN_DECIMAL = /^[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?$/;
+        var ZERO_LITERAL = /^[-+]?(?:0+\.?0*|\.0+)(?:[eE][-+]?\d+)?$/;
+        function nan() {
+          return Core.NaN.clone();
+        }
+        __name(nan, "nan");
+        function wrappedInParens(s) {
+          if (s.charAt(0) !== "(" || s.charAt(s.length - 1) !== ")") return false;
+          var depth = 0;
+          for (var i = 0; i < s.length; i++) {
+            var ch = s.charAt(i);
+            if (ch === "(") depth++;
+            else if (ch === ")") {
+              depth--;
+              if (depth === 0 && i < s.length - 1) return false;
+              if (depth < 0) return false;
+            }
+          }
+          return depth === 0;
+        }
+        __name(wrappedInParens, "wrappedInParens");
+        function splitReciprocal(text) {
+          var s = String(text).trim();
+          var negative = false, reciprocal = false;
+          if (s.charAt(0) === "-") {
+            negative = true;
+            s = s.slice(1).trim();
+          } else if (s.charAt(0) === "+") s = s.slice(1).trim();
+          var m = /^1\s*\/\s*(?=\S)/.exec(s);
+          if (m) {
+            reciprocal = !reciprocal;
+            s = s.slice(m[0].length).trim();
+            if (wrappedInParens(s)) s = s.slice(1, -1).trim();
+          }
+          if (s.slice(-2) === SUP_MINUS_ONE) {
+            reciprocal = !reciprocal;
+            s = s.slice(0, -2).trim();
+          } else if (/\^\s*-\s*1$/.test(s)) {
+            reciprocal = !reciprocal;
+            s = s.replace(/\s*\^\s*-\s*1$/, "").trim();
+          }
+          if (wrappedInParens(s)) s = s.slice(1, -1).trim();
+          return { negative, reciprocal, body: s };
+        }
+        __name(splitReciprocal, "splitReciprocal");
+        function finish(value, parts) {
+          if (value.isNaN()) return value;
+          if (parts.reciprocal) value = value.rec();
+          return parts.negative ? value.neg() : value;
+        }
+        __name(finish, "finish");
+        function readHyperE(text) {
+          if (typeof text !== "string") return nan();
+          var parts = splitReciprocal(text);
+          var body = parts.body;
+          if (body === "") return nan();
+          var value;
+          try {
+            if (body === "NaN" || body === "Infinity" || PLAIN_DECIMAL.test(body) || body.charAt(0) === "E" && /^[E\d.#()\s+\-e]+$/.test(body)) {
+              value = Core.fromHyperE(body);
+              if (value.eq(Core.ZERO) && !ZERO_LITERAL.test(body)) return nan();
+            } else {
+              value = readLetters(body);
+              if (value === null) {
+                value = Core.fromString(body);
+                if (value.isNaN() || value.toString().replace(/\s+/g, "") !== body.replace(/\s+/g, "")) return nan();
+              }
+            }
+          } catch (e) {
+            return nan();
+          }
+          return finish(value, parts);
+        }
+        __name(readHyperE, "readHyperE");
+        function readBeaf(text) {
+          if (typeof text !== "string") return nan();
+          var parts = splitReciprocal(text);
+          var value;
+          try {
+            value = Core.fromBeaf(parts.body);
+          } catch (e) {
+            return nan();
+          }
+          return finish(value, parts);
+        }
+        __name(readBeaf, "readBeaf");
+        function readLetters(text) {
+          if (typeof text !== "string") return null;
+          var s = text.trim().replace(/(\d),(?=\d)/g, "$1");
+          var negative = false;
+          if (s.charAt(0) === "-") {
+            negative = true;
+            s = s.slice(1).trim();
+          }
+          if (s === "" || PLAIN_DECIMAL.test(s)) return null;
+          var re = /\s*(?:([E-Z])(?:\^(\d+))?|(\d+(?:\.\d+)?(?:e[+-]?\d+)?))/y;
+          var tokens = [], pos = 0, m;
+          while (pos < s.length) {
+            re.lastIndex = pos;
+            m = re.exec(s);
+            if (!m) return null;
+            pos = re.lastIndex;
+            if (m[1]) tokens.push({ level: LETTERS.indexOf(m[1]) + 1, count: m[2] ? Number(m[2]) : 1 });
+            else tokens.push({ number: Number(m[3]), text: m[3] });
+          }
+          var n = tokens.length;
+          if (n < 2 || tokens[n - 1].number === void 0) return null;
+          var plain = tokens[n - 1].number;
+          var hyperE = String(plain);
+          if (!isFinite(plain)) return null;
+          var sawLetter = false;
+          for (var i = n - 2; i >= 0; i--) {
+            var t = tokens[i];
+            if (t.number !== void 0) return null;
+            if (!(t.count >= 1) || t.count !== Math.floor(t.count)) return null;
+            var mantissa = null;
+            if (i > 0 && tokens[i - 1].number !== void 0) {
+              mantissa = tokens[i - 1].number;
+              i--;
+            }
+            var arg;
+            if (plain !== null) {
+              var h = plain;
+              if (mantissa !== null) {
+                if (!(mantissa > 0)) return null;
+                h += Math.log10(mantissa);
+              }
+              arg = String(h);
+              if (h < 0 || arg.indexOf("e") !== -1) arg = "(" + arg + ")";
+            } else {
+              arg = "(" + hyperE + ")";
+            }
+            if (t.level === 1) hyperE = "E" + arg + (t.count === 1 ? "" : "#" + t.count);
+            else {
+              var ones = "";
+              for (var k = 1; k < t.level; k++) ones += "1#";
+              hyperE = "E" + ones + arg + "#" + t.count;
+            }
+            plain = null;
+            sawLetter = true;
+          }
+          if (!sawLetter) return null;
+          var value;
+          try {
+            value = Core.fromHyperE(hyperE);
+          } catch (e) {
+            return null;
+          }
+          if (value.isNaN()) return null;
+          return negative ? value.neg() : value;
+        }
+        __name(readLetters, "readLetters");
+        var api = {
+          splitReciprocal,
+          readHyperE,
+          readBeaf,
+          readLetters
+        };
+        if (typeof module !== "undefined" && module.exports) {
+          module.exports = api;
+        } else {
+          globalScope.MetaNumParse = api;
+        }
+      })(typeof globalThis !== "undefined" ? globalThis : typeof window !== "undefined" ? window : global);
+    }
+  });
+
   // metanum-plus.js
   var require_metanum_plus = __commonJS({
     "metanum-plus.js"(exports, module) {
@@ -9919,6 +10114,7 @@ var MetaNum = (() => {
         if (!CoreMetaNum) {
           throw new Error("[MetaNum+] Core metanum.js must be loaded before metanum-plus.js");
         }
+        var Parse = typeof module !== "undefined" && module.exports ? require_metanum_parse() : globalScope.MetaNumParse;
         var MAX_SAFE_INTEGER = 9007199254740991;
         var MAX_E = Math.log10(MAX_SAFE_INTEGER);
         var LOG10_E = Math.LOG10E;
@@ -10205,11 +10401,13 @@ var MetaNum = (() => {
           static fromBigInt(b) {
             return fromCore(CoreMetaNum.fromBigInt(b));
           }
+          // Lenient readers (metanum-parse.js): "1/…", "…⁻¹" and "…^-1" for a
+          // reciprocal, and NaN rather than 0 for text that is not the notation.
           static fromBeaf(s) {
-            return fromCore(CoreMetaNum.fromBeaf(s));
+            return fromCore(Parse ? Parse.readBeaf(s) : CoreMetaNum.fromBeaf(s));
           }
           static fromHyperE(s) {
-            return fromCore(CoreMetaNum.fromHyperE(s));
+            return fromCore(Parse ? Parse.readHyperE(s) : CoreMetaNum.fromHyperE(s));
           }
           static fromComponents(sign, layer, mag) {
             return normalizeFlat(sign, layer, mag);
@@ -11728,6 +11926,7 @@ var MetaNum = (() => {
         "use strict";
         var MetaNum = typeof module !== "undefined" && module.exports ? require_metanum_plus() : globalScope.MetaNum;
         var Codec = typeof module !== "undefined" && module.exports ? require_metanum_codec() : globalScope.MetaNumCodec;
+        var Parse = typeof module !== "undefined" && module.exports ? require_metanum_parse() : globalScope.MetaNumParse;
         var Letter = null;
         if (typeof module !== "undefined" && module.exports) {
           try {
@@ -11997,10 +12196,18 @@ var MetaNum = (() => {
             if (mode === "canonical" || s.indexOf("M0:") === 0 || s.indexOf("M1:") === 0) {
               return Codec.fromCanonicalString(s);
             }
-            var recM = /^(-?)1 \/ \(?(.*?)\)?$/.exec(s);
-            if (recM && recM[2]) {
-              var recInner = parse(recM[2], parseOpts).rec();
-              return recM[1] ? recInner.neg() : recInner;
+            if (Parse) {
+              var recP = Parse.splitReciprocal(s);
+              if (recP.reciprocal && recP.body) {
+                var recInner = parse(recP.body, parseOpts).rec();
+                return recP.negative ? recInner.neg() : recInner;
+              }
+            } else {
+              var recM = /^(-?)1 \/ \(?(.*?)\)?$/.exec(s);
+              if (recM && recM[2]) {
+                var recOld = parse(recM[2], parseOpts).rec();
+                return recM[1] ? recOld.neg() : recOld;
+              }
             }
             if (mode === "auto") {
               var autoSuffix = /^(-?\d+(?:\.\d+)?)([A-Za-z]+)$/.exec(s);
@@ -12082,6 +12289,10 @@ var MetaNum = (() => {
                 var outL = lvlL === 2 ? MetaNum.TEN.tetrate(argL) : MetaNum.TEN.arrow(lvlL)(argL);
                 return lm[1] === "-" ? outL.neg() : outL;
               }
+            }
+            if (Parse && (mode === "psi" || mode === "auto")) {
+              var lettersValue = Parse.readLetters(s);
+              if (lettersValue) return MetaNum.fromCore(lettersValue);
             }
             return new MetaNum(s);
           }
@@ -12702,6 +12913,7 @@ var MetaNum = (() => {
       var MetaNum = require_metanum_plus();
       require_metanum_scorer();
       require_metanum_codec();
+      MetaNum.Parse = require_metanum_parse();
       require_metanum_format();
       require_metanum_ordinals();
       require_metanum_inverse();

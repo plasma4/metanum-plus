@@ -28,6 +28,12 @@
       ? require("./metanum-codec.js")
       : globalScope.MetaNumCodec;
 
+  // Lenient readers shared with MetaNum.fromHyperE / fromBeaf.
+  var Parse =
+    typeof module !== "undefined" && module.exports
+      ? require("./metanum-parse.js")
+      : globalScope.MetaNumParse;
+
   // Letter-notation engine (format-metanum.js). Node and bundles get it through
   // require; with plain <script> tags its `format` / `FORMAT_OPTIONS` are globals.
   var Letter = null;
@@ -311,11 +317,20 @@
         return Codec.fromCanonicalString(s);
       }
 
-      // 1b. Reciprocal spellings this formatter writes: "1 / (X)", "-1 / (X)", "1 / 1e500.000"
-      var recM = /^(-?)1 \/ \(?(.*?)\)?$/.exec(s);
-      if (recM && recM[2]) {
-        var recInner = parse(recM[2], parseOpts).rec();
-        return recM[1] ? recInner.neg() : recInner;
+      // 1b. Reciprocal spellings, in any notation: "1 / (X)" and "1 / 1e500.000"
+      // as this formatter writes them, and "1/X", "X⁻¹", "X^-1" as typed.
+      if (Parse) {
+        var recP = Parse.splitReciprocal(s);
+        if (recP.reciprocal && recP.body) {
+          var recInner = parse(recP.body, parseOpts).rec();
+          return recP.negative ? recInner.neg() : recInner;
+        }
+      } else {
+        var recM = /^(-?)1 \/ \(?(.*?)\)?$/.exec(s);
+        if (recM && recM[2]) {
+          var recOld = parse(recM[2], parseOpts).rec();
+          return recM[1] ? recOld.neg() : recOld;
+        }
       }
 
       // 1c. Suffix form in auto mode ("1.235M", "2.50Qa"): digits then letters,
@@ -421,6 +436,15 @@
           var outL = lvlL === 2 ? MetaNum.TEN.tetrate(argL) : MetaNum.TEN.arrow(lvlL)(argL);
           return lm[1] === "-" ? outL.neg() : outL;
         }
+      }
+
+      // 8. Letter text in the order it is written: "FG10" = F(G10), "EF100" =
+      //    10^(F100), and a mantissa in the middle, "F1.000F10", as the letter
+      //    engine prints FF10.  The core parser sorts the letters by level
+      //    ("FG10" becomes "GF10") and reads the mantissa form as 0.
+      if (Parse && (mode === "psi" || mode === "auto")) {
+        var lettersValue = Parse.readLetters(s);
+        if (lettersValue) return MetaNum.fromCore(lettersValue);
       }
 
       // Fallback to core MetaNum parser

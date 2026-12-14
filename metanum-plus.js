@@ -28,6 +28,13 @@
     throw new Error("[MetaNum+] Core metanum.js must be loaded before metanum-plus.js");
   }
 
+  // Optional with <script> tags (load metanum-parse.js after metanum.js and
+  // before this file); always present under Node and in the bundles.
+  var Parse =
+    typeof module !== "undefined" && module.exports
+      ? require("./metanum-parse.js")
+      : globalScope.MetaNumParse;
+
   var MAX_SAFE_INTEGER = 9007199254740991;
   var MAX_E = Math.log10(MAX_SAFE_INTEGER); // ~15.954589770191003
   var LOG10_E = Math.LOG10E;
@@ -308,8 +315,10 @@
     static fromObject(o) { return fromCore(CoreMetaNum.fromObject(o)); }
     static fromArray(a, s, l) { return fromCore(CoreMetaNum.fromArray(a, s, l)); }
     static fromBigInt(b) { return fromCore(CoreMetaNum.fromBigInt(b)); }
-    static fromBeaf(s) { return fromCore(CoreMetaNum.fromBeaf(s)); }
-    static fromHyperE(s) { return fromCore(CoreMetaNum.fromHyperE(s)); }
+    // Lenient readers (metanum-parse.js): "1/…", "…⁻¹" and "…^-1" for a
+    // reciprocal, and NaN rather than 0 for text that is not the notation.
+    static fromBeaf(s) { return fromCore(Parse ? Parse.readBeaf(s) : CoreMetaNum.fromBeaf(s)); }
+    static fromHyperE(s) { return fromCore(Parse ? Parse.readHyperE(s) : CoreMetaNum.fromHyperE(s)); }
 
     static fromComponents(sign, layer, mag) {
       return normalizeFlat(sign, layer, mag);
