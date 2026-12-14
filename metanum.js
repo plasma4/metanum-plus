@@ -6931,9 +6931,12 @@
     if (this.isInfinite()) return "Infinity";
     if (isSimple(this)) {
       var v = magnitudeOf(this);   // sub-unit r0 holds the reciprocal
-      if (v < 10) return String(v);
-      // Ea means 10^a; drop the toFixed tail so E15 is not "E15.000000".
-      return "E" + String(Number(Math.log10(v).toFixed(6)));
+      // Ea means 10^a, so an exact power of ten is E<k>.  Any other plain
+      // number is written as itself: a rounded log10 ("E4.091491" for 12345)
+      // names a different number.
+      var k = Math.round(Math.log10(v));
+      if (k >= 1 && Math.pow(10, k) === v) return "E" + String(k);
+      return String(v);
     }
     var levels = finiteArrowLevels(this);
     // Hyper-E has no faithful compact form for ordinal rows / ε layers; keep
