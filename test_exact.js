@@ -68,7 +68,11 @@ check("toString() keeps every digit; toRoundedString() is the base MetaNum spell
   assert.strictEqual(MetaNum.from(9.87654321e15).toString(), "E" + Math.log10(9.87654321e15));
   assert.ok(MetaNum.fromString("1e-500").eq(MetaNum.from(10).pow(-500)) && !MetaNum.fromString("1e-500").isZero());
   assert.strictEqual(MetaNum.from("1e500").mul(2.5).toString(), "E500.39794000867204");
-  assert.strictEqual(MetaNum.from(10).tetrate(7.123456789).toString(), "E^6 21.320203210531165");
+  // The last digit of a fractional tower depends on the engine's Math.log10 / Math.pow
+  // (Node 22 prints ...53117, Node 26 ...531165). Pin the spelling, and that it reads back exactly.
+  const tower = MetaNum.from(10).tetrate(7.123456789);
+  assert.match(tower.toString(), /^E\^6 21\.32020321053\d+$/);
+  assert.deepStrictEqual(MetaNum.fromString(tower.toString()).array, tower.array);
   assert.strictEqual(new MetaNum("F100").toString(), "E^98 10000000000");
   assert.strictEqual(MetaNum.from(-0.001).toString(), "-0.001");
 });

@@ -1,0 +1,31 @@
+name: plus-tests
+
+# MetaNum+ only. test.yml is shared with upstream MetaNum and runs `npm test`
+# (the core regression suite); this file adds the MetaNum+ suites. Kept in a
+# separate file so merging upstream never conflicts with it.
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test-plus:
+    name: npm run test:plus (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 24, 26]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Run MetaNum+ suites
+        run: npm run test:plus
