@@ -37,12 +37,49 @@ check("Hyper-E formatting and parsing (single & multi-hash)", () => {
   const fHyp = createFormatter({ notation: "hypere", precision: 0 });
   assert.strictEqual(fHyp.format(new MetaNum("1e500")), "E500");
   assert.strictEqual(fHyp.format(new MetaNum("ee500")), "E500#2");
-  assert.strictEqual(fHyp.format(new MetaNum("F100")), "E10#100");
-  assert.strictEqual(fHyp.format(new MetaNum("G10")), "E10##10");
+  // E a#b is E applied b times to a: 10^^h is E1#h (E10#h is 10^^(h+1)), and
+  // 10{L}h is E1#1#…#h with L-1 hyperions. "E10##10" is Extended Hyper-E for
+  // E10#10#…#10 with ten 10s, far past 10^^^10, so it must not be printed for G10.
+  assert.strictEqual(fHyp.format(new MetaNum("F100")), "E1#100");
+  assert.strictEqual(fHyp.format(new MetaNum("G10")), "E1#1#10");
+  assert.strictEqual(fHyp.format(new MetaNum("H10")), "E1#1#1#10");
 
-  assert.ok(fHyp.parse("E10#5", { mode: "hypere" }).eq(MetaNum.TEN.tetrate(5)));
-  assert.ok(fHyp.parse("E10##5", { mode: "hypere" }).eq(MetaNum.TEN.arrow(3)(5)));
-  assert.ok(fHyp.parse("E10###4", { mode: "hypere" }).eq(MetaNum.TEN.arrow(4)(4)));
+  assert.ok(fHyp.parse("E1#5", { mode: "hypere" }).eq(MetaNum.TEN.tetrate(5)));
+  assert.ok(fHyp.parse("E10#5", { mode: "hypere" }).eq(MetaNum.TEN.tetrate(6)));
+  assert.ok(fHyp.parse("E1#1#5", { mode: "hypere" }).eq(MetaNum.TEN.arrow(3)(5)));
+  assert.ok(fHyp.parse("E1#1#1#4", { mode: "hypere" }).eq(MetaNum.TEN.arrow(4)(4)));
+  assert.ok(fHyp.parse("E1#(E100)", { mode: "hypere" }).eq(new MetaNum("FE100")));
+  // the formatter and the core agree on every spelling the formatter writes
+  for (const t of ["ee500", "eeee100", "F100", "FE100", "G10", "GGFF10", "H10"]) {
+    const v = new MetaNum(t), text = createFormatter({ notation: "hypere", precision: 12 }).format(v);
+    const back = createFormatter({ notation: "hypere" }).parse(text, { mode: "hypere" });
+    assert.ok(back.toCore().eq(MetaNum.fromHyperE(text).toCore()), t + " " + text);
+    const Core = v.toCore().constructor;
+    const p = Core._arrowCoordinate(v.toCore()), q = Core._arrowCoordinate(back.toCore());
+    assert.ok(back.eq(v) || (q && p.level === q.level && Math.abs(p.height - q.height) < 1e-9), t + " " + text);
+  }
+});
+
+check("arrow, BEAF and Hyper-E heights come from the whole value, not the top count", () => {
+  const f = (n) => createFormatter({ notation: n, precision: 3 });
+  // GGFF10 = 10{4}(3 + log10 3): between 10{4}3 and 10{4}4, not 10{4}4
+  const gg = new MetaNum("GGFF10");
+  assert.strictEqual(f("arrow").format(gg), "10{4}3.477");
+  assert.strictEqual(f("beaf").format(gg), "{10, 3.477, 4}");
+  assert.strictEqual(f("hypere").format(gg), "E1#1#1#3.477");
+  // 10^^(10^100) is below 10^^^3 = 10^^10^^10
+  const fe = new MetaNum("FE100");
+  assert.strictEqual(f("arrow").format(fe), "10{3}2.362");
+  assert.ok(fe.lt(MetaNum.TEN.arrow(3)(3)));
+  assert.notStrictEqual(f("beaf").format(fe), f("beaf").format(new MetaNum("FF10")));
+  assert.strictEqual(f("beaf").format(new MetaNum("FF10")), "{10, 3, 3}");
+  // each spelling reads back to the digits shown
+  for (const n of ["arrow", "beaf", "hypere"]) {
+    const back = f(n).parse(f(n).format(gg), { mode: n });
+    assert.ok(back.gt(MetaNum.TEN.arrow(4)(3)) && back.lt(MetaNum.TEN.arrow(4)(4)), n);
+    assert.strictEqual(f(n).format(back), f(n).format(gg), n);
+  }
+  assert.ok(f("beaf").parse("{10,{10,100},2}", { mode: "beaf" }).eq(fe));
 });
 
 // ── 2. R-Space Rank Monotonicity ──────────────────────────────────────────

@@ -175,8 +175,9 @@
       }
       var towerH = eLayer + magSlog0;
       if (notation === "hypere") {
+        // E a#b is E applied b times to a, so E1#h = 10^^h (E10#h is 10^^(h+1)).
         if (eLayer <= 3) return "E" + trimFixed(mag, precision) + "#" + eLayer;
-        return "E10#" + trimFixed(towerH, precision);
+        return "E1#" + trimFixed(towerH, precision);
       }
       if (notation === "beaf") {
         return "{10, " + trimFixed(towerH, precision) + ", 2}";
@@ -211,23 +212,17 @@
     }
 
     // Top of a finite-arrow value above tetration: { level, height } with the
-    // value roughly 10{level}height. Row 0 holds the counts for levels 1..19
-    // by index; further rows are [count, index] pairs. Returns null for
-    // ordinal rows and layers, which arrow / BEAF / Hyper-E cannot spell.
+    // value equal to 10{level}height, height real. The core computes it from
+    // every level of the row (MetaNum._arrowCoordinate), so 10^^(10^100) is
+    // 10{3}2.362 and not 10{3}3. null for ordinal rows and layers, which
+    // arrow / BEAF / Hyper-E cannot spell.
     function finiteTop(core) {
-      if (core.layer > 0) return null;
-      var top, idx;
-      if (core.array.length > 1) {
-        top = core.array[core.array.length - 1];
-        for (var ri = 1; ri < core.array.length; ri++) if (core.array[ri].length !== 2) return null;
-        idx = top[1];
-        return { level: idx + 1, height: top[0] + 2 };
-      }
-      var r0 = core.array[0];
-      idx = r0.length - 1;
-      while (idx > 0 && !r0[idx]) idx--;
-      if (idx < 1) return null;
-      return { level: idx + 1, height: r0[idx] + 2 };
+      var CoreMetaNum = core.constructor;
+      if (typeof CoreMetaNum._arrowCoordinate !== "function") return null;
+      return CoreMetaNum._arrowCoordinate(core);
+    }
+    function heightText(h) {
+      return Number.isInteger(h) ? String(h) : trimFixed(h, precision);
     }
 
     // `core` is positive (sign 1) and beyond the Tier-0 range.
@@ -235,11 +230,13 @@
       if (notation === "arrow" || notation === "beaf" || notation === "hypere") {
         var ft = finiteTop(core);
         if (ft) {
-          if (notation === "arrow") return "10{" + ft.level + "}" + ft.height;
-          if (notation === "beaf") return "{10, " + ft.height + ", " + ft.level + "}";
-          // Extended Hyper-E: E10##h = 10{3}h, E10###h = 10{4}h, …
-          if (ft.level <= 8) return "E10" + "#".repeat(ft.level - 1) + ft.height;
-          return "10{" + ft.level + "}" + ft.height;
+          var ht = heightText(ft.height);
+          if (notation === "arrow") return "10{" + ft.level + "}" + ht;
+          if (notation === "beaf") return "{10, " + ht + ", " + ft.level + "}";
+          // Hyper-E: 10{L}h = E1#1#…#h with L-1 hyperions (10^^^h = E1#1#h).
+          // Past 8 levels the run of ones is longer than the arrow form.
+          if (ft.level <= 8) return "E1" + "#1".repeat(ft.level - 2) + "#" + ht;
+          return "10{" + ft.level + "}" + ht;
         }
         // Ordinal levels and layers have no spelling here: use letter notation
         // rather than a made-up array.
@@ -343,29 +340,21 @@
         return new MetaNum(s);
       }
 
-      // 3. Hyper-E mode (e.g. "E100#2", "E10##5", "E10###4", "E10#10#10")
-      if (mode === "hypere" || (mode === "auto" && /^E[\d.]+#+/.test(s))) {
-        var hm = /^E(\d+(?:\.\d+)?)(#+)(\d+(?:\.\d+)?)$/.exec(s);
-        if (hm) {
-          var hBase = Number(hm[1]);
-          var hHashes = hm[2].length;
-          var hVal = Number(hm[3]);
-          if (hHashes === 1) {
-            if (hBase === 10) return MetaNum.TEN.tetrate(hVal);
-            return MetaNum.fromComponents(1, Math.round(hVal), hBase);
-          }
-          // E10##h = 10{3}h, E10###h = 10{4}h, ...
-          return MetaNum.from(hBase).arrow(hHashes + 1)(hVal);
-        }
+      // 3. Hyper-E mode (e.g. "E100#2", "E1#7.123", "E1#1#5", "E1#(E100)").
+      // The core reads every form: E a#b is E applied b times to a, a run of
+      // ones selects the arrow level, and a real last argument is a height.
+      if (mode === "hypere" || (mode === "auto" && /^-?E+[\d.]+#/.test(s))) {
         return MetaNum.fromHyperE(s);
       }
 
       // 4. BEAF mode (e.g. "{10, 500}", "{10, 5, 3}", "{10, 4, 1, 2}", "{10, 500}⁻¹")
-      if (mode === "beaf" || (mode === "auto" && /^-?\{[\d.,\s]+\}(?:⁻¹)?$/.test(s))) {
+      if (mode === "beaf" || (mode === "auto" && /^-?\{[\d.,\s{}]+\}(?:⁻¹)?$/.test(s))) {
         var bNeg = s[0] === "-";
         var bBody = bNeg ? s.slice(1) : s;
         var bRec = bBody.slice(-2) === "⁻¹";
         if (bRec) bBody = bBody.slice(0, -2);
+        // nested arrays ("{10,{10,100},2}") are read by the core
+        if (bBody.indexOf("{", 1) !== -1) return MetaNum.fromBeaf(s);
         var inner = bBody.slice(1, -1).split(",").map(function (p) { return Number(p.trim()); });
         var bOut;
         if (inner.length === 1) {

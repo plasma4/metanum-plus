@@ -7692,34 +7692,56 @@ var require_metanum = __commonJS({
         if (isSimple(this)) return this.toNumber().toPrecision(places);
         return this.toString();
       };
-      P.toHyperE = function() {
-        if (this.sign === -1 || this.sign === -2) return "-" + this.abs().toHyperE();
+      P.toHyperE = function(options) {
         if (this.isNaN()) return "NaN";
+        if (this.sign === -1 || this.sign === -2) return "-" + this.abs().toHyperE(options);
         if (this.isInfinite()) return "Infinity";
         if (isSimple(this)) {
           var v = magnitudeOf(this);
           if (v < 10) return String(v);
           return "E" + String(Number(Math.log10(v).toFixed(6)));
         }
-        if (this.layer > 0) return this.toString();
-        if (this.array.length === 1 && this.array[0].length >= 2) {
-          var row = this.array[0];
-          var a = row[0];
-          var k = row[1];
-          if (row.length === 2 && isFinite(k) && k === Math.floor(k) && k >= 1) {
-            var sl = this.slog();
-            if (sl.layer === 0 && sl.array.length === 1 && sl.array[0].length === 1) {
-              var n = sl.toNumber();
-              if (isFinite(n) && n === Math.floor(n) && n >= 1) {
-                return "E1#" + String(n);
-              }
-            }
-            if (k <= 4) return "E".repeat(k) + String(a);
-            return "E" + String(a) + "#" + String(k);
-          }
-          return this.toString();
+        var levels = finiteArrowLevels(this);
+        if (!levels || !levels.length) return this.toString();
+        var r0 = this.array[0];
+        if (this.sign === 2) {
+          if (levels.length === 1 && levels[0][0] === 1 && levels[0][1] === 1) return "E-" + String(r0[0]);
+          var recip = this.clone();
+          recip.sign = 1;
+          return recip.toHyperE(options) + "\u207B\xB9";
         }
-        return this.toString();
+        var flat = !!(options && options.flat);
+        var text = String(r0[0]);
+        function ones(n) {
+          var o = "";
+          for (var i = 0; i < n; i++) o += "#1";
+          return o;
+        }
+        __name(ones, "ones");
+        function arg(t) {
+          return /^[0-9.]+(?:e[+-]?[0-9]+)?$/i.test(t) ? t : "(" + t + ")";
+        }
+        __name(arg, "arg");
+        var top = walkArrowLevels(this, levels, function(lvl, cnt, u, exact) {
+          if (flat) return;
+          if (exact) {
+            text = "E1" + ones(exact[0] - 2) + "#" + exact[1];
+          } else if (lvl === 1) {
+            if (cnt <= 4) {
+              var es = "";
+              for (var k = 0; k < cnt; k++) es += "E";
+              text = es + text;
+            } else text = "E" + text + "#" + cnt;
+          } else {
+            text = "E1" + ones(lvl - 2) + "#" + arg(text) + (cnt === 1 ? "" : "#" + cnt);
+          }
+        });
+        if (flat) {
+          if (top.exact) text = "E1" + ones(top.exact[0] - 2) + "#" + top.exact[1];
+          else if (levels.length === 1 && levels[0][0] === 1 && levels[0][1] === 1) text = "E" + text;
+          else text = "E1" + ones(top.level - 2) + "#" + String(top.height);
+        }
+        return text;
       };
       Q.fromNumber = function(input) {
         if (typeof input !== "number") throw Error(invalidArgument + "Expected Number");
@@ -7895,6 +7917,78 @@ var require_metanum = __commonJS({
           throw Error(invalidArgument + "Expected BigInt");
         }
       };
+      function applyArrowLevel(x, L, c) {
+        c = new MetaNum2(c);
+        if (x.isNaN() || c.isNaN()) return MetaNum2.NaN.clone();
+        if (c.eq(MetaNum2.ZERO)) return x;
+        var cNum = plainNumericValue(c);
+        if (cNum !== null ? cNum < 0 : c.sign !== 1) return MetaNum2.NaN.clone();
+        var cInt = cNum !== null && cNum === Math.floor(cNum);
+        if (x.sign !== 1) {
+          if (L !== 1 || !cInt) return MetaNum2.NaN.clone();
+          return applyArrowLevel(MetaNum2.TEN.pow(x), 1, cNum - 1);
+        }
+        var levels = finiteArrowLevels(x);
+        var xTop = !levels ? Infinity : levels.length ? levels[levels.length - 1][0] : 0;
+        var r0 = x.array[0], i;
+        if (xTop <= L && cInt && L < MetaNum2.maxCols && x.array.length === 1 && isFinite(r0[0])) {
+          var row = r0.slice(0);
+          while (row.length <= L) row.push(0);
+          row[L] += cNum;
+          return MetaNum2.fromArray([row], 1, 0);
+        }
+        if (cInt && cNum <= 64) {
+          var v = x;
+          for (i = 0; i < cNum; i++) v = L === 1 ? MetaNum2.TEN.pow(v) : MetaNum2.arrow(MetaNum2.TEN, L, v);
+          return v;
+        }
+        if (xTop <= L) {
+          var h;
+          if (!levels.length) h = arrowHeightOfNumber(L + 1, r0[0]);
+          else {
+            var top = walkArrowLevels(x, levels, function() {
+            });
+            h = top.height;
+            for (i = top.level; i <= L; i++) {
+              var nh = 1 + arrowHeightOfNumber(i + 1, h);
+              if (nh === h) break;
+              h = nh;
+            }
+          }
+          return MetaNum2.arrow(MetaNum2.TEN, L + 1, c.add(h));
+        }
+        if (xTop === L + 1 && x.array.length === 1 && r0[L + 1] === 1) {
+          return MetaNum2.arrow(MetaNum2.TEN, L + 1, MetaNum2.fromArray([r0.slice(0, L + 1)], 1, 0).add(c));
+        }
+        return x.max(MetaNum2.arrow(MetaNum2.TEN, L + 1, c));
+      }
+      __name(applyArrowLevel, "applyArrowLevel");
+      function evalHyperEChain(args) {
+        var n = args.length;
+        if (n === 1) {
+          var a0 = plainNumericValue(args[0]);
+          return a0 !== null && a0 < 0 ? MetaNum2.TEN.pow(-a0).rec() : MetaNum2.TEN.pow(args[0]);
+        }
+        if (n === 2) return applyArrowLevel(args[0], 1, args[1]);
+        var L = n - 1, b = args[n - 2], c = args[n - 1], allOnes = true;
+        for (var i = 0; i < n - 2; i++) if (!args[i].eq(MetaNum2.ONE)) {
+          allOnes = false;
+          break;
+        }
+        if (allOnes) return applyArrowLevel(b, L, c);
+        var prefix = args.slice(0, n - 2), v = b, done = 0;
+        var cNum = isSimple(c) && c.sign === 1 ? c.array[0][0] : null;
+        if (cNum !== null) {
+          while (done < Math.floor(cNum) && done < 64 && isSimple(v)) {
+            v = evalHyperEChain(prefix.concat([v]));
+            done++;
+          }
+          if (v.isNaN()) return v;
+          return cNum - done > 0 ? applyArrowLevel(v, L, cNum - done) : v;
+        }
+        return applyArrowLevel(v, L, c);
+      }
+      __name(evalHyperEChain, "evalHyperEChain");
       Q.fromHyperE = function(input) {
         if (typeof input !== "string") throw Error(invalidArgument + "Expected String");
         var s = input.trim();
@@ -7909,30 +8003,73 @@ var require_metanum = __commonJS({
           x.sign = negateIt ? -1 : 1;
           return x;
         }
-        if (s.indexOf("#") >= 0) {
-          return MetaNum2.fromString((negateIt ? "-" : "") + s);
+        var reciprocal = false;
+        if (s.slice(-2) === "\u207B\xB9" && s.charAt(0) === "E") {
+          reciprocal = true;
+          s = s.slice(0, -2).trim();
         }
-        var count = 0;
-        while (s[0] === "E") {
-          count++;
-          s = s.substring(1).trim();
-          if (s[0] === "#") {
-            s = s.substring(1);
+        var pos = 0, bad = false;
+        function skipSpace() {
+          while (pos < s.length && /\s/.test(s.charAt(pos))) pos++;
+        }
+        __name(skipSpace, "skipSpace");
+        function parseNumber() {
+          var m = /^-?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?/.exec(s.slice(pos));
+          if (!m) {
+            bad = true;
+            return null;
           }
+          pos += m[0].length;
+          return new MetaNum2(Number(m[0]));
         }
-        if (count === 0) {
-          return MetaNum2.fromString((negateIt ? "-" : "") + s);
+        __name(parseNumber, "parseNumber");
+        function parseArg(depth) {
+          skipSpace();
+          if (s.charAt(pos) === "(") {
+            pos++;
+            var inner = parseExpr(depth + 1);
+            skipSpace();
+            if (bad || s.charAt(pos) !== ")") {
+              bad = true;
+              return null;
+            }
+            pos++;
+            return inner;
+          }
+          return parseNumber();
         }
-        var x = new MetaNum2();
-        if (count === 1) {
-          x.array = [[Math.pow(10, Number(s))]];
-        } else {
-          x.array = [[Number(s)]];
-          for (var i = 1; i < count; i++) x.array[0].push(i === count - 1 ? 1 : 0);
+        __name(parseArg, "parseArg");
+        function parseExpr(depth) {
+          if (depth > 200) {
+            bad = true;
+            return null;
+          }
+          skipSpace();
+          var es = 0;
+          while (s.charAt(pos) === "E") {
+            es++;
+            pos++;
+            skipSpace();
+          }
+          if (es === 0) return parseArg(depth);
+          var args = [parseArg(depth)];
+          skipSpace();
+          while (!bad && s.charAt(pos) === "#") {
+            pos++;
+            args.push(parseArg(depth));
+            skipSpace();
+          }
+          if (bad) return null;
+          var value = evalHyperEChain(args);
+          return es > 1 ? applyArrowLevel(value, 1, es - 1) : value;
         }
-        x.sign = negateIt ? -1 : 1;
-        x.layer = 0;
-        return x.normalize();
+        __name(parseExpr, "parseExpr");
+        var out = s.charAt(0) === "E" ? parseExpr(0) : null;
+        if (out === null || bad || pos !== s.length) {
+          return MetaNum2.fromString((negateIt ? "-" : "") + s + (reciprocal ? "\u207B\xB9" : ""));
+        }
+        if (reciprocal) out = out.rec();
+        return negateIt ? out.neg() : out;
       };
       Q.fromString = function(input) {
         if (typeof input !== "string") throw Error(invalidArgument + "Expected String");
@@ -9220,6 +9357,77 @@ var require_metanum = __commonJS({
         });
         return Q._beafRecursive(metaArgs);
       };
+      function arrowHeightOfNumber(L, y) {
+        if (y < 10) return Math.log10(y);
+        var t = Math.log10(y);
+        for (var l = 2; l <= L; l++) {
+          var next = 1 + arrowHeightOfNumber(l, t);
+          if (next === t) break;
+          t = next;
+        }
+        return t;
+      }
+      __name(arrowHeightOfNumber, "arrowHeightOfNumber");
+      function finiteArrowLevels(x) {
+        if (x.layer !== 0) return null;
+        var r0 = x.array[0], levels = [], i;
+        for (i = 1; i < r0.length; i++) if (r0[i] > 0) levels.push([i, r0[i]]);
+        var rows = [];
+        for (i = 1; i < x.array.length; i++) {
+          var row = x.array[i];
+          if (row.length !== 2 || !(row[0] > 0) || !(row[1] >= 1) || row[1] !== Math.floor(row[1])) return null;
+          rows.push([row[1], row[0]]);
+        }
+        rows.sort(function(p, q) {
+          return p[0] - q[0];
+        });
+        for (i = 0; i < rows.length; i++) {
+          if (levels.length && rows[i][0] <= levels[levels.length - 1][0]) return null;
+          levels.push(rows[i]);
+        }
+        return levels;
+      }
+      __name(finiteArrowLevels, "finiteArrowLevels");
+      function walkArrowLevels(x, levels, visit) {
+        var a = x.array[0][0];
+        var u = Math.log10(a), small = a < 10, cur = 0;
+        var exact = null, ten = a === 10;
+        if (!ten && a > 10) {
+          var k = Math.round(u);
+          if (k >= 2 && k <= 15 && Math.pow(10, k) === a) exact = [1, k];
+        }
+        for (var i = 0; i < levels.length; i++) {
+          var lvl = levels[i][0], cnt = levels[i][1];
+          if (!small) {
+            for (var j = cur + 1; j < lvl; j++) {
+              var nu = 1 + arrowHeightOfNumber(j + 1, u);
+              if (nu === u) break;
+              u = nu;
+            }
+          }
+          u = cnt + (small ? u : 1 + arrowHeightOfNumber(lvl + 1, u));
+          if (ten) exact = [lvl + 1, cnt + 1];
+          else if (exact && exact[0] === lvl && exact[1] === 10) exact = [lvl + 1, cnt + 2];
+          else exact = null;
+          if (exact && exact[1] > MAX_SAFE_INTEGER) exact = null;
+          ten = false;
+          small = false;
+          cur = lvl;
+          visit(lvl, cnt, u, exact);
+        }
+        return { level: cur + 1, height: u, exact };
+      }
+      __name(walkArrowLevels, "walkArrowLevels");
+      Q._arrowCoordinate = function(x) {
+        x = new MetaNum2(x);
+        if (x.sign !== 1 || x.isNaN() || x.isInfinite()) return null;
+        var levels = finiteArrowLevels(x);
+        if (!levels || !levels.length) return null;
+        var top = walkArrowLevels(x, levels, function() {
+        });
+        if (top.exact) return { level: top.exact[0], height: top.exact[1] };
+        return { level: top.level, height: top.height };
+      };
       Q.fromBeaf = function(str) {
         if (typeof str !== "string") return MetaNum2.NaN.clone();
         var s = str.trim();
@@ -9233,19 +9441,54 @@ var require_metanum = __commonJS({
           reciprocal = true;
           s = s.slice(0, -2).trim();
         }
-        if (s.charAt(0) !== "{" || s.charAt(s.length - 1) !== "}") {
-          return MetaNum2.NaN.clone();
+        var pos = 0, bad = false;
+        function skipSpace() {
+          while (pos < s.length && /\s/.test(s.charAt(pos))) pos++;
         }
-        var inner = s.slice(1, -1).trim();
-        if (inner === "") return MetaNum2.NaN.clone();
-        var parts = inner.split(",");
-        var args = [];
-        for (var i = 0; i < parts.length; i++) {
-          var val = Number(parts[i].trim());
-          if (!isFinite(val) || val < 1) return MetaNum2.NaN.clone();
-          args.push(val);
+        __name(skipSpace, "skipSpace");
+        function parseArray(depth) {
+          if (depth > 200) {
+            bad = true;
+            return null;
+          }
+          pos++;
+          var args = [];
+          for (; ; ) {
+            skipSpace();
+            if (s.charAt(pos) === "{") {
+              var nested = parseArray(depth + 1);
+              if (bad) return null;
+              args.push(nested);
+            } else {
+              var start = pos;
+              while (pos < s.length && s.charAt(pos) !== "," && s.charAt(pos) !== "}" && s.charAt(pos) !== "{") pos++;
+              var text = s.slice(start, pos).trim();
+              var val = text === "" ? NaN : Number(text);
+              if (!isFinite(val) || val < 1) {
+                bad = true;
+                return null;
+              }
+              args.push(val);
+            }
+            skipSpace();
+            var ch = s.charAt(pos);
+            if (ch === ",") {
+              pos++;
+              continue;
+            }
+            if (ch === "}") {
+              pos++;
+              break;
+            }
+            bad = true;
+            return null;
+          }
+          return Q.BEAF.apply(null, args);
         }
-        var out = Q.BEAF.apply(null, args);
+        __name(parseArray, "parseArray");
+        if (s.charAt(0) !== "{") return MetaNum2.NaN.clone();
+        var out = parseArray(0);
+        if (bad || pos !== s.length) return MetaNum2.NaN.clone();
         if (reciprocal) out = out.rec();
         if (negate) out = out.neg();
         return out;
@@ -9263,19 +9506,23 @@ var require_metanum = __commonJS({
       }
       __name(bangAaInteger, "bangAaInteger");
       function unrepresentableToBeaf(x) {
-        var err = new Error(metaNumError + "toBeaf: value has no BEAF representation (multi-row / layered internal form cannot be encoded as {a,b,...})");
+        var err = new Error(metaNumError + "toBeaf: value has no BEAF representation (ordinal-row / layered internal form cannot be encoded as {a,b,...})");
         err.name = "MetaNumUnrepresentableError";
         err.code = "METANUM_UNREPRESENTABLE";
         return err;
       }
       __name(unrepresentableToBeaf, "unrepresentableToBeaf");
-      P.toBeaf = function() {
+      function beafNumber(v) {
+        return String(v);
+      }
+      __name(beafNumber, "beafNumber");
+      P.toBeaf = function(options) {
         var x = this.clone().normalize();
         if (x.isNaN()) return "NaN";
         if (x.sign === -1 || x.sign === -2) {
           var pos = x.clone();
           pos.sign = x.sign === -1 ? 1 : 2;
-          return "-" + pos.toBeaf();
+          return "-" + pos.toBeaf(options);
         }
         var suffix = "";
         if (x.sign === 2) {
@@ -9283,15 +9530,31 @@ var require_metanum = __commonJS({
           suffix = "\u207B\xB9";
           x = x.rec();
         }
-        if (x.layer === 0 && x.array.length === 1) {
+        if (x.layer === 0 && x.array.length === 1 && x.array[0].length === 1) {
           if (x.eq(MetaNum2.ZERO)) return "{0}";
-          var r0 = x.array[0];
-          if (x.sign === 1 && r0.length === 2 && r0[1] === 1 && typeof r0[0] === "number" && isFinite(r0[0]) && r0[0] >= 1) {
-            return "{10," + decimalPlaces(r0[0], 6) + "}" + suffix;
-          }
-          return "{" + decimalPlaces(r0[0], 6) + "}" + suffix;
+          return "{" + decimalPlaces(x.array[0][0], 6) + "}" + suffix;
         }
-        throw unrepresentableToBeaf(x);
+        var levels = finiteArrowLevels(x);
+        if (!levels || !levels.length || x.sign !== 1) throw unrepresentableToBeaf(x);
+        var flat = !!(options && options.flat);
+        var maxNest = options && typeof options.maxNest === "number" && options.maxNest >= 0 ? Math.floor(options.maxNest) : 4;
+        var text = beafNumber(x.array[0][0]);
+        var top = walkArrowLevels(x, levels, function(lvl, cnt, u, exact) {
+          if (flat) return;
+          if (exact) {
+            text = "{10," + exact[1] + "," + exact[0] + "}";
+          } else if (cnt > maxNest) {
+            text = "{10," + beafNumber(u) + "," + (lvl + 1) + "}";
+          } else {
+            for (var k = 0; k < cnt; k++) text = "{10," + text + (lvl === 1 ? "" : "," + lvl) + "}";
+          }
+        });
+        if (flat) {
+          if (top.exact) text = "{10," + top.exact[1] + "," + top.exact[0] + "}";
+          else if (levels.length === 1 && levels[0][0] === 1 && levels[0][1] === 1) text = "{10," + text + "}";
+          else text = "{10," + beafNumber(top.height) + "," + top.level + "}";
+        }
+        return text + suffix;
       };
       P.clone = function() {
         var x = makeRaw(deepCloneArray(this.array), this.sign, this.layer);
@@ -11614,7 +11877,7 @@ var require_metanum_format = __commonJS({
           var towerH = eLayer + magSlog0;
           if (notation === "hypere") {
             if (eLayer <= 3) return "E" + trimFixed(mag, precision) + "#" + eLayer;
-            return "E10#" + trimFixed(towerH, precision);
+            return "E1#" + trimFixed(towerH, precision);
           }
           if (notation === "beaf") {
             return "{10, " + trimFixed(towerH, precision) + ", 2}";
@@ -11649,29 +11912,24 @@ var require_metanum_format = __commonJS({
         }
         __name(formatTowerTier0, "formatTowerTier0");
         function finiteTop(core) {
-          if (core.layer > 0) return null;
-          var top, idx;
-          if (core.array.length > 1) {
-            top = core.array[core.array.length - 1];
-            for (var ri = 1; ri < core.array.length; ri++) if (core.array[ri].length !== 2) return null;
-            idx = top[1];
-            return { level: idx + 1, height: top[0] + 2 };
-          }
-          var r0 = core.array[0];
-          idx = r0.length - 1;
-          while (idx > 0 && !r0[idx]) idx--;
-          if (idx < 1) return null;
-          return { level: idx + 1, height: r0[idx] + 2 };
+          var CoreMetaNum = core.constructor;
+          if (typeof CoreMetaNum._arrowCoordinate !== "function") return null;
+          return CoreMetaNum._arrowCoordinate(core);
         }
         __name(finiteTop, "finiteTop");
+        function heightText(h) {
+          return Number.isInteger(h) ? String(h) : trimFixed(h, precision);
+        }
+        __name(heightText, "heightText");
         function formatTier1(core) {
           if (notation === "arrow" || notation === "beaf" || notation === "hypere") {
             var ft = finiteTop(core);
             if (ft) {
-              if (notation === "arrow") return "10{" + ft.level + "}" + ft.height;
-              if (notation === "beaf") return "{10, " + ft.height + ", " + ft.level + "}";
-              if (ft.level <= 8) return "E10" + "#".repeat(ft.level - 1) + ft.height;
-              return "10{" + ft.level + "}" + ft.height;
+              var ht = heightText(ft.height);
+              if (notation === "arrow") return "10{" + ft.level + "}" + ht;
+              if (notation === "beaf") return "{10, " + ht + ", " + ft.level + "}";
+              if (ft.level <= 8) return "E1" + "#1".repeat(ft.level - 2) + "#" + ht;
+              return "10{" + ft.level + "}" + ht;
             }
             return letterFormat(core);
           }
@@ -11758,25 +12016,15 @@ var require_metanum_format = __commonJS({
             }
             return new MetaNum2(s);
           }
-          if (mode === "hypere" || mode === "auto" && /^E[\d.]+#+/.test(s)) {
-            var hm = /^E(\d+(?:\.\d+)?)(#+)(\d+(?:\.\d+)?)$/.exec(s);
-            if (hm) {
-              var hBase = Number(hm[1]);
-              var hHashes = hm[2].length;
-              var hVal = Number(hm[3]);
-              if (hHashes === 1) {
-                if (hBase === 10) return MetaNum2.TEN.tetrate(hVal);
-                return MetaNum2.fromComponents(1, Math.round(hVal), hBase);
-              }
-              return MetaNum2.from(hBase).arrow(hHashes + 1)(hVal);
-            }
+          if (mode === "hypere" || mode === "auto" && /^-?E+[\d.]+#/.test(s)) {
             return MetaNum2.fromHyperE(s);
           }
-          if (mode === "beaf" || mode === "auto" && /^-?\{[\d.,\s]+\}(?:⁻¹)?$/.test(s)) {
+          if (mode === "beaf" || mode === "auto" && /^-?\{[\d.,\s{}]+\}(?:⁻¹)?$/.test(s)) {
             var bNeg = s[0] === "-";
             var bBody = bNeg ? s.slice(1) : s;
             var bRec = bBody.slice(-2) === "\u207B\xB9";
             if (bRec) bBody = bBody.slice(0, -2);
+            if (bBody.indexOf("{", 1) !== -1) return MetaNum2.fromBeaf(s);
             var inner = bBody.slice(1, -1).split(",").map(function(p) {
               return Number(p.trim());
             });

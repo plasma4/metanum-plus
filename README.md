@@ -32,7 +32,7 @@ x.toRoundedString();                  // "E^6 21.3202032"          the base Meta
 
 x.format();                           // "1.329F7"   letter notation, as in base MetaNum
 x.format({ psiVariant: "lazy" });     // "F7.123"
-x.format({ notation: "hypere" });     // "E10#7.123"
+x.format({ notation: "hypere" });     // "E1#7.123"  (E1#h = 10^^h)
 MetaNum.format(1234567);              // "1.235M"
 MetaNum.format(1234567, { notation: "letter" }); // "1,234,567"
 MetaNum.parseNotation("1.235M");      // 1235000
