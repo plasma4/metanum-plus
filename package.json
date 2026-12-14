@@ -32,9 +32,10 @@
   "scripts": {
     "build": "node scripts/build.js",
     "test": "node test_mixed.js",
-    "test:plus": "node test_plus.js && node test_tier0.js && node test_scorer.js && node test_round3.js && node test_round4.js && node test_subunit.js && node test_exact.js",
-    "test:all": "npm run test:plus && npm test",
-    "bench": "node bench-matrix.js"
+    "test:plus": "node test_plus.js && node test_tier0.js && node test_scorer.js && node test_round3.js && node test_round4.js && node test_subunit.js && node test_exact.js && node test_properties.js --impl=plus",
+    "test:all": "npm run test:plus && npm test && node test_properties.js",
+    "bench": "node bench-matrix.js",
+    "test:properties": "node test_properties.js && node test_properties.js --impl=plus"
   },
   "keywords": [
     "large-numbers",
