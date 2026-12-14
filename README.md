@@ -19,7 +19,7 @@ Note: This fork was built with substantial AI assistance.
 | **Hierarchy reading and parsing** | Core Hardy and BEAF helpers | `metanum-ordinals.js` converts to and from FGH ($`f_\alpha(n)`$), Hardy ($`H_\alpha(n)`$), and SGH ($`g_\alpha(n)`$) in ASCII, Unicode, or LaTeX, plus Ordinal Markup `maximize` and `hereditaryOrdinal` |
 | **Faster inverses** | Slower search for `hyper_log` (~105 µs) and fractional arrows | `metanum-inverse.js` adds `megaLog` (4.3 µs), `megaRoot`, and `megaLevel` (380 µs, 48x faster) |
 | **Number scoring** | Not included | `metanum-scorer.js` maps any range of huge numbers onto a smooth regular score (useful for progress bars, balancing, and testing) |
-| **Bug fixes** | Includes some open edge-case bugs (`K01`, `K02`, `K04`, `K05`, sub-unit math) | Includes the 7 fix/speed PRs open upstream (#56 through #62, not merged there yet), safeguards for `K01`, `K02`, `K04`, and `K05`, and correct arithmetic on reciprocals of huge values (`2 / (1/G5)`, `(1/F100) * (1/G5)`, `sqrt(1/F5)`, ...) |
+| **Bug fixes** | Includes some open edge-case bugs (`K01`, `K02`, `K05`, some sub-unit math) | Includes every upstream fix through #62 (with the merge repair from #64), safeguards for `K01`, `K02`, and `K05`, and correct arithmetic on reciprocals of huge values (`2 / (1/G5)`, `(1/F100) * (1/G5)`, `sqrt(1/F5)`, ...) |
 
 ## Text: `toString()` is exact, `format()` is for display
 
@@ -115,7 +115,7 @@ const CoreMetaNum = require("./metanum.js"); // Core engine only
 
 ## Included Files
 
-- `metanum.js`: Core MetaNum engine: upstream `main` (through PR #55) with the open PRs #56 through #62 and the fixes listed above applied.
+- `metanum.js`: Core MetaNum engine: upstream `main` through PR #62 (with the #64 merge repair), plus the fixes listed above.
 - `metanum-plus.js`: Fast two-level `MetaNum` engine with extra helper methods, fast saturation, and bug guards.
 - `metanum-scorer.js`: Smooth number-to-score converter (`createScorer`, `createDefaultScorer`).
 - `metanum-codec.js`: Exact, lossless text, binary, and Base64 save/load helpers.
