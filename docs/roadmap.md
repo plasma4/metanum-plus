@@ -5,14 +5,18 @@ committed). This page lists what is known and not yet done.
 
 ## Upstream (dlsdl/metanum) state
 
-- #51–#71 and #75 merged. `upstream/main` is 6865934, merged into MetaNum+ on 2026-12-15. The
-  2026-12-15 batch, each merged after a local run on Node 22, 24 and 26 (CI passed on all):
+- #51–#71, #74, #75 and #76 merged. `upstream/main` is 6dc89d3, merged into MetaNum+ on 2026-12-15.
+  The 2026-12-15 batch, each merged after a local run on Node 22, 24 and 26 (CI passed on all):
   - #67 `fix/format-in-node`: `x.format()` threw under Node without a global `MetaNum` (G10.58).
   - #68 `fix/root-subunit-eform`: `sqrt(1e-20)` was `1e10`, and other `root()` cases (G10.54).
   - #69 `fix/pow10-subnormal`: `TEN.pow(-320)` was `10^-320.000004834948` (G10.53).
   - #70 `fix/pentate-log-fraction`: `pent_log()` between whole heights and above 100 (G10.55).
   - #71 `fix/beaf-huge-level`: `BEAF(10,10,c)` with a level past 2^53 (G10.56).
   - #75 `fix/zero-over-huge`: `0 / F5` was `1E-1` (G10.59).
+  - #74 `fix/hypere-prefix-forms`: `fromHyperE("EE100")` was a googol, `"E400"` Infinity, `toHyperE()`
+    of `1e-320` overflowed the stack (G10.51). It also fixed a regression on `upstream/main` since npm
+    2.2.1: `toHyperE()` of `1e-100` and of `1 / 10^^5` overflowed the stack (now `E-100`, `E1#5⁻¹`).
+  - #76 `fix/tobeaf-infinity`: `toBeaf()` of Infinity was `"{NaN}"`, now `Infinity` (G10.60).
 
 ### Open upstream PRs (left for dlsdl to review)
 
@@ -20,14 +24,8 @@ committed). This page lists what is known and not yet done.
   the G9.5.f.aperioguate expectation, because the old one encoded the non-monotonicity this removes.
 - #73 `fix/normalize-fractional-count`: `"F5507.164"`, `"F0.5"`, `"3.3G5"` normalised to a fractional
   or negative count (G10.52). Corrects three G7.12 expectations that came from the floored count.
-- #74 `fix/hypere-prefix-forms`: `fromHyperE("EE100")` was a googol, `"E400"` Infinity, `toHyperE()`
-  of `1e-320` overflowed the stack (G10.51). It touches a text reader. Also fixes a regression on
-  `upstream/main` since npm 2.2.1: `toHyperE()` of `1e-100` and of `1 / 10^^5` overflows the stack
-  (2.2.1 wrote `1E-100` and `E1`); with #74 they are `E-100` and `E1#5⁻¹`, and both read back.
-- #76 `fix/tobeaf-infinity`: `toBeaf()` of Infinity was `"{NaN}"`; now `Infinity` / `-Infinity`, and
-  `fromBeaf()` reads them (G10.60). Also in MetaNum+.
 
-These four add test blocks near each other; after one merges, rebase the next on `upstream/main`.
+These two add test blocks near others; after one merges, rebase the next on `upstream/main`.
 Watch for git placing a new block inside the previous block's `(function () { … })();` (it happened
 twice in this batch).
 
