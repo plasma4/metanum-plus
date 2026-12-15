@@ -153,6 +153,8 @@ console.log(x.format()); // "1.000F100"
 - `format-metanum.js`: The base MetaNum letter-notation engine (`x.format()`), also used for values above tetration.
 - `metanum-ordinals.js`: FGH, Hardy, and SGH formatting/parsing (ASCII, Unicode, LaTeX) plus Ordinal Markup `maximize`.
 - `metanum-notation.js`: Notation builder prototype: one config gives `format`, `parse` and `check()` ([docs/notation-builder.md](docs/notation-builder.md)). Not loaded by `index.js` or the build yet.
+- `tools/notation-viewer/`: A browser workbench that shows one value in every notation, with a calculator, the stored array, hierarchy readings, and an SGH engine (`node tools/notation-viewer/build.mjs`, then open `tools/notation-viewer/dist/notation-viewer.html`).
+- `tools/merge-candidates/`: Features ported from older branches, waiting to move into the library: an SGH engine up to the large Veblen ordinal, a Hardy reading, and a reader for `format()`'s letter strings ([tools/merge-candidates/README.md](tools/merge-candidates/README.md)).
 - `bench-matrix.js`: Performance, memory, and accuracy test matrix generator.
 - `bench-browser.html`: Simple browser benchmark page for Chrome, Firefox, and Safari.
 - `scripts/bench-libs.js`: The speed comparison in [Speed](#speed) (MetaNum+, MetaNum, break_eternity.js, OmegaNum).

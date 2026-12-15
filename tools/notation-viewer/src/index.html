@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Googology workbench: metanum notation viewer</title>
+<style>/*INLINE:src/style.css*/</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand">Googology workbench <span class="dim">· MetaNum · notation viewer</span></div>
+  <form id="exprForm" class="exprbar" autocomplete="off">
+    <input id="expr" spellcheck="false" placeholder="try: 10^^10 · 3^^^3 · 10{ω+1}10 · {10,10,1,2} · hardy(1e11) · E100#2 · Aa100 · !Aa3 · F4.202F5 · AaaAcAbAaE^6 222">
+    <button type="submit">Evaluate</button>
+    <label title="How single letters in your input are read. dlsdl (metanum): I…Z are 5…22 arrows. PsiCubed: J = 10{x}10, K, L, M, N.">letters
+      <select id="letterMode"><option value="dlsdl">dlsdl / metanum</option><option value="psicubed">PsiCubed</option></select></label>
+    <label title="Base for the slow-growing hierarchy reading g_α(b)">SGH base b <input id="base" type="number" min="2" max="100" value="10"></label>
+    <select id="preset"><option value="">key points…</option></select>
+  </form>
+  <div id="err" class="err"></div>
+</header>
+
+<main class="grid">
+  <section class="col left">
+    <div class="card current">
+      <div class="label">current value</div>
+      <div id="curFmt" class="bignum"></div>
+      <div id="curFull" class="mono dim small"></div>
+      <div id="curLibs" class="libs"></div>
+    </div>
+
+    <div class="card">
+      <div class="cardhead"><span>calculator</span>
+        <label class="small">y = <input id="ypar" class="ypar" value="2" spellcheck="false" title="second operand (any expression)"></label></div>
+      <div class="opgroup"><div class="opg-title">grow</div><div id="opsGrow" class="ops"></div></div>
+      <div class="opgroup"><div class="opg-title">reduce (inverses)</div><div id="opsReduce" class="ops"></div></div>
+      <div class="opgroup"><div class="opg-title">hierarchies</div><div id="opsHier" class="ops"></div></div>
+      <div id="opnote" class="opnote small"></div>
+      <div class="hint">Buttons act on the current value <b>x</b>. <b>y</b> is the operand box. Every step goes into the history below; click an entry to return to it.</div>
+    </div>
+
+    <div class="card">
+      <div class="cardhead"><span>history</span><button id="clearHist" class="mini">clear</button></div>
+      <ol id="history" class="history"></ol>
+    </div>
+  </section>
+
+  <section class="col right">
+    <details class="card" open>
+      <summary>metanum internals <span class="dim small">(how the value is actually stored)</span></summary>
+      <div id="internals"></div>
+    </details>
+    <details class="card" open>
+      <summary>notations</summary>
+      <div id="notations"></div>
+    </details>
+    <details class="card" open>
+      <summary>hierarchy readings <span class="dim small">(FGH · Hardy · slow-growing)</span></summary>
+      <div id="hier"></div>
+    </details>
+    <details class="card" open id="sghCard">
+      <summary>SGH engine <span class="dim small">(slow-growing hierarchy · base b from the top bar)</span></summary>
+      <div class="sghbar">
+        <input id="sghOrd" value="z_0" spellcheck="false" title="w ω · e_0 ε₀ e_{w+1} · z_0 ζ₀ · eta_0 η₀ · G_0 Γ₀ · phi(a,b) · phi(a,b,c,…) · phi(1@w) phi(a@p,…) · SVO · + * ^ ( )">
+        <button id="sghGo">g<sub>α</sub>(b)</button><button id="sghLoad" class="mini" title="make g_α(b) the current value">load value</button>
+        <button id="sghInv" class="mini" title="greedy max-ordinal reading of the current value, step by step">invert current value</button>
+        <button id="sghRef" class="mini">reference table</button><button id="sghLev" class="mini">levels</button>
+      </div>
+      <div id="sghOut"></div>
+      <details class="sub"><summary class="small">the rules this engine uses</summary><div id="sghRules"></div></details>
+    </details>
+    <details class="card" open>
+      <summary>reducers &amp; discrete readouts</summary>
+      <div id="reducers"></div>
+    </details>
+    <details class="card">
+      <summary>PsiCubed Γ-canonical forms <span class="dim small">(every letter's argument)</span></summary>
+      <div id="psicubed"></div>
+    </details>
+  </section>
+</main>
+
+<section class="card wide">
+  <div class="cardhead"><span>scale ladder</span><span class="small dim">landmarks in order; ▶ marks the current value; click a card to load it</span></div>
+  <div id="ladder" class="ladder"></div>
+</section>
+
+<section class="card wide notes">
+  <div class="cardhead"><span>notes</span></div>
+  <div id="notes"></div>
+</section>
+
+<script>/*INLINE:bundle*/</script>
+</body>
+</html>
