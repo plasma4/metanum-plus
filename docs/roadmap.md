@@ -187,6 +187,11 @@ Next, in order:
     documents `dist/` for browsers. Fix if separate tags should be supported: have the engine take
     the core class from the value it is given, or keep the core reachable under a second global.
 
+16. **`formatHierarchy` reads a row's application count as a multiplier on the ordinal.**
+    `formatOrdinalRow` in `metanum-ordinals.js`: `formatHierarchy(new MetaNum(10).expande(10))` gives
+    `f_{ω·8}(10)`, where the value is about `f_{ω+1}(10)`. The notation viewer shows the same as
+    `f_{ω+9·8}(10)` for PsiCubed N2. Found while porting the viewer; not fixed.
+
 ## Suggestions
 
 - **Upstream the property suite** (`test_properties.js` with the core known list) as its own PR,
