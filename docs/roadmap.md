@@ -22,9 +22,9 @@ spot in `test_mixed.js` as #66, so file them **one at a time**: rebase each on
 | `fix/tostring-reciprocal-parse` | `fromString(toString(1/F500))` is 0 ("E^498 10000000000⁻¹" is not parsed) | user (parser change) |
 | `fix/format-small-flag` | `format(x, p, true)` / `formatSmall` ignore the small flag since v2.1.2 | user (formatter change) |
 
-### Fixes committed locally on 2026-12-14 and not pushed
+### Fixes from 2026-12-14, pushed to the fork without a PR
 
-Eight branches in `../metanum-upstream`. Seven are independent, each one commit on `upstream/main`
+Eight branches in `../metanum-upstream`, pushed to `origin` (plasma4/metanum) on 2026-12-14. Seven are independent, each one commit on `upstream/main`
 (2ec3d11); `feat/hypere-levels` is stacked on two of them. MetaNum+ carries all of them. Each has a
 regression block in `test_mixed.js` that fails before the change, checked on Node 22 and 26.
 
@@ -43,6 +43,20 @@ The independent branches add their tests at different places in `test_mixed.js`,
 conflict with each other; they may still need a rebase after the four older branches above. File
 one at a time.
 
+### Branches that never reached MetaNum+
+
+Pushed to `origin`, not merged here, and not mentioned anywhere else in the docs:
+
+- `feat/letter-notation` (2026-12-08): `letter-notation.js`, letter notation E to Z with real
+  arguments (about 300 lines with tests). The notation builder covers E to N with the published
+  rules, so this is probably superseded; compare before deleting.
+- `tools/notation-viewer` (stacked on `plasma4/fixes`): `tools/sgh/` (an SGH engine with
+  several-argument Veblen up to the large Veblen ordinal, inverses, a reference table) and a
+  notation viewer, about 6,000 lines. It would sit next to `metanum-ordinals.js`, whose SGH support
+  is far smaller. Decide whether it becomes a module, stays a tool, or is dropped.
+- `plasma4/fixes` and `test/property-suite`: older integration branches. Their fixes merged upstream
+  as #52–#55 and the property suite is in MetaNum+; only `feat/letter-notation` above is not.
+
 ## Notation: where it stands and what is next
 
 - **Core, done:** `toBeaf` / `fromBeaf` and `toHyperE` / `fromHyperE` are exact for every value made of
@@ -53,7 +67,8 @@ one at a time.
 - **MetaNum+ readers, done:** `metanum-parse.js` sits in front of the core readers: `1/X`, `X⁻¹` and
   `X^-1` in any notation, NaN for text that is not Hyper-E, letters in written order, a mantissa
   before any letter. Tests: `test_parse.js`.
-- **Notation builder, prototype, uncommitted:** `metanum-notation.js`, `test_notation.js`,
+- **Notation builder, prototype:** `metanum-notation.js` (not loaded by `index.js` or the build yet),
+  `test_notation.js` (in `npm run test:plus`),
   [notation-builder.md](notation-builder.md). One config gives `format`, `parse` and `check()`;
   PsiCubed2's letters E to N with the published real-argument rules.
 
@@ -85,9 +100,14 @@ Next, in order:
    function that forwards to the class and shares its prototype and statics (keeps `instanceof`). A
    `Proxy` with an `apply` trap is simpler but slows every static access. Measure with `npm run bench`
    before choosing.
-3. **The K05 guard misses base 3.** MetaNum+ fixes `epsilonate(y)` for y in (1, 2) at bases 10, 100,
-   and 1e20, but `MetaNum.from(3).epsilonate(y)` still decreases from y = 1.75 to 2
-   (`test_properties.plus.known.json`).
+3. **K05 in MetaNum+: fixed for every base above 1; core and bases below 1 remain.** The MetaNum+
+   marker for `epsilonate(x, y)`, y in (1, 2), now picks the highest row level (ω³, ω², ω, 1), then
+   arrow level, that stays under `epsilonate(x, 2)`, and below that interpolates (`x·(ε₂/x)^t`), so
+   `epsilonate(3, y)` and every base from 1.01 to 4.2 increase through y = 2 (`test_plus.js`). It is
+   still a marker, not a value from a rule. Not covered: core `epsilonate` (K05 upstream), and bases in
+   (0, 1). Side findings in core: `epsilonate(x, 2)` takes about 12 ms near x = 2.2, and
+   `new Core(2.000000000000001).epsilonate(2)` overflows the stack (the same in MetaNum+, which
+   forwards it), which looks like K02 again.
 4. **Core property-suite failures** (`test_properties.known.json`: 760 assertions in 72 entries). Most
    are `roundtrip.string`, because core `toString()` rounds (MetaNum+'s is exact). The rest are the
    `itermult` linear marker and #40's `epsilonate` integer part. These are candidates for upstream
@@ -104,15 +124,21 @@ Next, in order:
    values below 2^-53; that changes the representation `sign ±2` describes, so it is a design
    decision, not a patch. Values above 2^53 and below 2^-53 are E-form and resolve to about
    `2.3 · e` ulp at exponent `e`, which is expected.
-7. **`format()` text that the documented rule reads as a different value.** The README defines
-   `αΓβ = Γ(β + log α)`. Reading the letter engine's output by that rule (`metanum-parse.js`) returns
-   the value for whole heights and for 39 of 40 ladder values, but for fractional heights at level 5
-   and up it often does not: `10{5}2.45` prints `H6.582G2`, which the rule reads as `10{5}2.16`
-   (`H6.582H2` would be right), and `10{22}2.5` prints `YX1.453X3` (reads as 2.40). On a sweep of
-   levels 2 to 22 and heights 1.05 to 5.95, 328 of 1,022 letter texts read back more than 0.2% off in
-   the top height. Either the engine names the wrong inner letter there or its compressed chains have
-   a second, undocumented meaning (the README's `3{9}3 → L2.376K2` only fits `K` applied twice).
-   Not investigated further; it decides whether `format()` output can be read back at all.
+7. **`format()` writes `αΓβ` with two meanings, and the text does not say which.** The README
+   defines `αΓβ = Γ(β + log α)`. `formatR0AsChainRaw` in `format-metanum.js` has a second form for a
+   chain that would need more than two letter types from F up: it prints the top letter, then
+   `c₂ − 1` copies of the second letter, then `bottom Γ repeation` from `polarizeFiniteChain`, where
+   that last token means Γ applied `repeation` times to `bottom`, and already includes the copies
+   printed before it. So `10{5}2.45` prints `H6.582G2` (meant: H(G(G(6.582))); by the README rule it
+   is `10{5}2.16`), `4{9}4` prints `LLK3.550K3` (by the README rule `10{9}3.41`; the value is
+   `10{9}3.55`), and the README's own `3{9}3 → L2.376K2` reads as `10{9}2.14` against `10{9}2.376`.
+   On 4,081 two-letter texts (levels 5 to 22, heights 1.01 to 5.99): 3,411 are right only under the
+   second meaning, 588 only under the README rule, 76 under both, and 6 under neither
+   (`10{6}2.61` prints `IL1.532L1`, a letter above the value's own level). The shape is the same in
+   both cases (`H1.004G6` is the README rule, `H6.582G2` is not), so no reader can recover the value.
+   One letter type with the README rule is always available and is what the engine already prints
+   elsewhere: `H6.582H2`, `LL3.550L3` or `3.550M3`, `2.376M2`. That is a formatter change upstream
+   (it changes pinned strings and README examples), for the user to file.
 8. **Core letter text.** `new MetaNum("FG10")` equals `GF10` and `"EF100"` equals `FE100`: the core
    parser sorts letters by level. `MetaNum.parseNotation` reads them in written order and reads
    `F1.000F10`; the core still returns the sorted value, or 0.
@@ -123,10 +149,13 @@ Next, in order:
    builds 3,359 `arrow()` values and makes 43,402 `cmp` calls. The argument has a closed form
    (`MetaNum._arrowCoordinate`, about 20 float operations), which the notation builder uses at about
    1 µs per value.
-10. **`hyper_log` returns NaN for values it cannot land on.** `new MetaNum("GGFF10").hyper_log(10)(4)`
-    and `hyper_log(x, 10, 3)` for `GF10`, `GGG10`, `GE100` report "stagnated": the bisection works on
-    a double height and these values carry more than 53 bits of structure. `_arrowCoordinate` returns
-    the height directly. `pentate_log` no longer depends on it for these.
+10. **Core `hyper_log` returns NaN for values it cannot land on; MetaNum+ falls back.**
+    `new Core("GGFF10").hyper_log(10)(4)` and `hyper_log(x, 10, 3)` for `GF10`, `GGG10`, `GE100` report
+    "stagnated": the bisection works on a double height and these values carry more than 53 bits of
+    structure. MetaNum+ `hyper_log` (method and static) now retries a NaN at base 10 and a whole arrow
+    level through `_arrowCoordinate` and the library's own height rules (`test_plus.js`). Still NaN:
+    other bases, fractional arrow levels, and values with ordinal rows. Below the value's own level
+    the answer carries the double height's precision (`GE100` at level 3 is `1e100` to about 3e-14).
 11. **Rows `[count, level]` are not canonicalised.** `MetaNum.fromArray([[1e10], [3, 22]])` is kept
     as written and is not `eq` to the same value built with `arrow()`, which expands the lower levels.
     Build such values through the API.
