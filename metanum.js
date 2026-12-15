@@ -9160,12 +9160,13 @@
   // writes read back: "{10,{10,100},2}" = 10^^(10^100).  A non-integer second
   // entry uses the library's fractional-height rule ({10,3.5,4} = 10{4}3.5).
   // Also accepts the sign/reciprocal spellings toBeaf() emits (issue #21):
-  //   "-{5}" (negative) and "{10,320}⁻¹" (sub-unit).
+  //   "-{5}" (negative) and "{10,320}⁻¹" (sub-unit), and "Infinity" / "-Infinity".
   Q.fromBeaf = function(str) {
     if (typeof str !== 'string') return MetaNum.NaN.clone();
     var s = str.trim();
     var negate = false;
     if (s.charAt(0) === '-') { negate = true; s = s.slice(1).trim(); }
+    if (s === 'Infinity') return negate ? MetaNum.NEGATIVE_INFINITY.clone() : MetaNum.POSITIVE_INFINITY.clone();
     var reciprocal = false;
     if (s.slice(-2) === '\u207B\u00B9') { reciprocal = true; s = s.slice(0, -2).trim(); }
     var pos = 0, bad = false;
@@ -9260,6 +9261,9 @@
   P.toBeaf = function(options) {
     var x = this.clone().normalize();
     if (x.isNaN()) return 'NaN';
+    // BEAF has no infinite array; write it as toHyperE() and toString() do
+    // (it was "{NaN}", which fromBeaf() read back as NaN).
+    if (x.isInfinite()) return x.sign < 0 ? '-Infinity' : 'Infinity';
     // issue #21: a negative value keeps its sign — "-" prefixed to the BEAF of
     // its magnitude — instead of silently dropping it (MetaNum(-5) used to
     // come back as "{5}").  sign -2 is the negative sub-unit case, which the

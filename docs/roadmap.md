@@ -1,6 +1,6 @@
 # MetaNum+ roadmap and open findings
 
-Status as of 2026-12-14. Agent-facing working notes for this checkout live in `AGENTS.md` (local, not
+Status as of 2026-12-15. Agent-facing working notes for this checkout live in `AGENTS.md` (local, not
 committed). This page lists what is known and not yet done.
 
 ## Upstream (dlsdl/metanum) state
@@ -21,11 +21,20 @@ committed). This page lists what is known and not yet done.
 - #73 `fix/normalize-fractional-count`: `"F5507.164"`, `"F0.5"`, `"3.3G5"` normalised to a fractional
   or negative count (G10.52). Corrects three G7.12 expectations that came from the floored count.
 - #74 `fix/hypere-prefix-forms`: `fromHyperE("EE100")` was a googol, `"E400"` Infinity, `toHyperE()`
-  of `1e-320` overflowed the stack (G10.51). It touches a text reader.
+  of `1e-320` overflowed the stack (G10.51). It touches a text reader. Also fixes a regression on
+  `upstream/main` since npm 2.2.1: `toHyperE()` of `1e-100` and of `1 / 10^^5` overflows the stack
+  (2.2.1 wrote `1E-100` and `E1`); with #74 they are `E-100` and `E1#5⁻¹`, and both read back.
+- #76 `fix/tobeaf-infinity`: `toBeaf()` of Infinity was `"{NaN}"`; now `Infinity` / `-Infinity`, and
+  `fromBeaf()` reads them (G10.60). Also in MetaNum+.
 
-These three add test blocks near each other; after one merges, rebase the next on `upstream/main`.
+These four add test blocks near each other; after one merges, rebase the next on `upstream/main`.
 Watch for git placing a new block inside the previous block's `(function () { … })();` (it happened
 twice in this batch).
+
+### Agent-filable, not yet filed
+
+- `fix/pow-infinite-exponent`: on `upstream/main`, `MetaNum(10).pow(Infinity)` and
+  `MetaNum.pow(10, Infinity)` are `10`, not Infinity. MetaNum+ already returns Infinity.
 
 ### For the user to file (parser or formatter changes)
 

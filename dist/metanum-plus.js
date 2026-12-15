@@ -9456,6 +9456,7 @@ var MetaNum = (() => {
             negate = true;
             s = s.slice(1).trim();
           }
+          if (s === "Infinity") return negate ? MetaNum.NEGATIVE_INFINITY.clone() : MetaNum.POSITIVE_INFINITY.clone();
           var reciprocal = false;
           if (s.slice(-2) === "\u207B\xB9") {
             reciprocal = true;
@@ -9540,6 +9541,7 @@ var MetaNum = (() => {
         P.toBeaf = function(options) {
           var x = this.clone().normalize();
           if (x.isNaN()) return "NaN";
+          if (x.isInfinite()) return x.sign < 0 ? "-Infinity" : "Infinity";
           if (x.sign === -1 || x.sign === -2) {
             var pos = x.clone();
             pos.sign = x.sign === -1 ? 1 : 2;

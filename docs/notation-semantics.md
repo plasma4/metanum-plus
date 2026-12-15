@@ -145,6 +145,7 @@ formatter 新增 `formatBangAaValue`：识别去层形状 `[[x],[1,0×k,1]]`（k
 | 同上，`toBeaf({ flat: true })` | 整个值只写一个 `{10,h,L} = 10{L}h` | 高度精确到 double |
 | 次单位（`sign=2` / `sign=-2`） | `{…}⁻¹` / `-{…}⁻¹` | `fromBeaf` 一致 |
 | 负值（`sign=-1`） | `-{…}` | `fromBeaf` 一致 |
+| NaN / ±Infinity | `NaN` / `Infinity` / `-Infinity`（与 `toHyperE()`、`toString()` 相同） | `fromBeaf` 一致（`NaN` 读回 NaN） |
 
 实数高度 `h` 采用库内的分数高度规则（与 `arrow()` 相同）：$10\{L\}h = (10\{L-1\})^{\lfloor h \rfloor}(10^{h-\lfloor h \rfloor})$；
 它不是 BEAF 本身的定义。`MetaNum._arrowCoordinate(x)` 返回同一组 `{ level, height }`。

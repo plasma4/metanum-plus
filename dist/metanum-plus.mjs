@@ -9454,6 +9454,7 @@ var require_metanum = __commonJS({
           negate = true;
           s = s.slice(1).trim();
         }
+        if (s === "Infinity") return negate ? MetaNum2.NEGATIVE_INFINITY.clone() : MetaNum2.POSITIVE_INFINITY.clone();
         var reciprocal = false;
         if (s.slice(-2) === "\u207B\xB9") {
           reciprocal = true;
@@ -9538,6 +9539,7 @@ var require_metanum = __commonJS({
       P.toBeaf = function(options) {
         var x = this.clone().normalize();
         if (x.isNaN()) return "NaN";
+        if (x.isInfinite()) return x.sign < 0 ? "-Infinity" : "Infinity";
         if (x.sign === -1 || x.sign === -2) {
           var pos = x.clone();
           pos.sign = x.sign === -1 ? 1 : 2;
