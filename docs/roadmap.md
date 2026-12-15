@@ -35,8 +35,8 @@ twice in this batch).
   the nested reader to round-trip, which is a parser change.
 - `feat/hypere-levels` (stacked on `fix/tobeaf-single-row` and `fix/hypere-prefix-forms`): Hyper-E
   spellings past tetration (`E1#1#3`) and a reader for them. New notation, may be rejected.
-- Upstream issue #63 ("something was wrong about notation") may be open finding 7 below; read it
-  before filing a formatter change.
+- Upstream issue #63 (`Z10` printing as `8Aa21 8Aa20 W^8 …`) is `toString()`, not `format()`, which
+  still prints `1.000Z10`; answered in the thread, nothing to fix.
 
 ### Branches that never reached MetaNum+
 
