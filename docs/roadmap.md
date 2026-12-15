@@ -65,7 +65,7 @@ Pushed to `origin`, not merged here, and not mentioned anywhere else in the docs
   returns `{ level, height }` with `x = 10{level}height`. Spec: `notation-semantics.md` §4 and §4b.
 - **MetaNum+ formatter, done:** `notation: "hypere" | "beaf" | "arrow"` use that coordinate
   (`E1#1#1#3.477`, not `E10###4`).
-- **MetaNum+ readers, done:** `metanum-parse.js` sits in front of the core readers: `1/X`, `X⁻¹` and
+- **MetaNum+ readers, done:** `MetaNum.Parse` (in `metanum-plus.js`) sits in front of the core readers: `1/X`, `X⁻¹` and
   `X^-1` in any notation, NaN for text that is not Hyper-E, letters in written order, a mantissa
   before any letter. Tests: `test_parse.js`.
 - **Notation builder, prototype:** `metanum-notation.js` (not loaded by `index.js` or the build yet),
@@ -185,6 +185,14 @@ Next, in order:
       `_hyperopFromOrdinalRaw` (or iterates the successor chain explicitly). That restructures
       shared core code, so it is a separate upstream PR, after `fix/resolve-frac-noise`.
 
+15. **Plain `<script>` tags: `x.format()` throws once `metanum-plus.js` is loaded.** The letter
+    engine (`format-metanum.js`, shared with upstream) looks up the global `MetaNum` at call time.
+    With separate script tags that global is the MetaNum+ export, so `format(num)` rebuilds a core
+    value as a MetaNum+ value with no `array` and reads `array[0]` of undefined. The `dist/`
+    bundles are unaffected (the engine gets the core through `require`), and the README only
+    documents `dist/` for browsers. Fix if separate tags should be supported: have the engine take
+    the core class from the value it is given, or keep the core reachable under a second global.
+
 ## Suggestions
 
 - **Upstream the property suite** (`test_properties.js` with the core known list) as its own PR,
@@ -193,6 +201,13 @@ Next, in order:
 - **Run the fuzzer on a schedule.** A weekly GitHub Actions job in metanum-plus running
   `node test_fuzz.js` with a fresh seed, which opens an issue when it fails, would find regressions
   between hunting sessions. It is cheap: under 2 minutes per seed.
+- **When to separate MetaNum+ from MetaNum.** Today `metanum.js` and `format-metanum.js` are kept
+  identical to `upstream/main` plus queued fixes, which makes upstream merges cheap and keeps the
+  core usable as a cross-check. Make the core MetaNum+'s own (a hard fork of those two files) when
+  one of these happens: MetaNum+ needs a representation change (open finding 6, storing sub-unit
+  doubles as themselves; a precision or interval mode), upstream stops taking the fixes, or the
+  TypeScript conversion becomes worth it. Until then, keep everything MetaNum+-only outside those
+  two files.
 - **Formatters go upstream separately** from the speed work, as a discussion first (see `AGENTS.md`).
 
 ## TypeScript?
@@ -207,8 +222,8 @@ Next, in order:
   plain JS, so every upstream merge would turn into a conflict. TypeScript also adds no speed: it
   compiles to the same JS.
 - **Type-check the MetaNum+-only modules where they are.** Add `// @ts-check` with JSDoc types to
-  `metanum-plus.js`, `metanum-tier0.js`, `metanum-scorer.js`, `metanum-codec.js`, `metanum-format.js`,
-  `metanum-inverse.js`, and `metanum-ordinals.js`, and run `tsc --noEmit --allowJs --checkJs` in CI.
+  `metanum-plus.js`, `metanum-scorer.js`, `metanum-format.js`, `metanum-ordinals.js` and
+  `metanum-notation.js`, and run `tsc --noEmit --allowJs --checkJs` in CI.
   That catches most of what a conversion would, with no build change.
 - **New, self-contained code can be TypeScript.** esbuild, already used by `npm run build`, compiles
   TS natively, so the scorer rewrite is a low-risk place to try it if you want to.

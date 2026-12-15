@@ -1,7 +1,7 @@
 "use strict";
 
 const assert = require("assert");
-const TierNum = require("./metanum-tier0.js");
+const TierNum = require("./metanum-plus.js");
 const { createScorer, createDefaultScorer } = require("./metanum-scorer.js");
 
 let passed = 0;

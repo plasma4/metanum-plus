@@ -23,16 +23,9 @@
       ? require("./metanum-plus.js")
       : globalScope.MetaNum;
 
-  var Codec =
-    typeof module !== "undefined" && module.exports
-      ? require("./metanum-codec.js")
-      : globalScope.MetaNumCodec;
-
-  // Lenient readers shared with MetaNum.fromHyperE / fromBeaf.
-  var Parse =
-    typeof module !== "undefined" && module.exports
-      ? require("./metanum-parse.js")
-      : globalScope.MetaNumParse;
+  // Lossless codec and lenient readers live in metanum-plus.js.
+  var Codec = MetaNum;
+  var Parse = MetaNum.Parse;
 
   // Letter-notation engine (format-metanum.js). Node and bundles get it through
   // require; with plain <script> tags its `format` / `FORMAT_OPTIONS` are globals.

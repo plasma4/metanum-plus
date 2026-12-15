@@ -3,7 +3,7 @@
 const assert = require("assert");
 const { performance } = require("perf_hooks");
 const MetaNum = require("./metanum-plus.js");
-const Codec = require("./metanum-codec.js");
+const Codec = require("./metanum-plus.js"); // codec functions are statics on the class
 const { createFormatter } = require("./metanum-format.js");
 const { formatHierarchy, maximize, hereditaryOrdinal } = require("./metanum-ordinals.js");
 

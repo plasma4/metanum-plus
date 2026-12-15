@@ -28,12 +28,198 @@
     throw new Error("[MetaNum+] Core metanum.js must be loaded before metanum-plus.js");
   }
 
-  // Optional with <script> tags (load metanum-parse.js after metanum.js and
-  // before this file); always present under Node and in the bundles.
-  var Parse =
-    typeof module !== "undefined" && module.exports
-      ? require("./metanum-parse.js")
-      : globalScope.MetaNumParse;
+  /**
+   * Lenient readers (`MetaNum.Parse`, formerly metanum-parse.js).
+   *
+   * The core converters (`metanum.js`: fromHyperE, fromBeaf, fromString) read what
+   * the core writes. These readers sit in front of them and accept the spellings
+   * people type, without changing the core:
+   *
+   *   readHyperE(text)   "1/E1#100", "1/(E1#100)", "E1#100⁻¹", "E1#100^-1";
+   *                      NaN, not 0, for text that is not Hyper-E.
+   *   readBeaf(text)     the same reciprocal spellings around "{10,100,2}".
+   *   readLetters(text)  letter text in the order it is written: "FG10" is
+   *                      F(G10) = 10^^(10^^^10), "EF100" is 10^(10^^100), and
+   *                      "F1.000F10", "N3.300G5" (a mantissa before a letter,
+   *                      as format() prints) are read. null when the text is not
+   *                      of that form, so the caller can try something else.
+   *   splitReciprocal(text)  { negative, reciprocal, body } for any notation.
+   *
+   * Every reader returns a core MetaNum. Letters are the core's: E = 10^x,
+   * F = 10^^x, G = 10^^^x, … Z = 10{22}x, and a non-integer argument uses the
+   * library's fractional-height rule,
+   *   10\{L\}h = (10\{L-1\})^{\lfloor h \rfloor}\,(10^{h - \lfloor h \rfloor})
+   * (LaTeX; KaTeX renders it as written).
+   */
+  var Parse = (function (Core) {
+    var SUP_MINUS_ONE = "⁻¹";
+    var LETTERS = "EFGHIJKLMNOPQRSTUVWXYZ"; // index 0 is level 1
+    var PLAIN_DECIMAL = /^[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?$/;
+    var ZERO_LITERAL = /^[-+]?(?:0+\.?0*|\.0+)(?:[eE][-+]?\d+)?$/;
+
+    function nan() { return Core.NaN.clone(); }
+
+    // Is `s` one parenthesised group, "( … )", with the first "(" closed by the last ")"?
+    function wrappedInParens(s) {
+      if (s.charAt(0) !== "(" || s.charAt(s.length - 1) !== ")") return false;
+      var depth = 0;
+      for (var i = 0; i < s.length; i++) {
+        var ch = s.charAt(i);
+        if (ch === "(") depth++;
+        else if (ch === ")") {
+          depth--;
+          if (depth === 0 && i < s.length - 1) return false;
+          if (depth < 0) return false;
+        }
+      }
+      return depth === 0;
+    }
+
+    // Strips a sign and one reciprocal marker:
+    //   "-1/(E1#100)"  →  { negative: true,  reciprocal: true,  body: "E1#100" }
+    //   "{10,5}⁻¹"     →  { negative: false, reciprocal: true,  body: "{10,5}" }
+    //   "E1#100^-1"    →  the same with body "E1#100"
+    // A prefix and a suffix together ("1/E5⁻¹") cancel.
+    function splitReciprocal(text) {
+      var s = String(text).trim();
+      var negative = false, reciprocal = false;
+      if (s.charAt(0) === "-") { negative = true; s = s.slice(1).trim(); }
+      else if (s.charAt(0) === "+") s = s.slice(1).trim();
+      var m = /^1\s*\/\s*(?=\S)/.exec(s);
+      if (m) {
+        reciprocal = !reciprocal;
+        s = s.slice(m[0].length).trim();
+        if (wrappedInParens(s)) s = s.slice(1, -1).trim();
+      }
+      if (s.slice(-2) === SUP_MINUS_ONE) { reciprocal = !reciprocal; s = s.slice(0, -2).trim(); }
+      else if (/\^\s*-\s*1$/.test(s)) { reciprocal = !reciprocal; s = s.replace(/\s*\^\s*-\s*1$/, "").trim(); }
+      if (wrappedInParens(s)) s = s.slice(1, -1).trim();
+      return { negative: negative, reciprocal: reciprocal, body: s };
+    }
+
+    function finish(value, parts) {
+      if (value.isNaN()) return value;
+      if (parts.reciprocal) value = value.rec();
+      return parts.negative ? value.neg() : value;
+    }
+
+    // Hyper-E text, with the reciprocal spellings above.  Text the core does not
+    // recognise comes back from it as 0; here that is NaN unless the text says 0.
+    function readHyperE(text) {
+      if (typeof text !== "string") return nan();
+      var parts = splitReciprocal(text);
+      var body = parts.body;
+      if (body === "") return nan();
+      var value;
+      try {
+        if (body === "NaN" || body === "Infinity" || PLAIN_DECIMAL.test(body) ||
+            (body.charAt(0) === "E" && /^[E\d.#()\s+\-e]+$/.test(body))) {
+          value = Core.fromHyperE(body);
+          if (value.eq(Core.ZERO) && !ZERO_LITERAL.test(body)) return nan();
+        } else {
+          // Not Hyper-E.  toHyperE() keeps the MetaNum spelling for values
+          // Hyper-E cannot write (ordinal rows, layers), so letter text is
+          // accepted, and so is any text the core prints back unchanged.  The
+          // core's string parser returns some value for almost any input, so
+          // its answer alone is not evidence.
+          value = readLetters(body);
+          if (value === null) {
+            value = Core.fromString(body);
+            if (value.isNaN() || value.toString().replace(/\s+/g, "") !== body.replace(/\s+/g, "")) return nan();
+          }
+        }
+      } catch (e) { return nan(); }
+      return finish(value, parts);
+    }
+
+    // BEAF text ("{10,100,2}", nested arrays, "{0}"), with the reciprocal spellings.
+    function readBeaf(text) {
+      if (typeof text !== "string") return nan();
+      var parts = splitReciprocal(text);
+      var value;
+      try { value = Core.fromBeaf(parts.body); } catch (e) { return nan(); }
+      return finish(value, parts);
+    }
+
+    // Letter text, evaluated in the order written.  The grammar is
+    //   text := [-] term* number        term := [mantissa] LETTER [^count]
+    // read from the right: each term applies its operation `count` times to what
+    // is on its right.  A mantissa m in front of a letter whose argument is a
+    // plain number h adds log10(m) to that height, so "3.3G5" = G(5 + log10 3.3)
+    // (the form format() prints); in front of a larger argument it changes
+    // nothing that can be represented and is dropped.
+    //
+    // The value is built as Hyper-E text, since (10{L})^c (x) is exactly
+    //   E x#c (L = 1)        E1#x#c (L = 2)        E1#1#x#c (L = 3)   …
+    // and the core applies a count of any size at once.
+    //
+    // Returns null when the text is not of this form (multi-letter tokens such as
+    // "Aa", array notation, a plain number, …).
+    function readLetters(text) {
+      if (typeof text !== "string") return null;
+      var s = text.trim().replace(/(\d),(?=\d)/g, "$1");
+      var negative = false;
+      if (s.charAt(0) === "-") { negative = true; s = s.slice(1).trim(); }
+      if (s === "" || PLAIN_DECIMAL.test(s)) return null;
+      var re = /\s*(?:([E-Z])(?:\^(\d+))?|(\d+(?:\.\d+)?(?:e[+-]?\d+)?))/y;
+      var tokens = [], pos = 0, m;
+      while (pos < s.length) {
+        re.lastIndex = pos;
+        m = re.exec(s);
+        if (!m) return null;
+        pos = re.lastIndex;
+        if (m[1]) tokens.push({ level: LETTERS.indexOf(m[1]) + 1, count: m[2] ? Number(m[2]) : 1 });
+        else tokens.push({ number: Number(m[3]), text: m[3] });
+      }
+      var n = tokens.length;
+      if (n < 2 || tokens[n - 1].number === undefined) return null;
+      var plain = tokens[n - 1].number;      // the value while it is still a plain number
+      var hyperE = String(plain);
+      if (!isFinite(plain)) return null;
+      var sawLetter = false;
+      for (var i = n - 2; i >= 0; i--) {
+        var t = tokens[i];
+        if (t.number !== undefined) return null;          // two numbers in a row
+        if (!(t.count >= 1) || t.count !== Math.floor(t.count)) return null;
+        var mantissa = null;
+        if (i > 0 && tokens[i - 1].number !== undefined) { mantissa = tokens[i - 1].number; i--; }
+        var arg;
+        if (plain !== null) {
+          var h = plain;
+          if (mantissa !== null) {
+            if (!(mantissa > 0)) return null;
+            h += Math.log10(mantissa);
+          }
+          arg = String(h);
+          if (h < 0 || arg.indexOf("e") !== -1) arg = "(" + arg + ")";
+        } else {
+          arg = "(" + hyperE + ")";
+        }
+        if (t.level === 1) hyperE = "E" + arg + (t.count === 1 ? "" : "#" + t.count);
+        else {
+          var ones = "";
+          for (var k = 1; k < t.level; k++) ones += "1#";
+          hyperE = "E" + ones + arg + "#" + t.count;
+        }
+        plain = null;
+        sawLetter = true;
+      }
+      if (!sawLetter) return null;
+      var value;
+      try { value = Core.fromHyperE(hyperE); } catch (e) { return null; }
+      if (value.isNaN()) return null;
+      return negative ? value.neg() : value;
+    }
+
+    var api = {
+      splitReciprocal: splitReciprocal,
+      readHyperE: readHyperE,
+      readBeaf: readBeaf,
+      readLetters: readLetters
+    };
+
+    return api;
+  })(CoreMetaNum);
 
   var MAX_SAFE_INTEGER = 9007199254740991;
   var MAX_E = Math.log10(MAX_SAFE_INTEGER); // ~15.954589770191003
@@ -60,7 +246,6 @@
   }
 
   var _INTERNAL = {};
-  var MetaNumExport; // the exported, callable MetaNum (set at the end of this file)
   var _theta0Cache = new Map();
 
   // K05 guard support: epsilonate(x, y) for y in (1, 2) is a marker strictly between x and
@@ -406,7 +591,7 @@
     static fromObject(o) { return fromCore(CoreMetaNum.fromObject(o)); }
     static fromArray(a, s, l) { return fromCore(CoreMetaNum.fromArray(a, s, l)); }
     static fromBigInt(b) { return fromCore(CoreMetaNum.fromBigInt(b)); }
-    // Lenient readers (metanum-parse.js): "1/…", "…⁻¹" and "…^-1" for a
+    // Lenient readers (Parse, above): "1/…", "…⁻¹" and "…^-1" for a
     // reciprocal, and NaN rather than 0 for text that is not the notation.
     static fromBeaf(s) { return fromCore(Parse ? Parse.readBeaf(s) : CoreMetaNum.fromBeaf(s)); }
     static fromHyperE(s) { return fromCore(Parse ? Parse.readHyperE(s) : CoreMetaNum.fromHyperE(s)); }
@@ -1118,7 +1303,7 @@
         self.sign === 1 &&
         self.eLayer === 0 &&
         self.mag > 1 &&
-        typeof MetaNumExport.megaLog === "function"
+        typeof MetaNum.megaLog === "function"
       ) {
         var nLev = Math.floor(arrows);
         var frac = arrows - nLev;
@@ -1136,7 +1321,7 @@
               if (target.eq(self)) {
                 theta0 = 1;
               } else {
-                var solved = MetaNumExport.megaLog(target, self, lev1);
+                var solved = MetaNum.megaLog(target, self, lev1);
                 theta0 = solved.isNaN() ? NaN : solved.toNumber();
               }
               if (isFinite(theta0) && theta0 > 0) {
@@ -1332,18 +1517,539 @@
   }
 
   MetaNum.Core = CoreMetaNum;
+  MetaNum.Parse = Parse;
+
+  /**
+   * Lossless serialization (formerly metanum-codec.js).
+   *
+   * Provides 100% bit-exact, non-lossy round-trip encodings for `MetaNum`:
+   *   1. Canonical string (`toCanonicalString` / `fromCanonicalString`)
+   *   2. Compact binary (`toBinary` / `fromBinary`)
+   *   3. URL-safe Base64 (`toBase64` / `fromBase64`)
+   */
+  (function () {
+    // ── 1. Lossless Canonical String ────────────────────────────────────────
+    // Format:
+    //   Specials : "NaN", "Infinity", "-Infinity", "0"
+    //   Tier 0   : "M0:<sign>:<eLayer>:<mag>" (full IEEE-754 shortest round-trip)
+    //   Tier 1   : "M1:<sign>:<layer>:<r0c0,r0c1,...>;<r1c0,...>;..."
+    function toCanonicalString(x) {
+      var m = MetaNum.fromValue_noAlloc(x);
+      if (m.isNaN()) return "NaN";
+      if (m.isZero()) return "0";
+      if (m.isInfinite()) return m.isNegative() ? "-Infinity" : "Infinity";
+      if (m.tier === 0) {
+        if (m.eLayer === 0) {
+          return String(m.sign < 0 ? -m.mag : m.mag);
+        }
+        return "M0:" + m.sign + ":" + m.eLayer + ":" + m.mag;
+      }
+      var c = m.inner;
+      var rows = new Array(c.array.length);
+      for (var i = 0; i < c.array.length; i++) {
+        rows[i] = c.array[i].join(",");
+      }
+      return "M1:" + c.sign + ":" + c.layer + ":" + rows.join(";");
+    }
+
+    function fromCanonicalString(str) {
+      if (typeof str !== "string") return MetaNum.from(str);
+      var s = str.trim();
+      if (s === "NaN") return MetaNum.NaN;
+      if (s === "0") return MetaNum.ZERO;
+      if (s === "Infinity") return MetaNum.POSITIVE_INFINITY;
+      if (s === "-Infinity") return MetaNum.NEGATIVE_INFINITY;
+      if (s.indexOf("M0:") === 0) {
+        var p0 = s.split(":");
+        return MetaNum.fromComponents(Number(p0[1]), Number(p0[2]), Number(p0[3]));
+      }
+      if (s.indexOf("M1:") === 0) {
+        var p1 = s.split(":");
+        var sign = Number(p1[1]);
+        var layer = Number(p1[2]);
+        var rowStrs = p1.slice(3).join(":").split(";");
+        var arr = new Array(rowStrs.length);
+        for (var i = 0; i < rowStrs.length; i++) {
+          var cols = rowStrs[i].split(",");
+          var row = new Array(cols.length);
+          for (var j = 0; j < cols.length; j++) row[j] = Number(cols[j]);
+          arr[i] = row;
+        }
+        var core = new CoreMetaNum();
+        core.array = arr;
+        core.sign = sign;
+        core.layer = layer;
+        return MetaNum.fromCore(core);
+      }
+      // A Tier-0 plain value is written as its decimal: read it as that double.
+      // (Going through the core parser stores the reciprocal of a sub-unit
+      // number and changed about 7% of them by one ulp.)
+      var plain = Number(s);
+      if (s !== "" && isFinite(plain) && (plain !== 0 || !/[1-9]/.test(s.replace(/[eE].*$/, "")))) return MetaNum.from(plain);
+      return new MetaNum(s);
+    }
+
+    // ── 2. Compact Bit-Exact Binary Codec ───────────────────────────────────
+    // Sign codes (3 bits): 0=zero, 1=+1, 2=-1, 3=+2, 4=-2, 5=NaN, 6=+Inf, 7=-Inf
+    function encodeSignCode(sign, isNan, isInf, isNeg) {
+      if (isNan) return 5;
+      if (isInf) return isNeg ? 7 : 6;
+      if (sign === 0) return 0;
+      if (sign === 1) return 1;
+      if (sign === -1) return 2;
+      if (sign === 2) return 3;
+      if (sign === -2) return 4;
+      return 1;
+    }
+
+    function decodeSignCode(code) {
+      if (code === 0) return 0;
+      if (code === 1) return 1;
+      if (code === 2) return -1;
+      if (code === 3) return 2;
+      if (code === 4) return -2;
+      return NaN;
+    }
+
+    function writeVarint(out, n) {
+      var v = Math.floor(n);
+      while (v >= 0x80) {
+        out.push((v & 0x7f) | 0x80);
+        v = Math.floor(v / 128);
+      }
+      out.push(v & 0x7f);
+    }
+
+    function readVarint(bytes, state) {
+      var result = 0;
+      var mul = 1;
+      while (state.pos < bytes.length) {
+        var b = bytes[state.pos++];
+        result += (b & 0x7f) * mul;
+        if ((b & 0x80) === 0) return result;
+        mul *= 128;
+      }
+      throw new Error("[MetaNum+ Codec] Truncated varint");
+    }
+
+    var f64Buf = new ArrayBuffer(8);
+    var f64View = new DataView(f64Buf);
+    var f64Bytes = new Uint8Array(f64Buf);
+
+    function writeF64(out, val) {
+      f64View.setFloat64(0, val, true);
+      for (var i = 0; i < 8; i++) out.push(f64Bytes[i]);
+    }
+
+    function readF64(bytes, state) {
+      for (var i = 0; i < 8; i++) f64Bytes[i] = bytes[state.pos++];
+      return f64View.getFloat64(0, true);
+    }
+
+    function toBinary(x) {
+      var m = MetaNum.fromValue_noAlloc(x);
+      var isNan = m.isNaN();
+      var isInf = m.isInfinite();
+      var isNeg = m.isNegative();
+      var code = encodeSignCode(m.sign, isNan, isInf, isNeg);
+
+      if (isNan || isInf || m.isZero()) {
+        return new Uint8Array([code << 1]);
+      }
+      var out = [];
+      if (m.tier === 0) {
+        out.push(code << 1); // bit 0 = 0 (Tier 0)
+        writeVarint(out, m.eLayer);
+        writeF64(out, m.mag);
+        return new Uint8Array(out);
+      }
+      var c = m.inner;
+      var cCode = encodeSignCode(c.sign, false, false, false);
+      out.push((cCode << 1) | 1); // bit 0 = 1 (Tier 1)
+      writeVarint(out, c.layer);
+      writeVarint(out, c.array.length);
+      for (var i = 0; i < c.array.length; i++) {
+        var row = c.array[i];
+        writeVarint(out, row.length);
+        for (var j = 0; j < row.length; j++) writeF64(out, row[j]);
+      }
+      return new Uint8Array(out);
+    }
+
+    function fromBinary(bytes) {
+      var u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+      if (u8.length === 0) return MetaNum.ZERO;
+      var header = u8[0];
+      var tier = header & 1;
+      var code = header >>> 1;
+      if (code === 0) return MetaNum.ZERO;
+      if (code === 5) return MetaNum.NaN;
+      if (code === 6) return MetaNum.POSITIVE_INFINITY;
+      if (code === 7) return MetaNum.NEGATIVE_INFINITY;
+      var sign = decodeSignCode(code);
+      var state = { pos: 1 };
+      if (tier === 0) {
+        var eLayer = readVarint(u8, state);
+        var mag = readF64(u8, state);
+        return MetaNum.fromComponents(sign, eLayer, mag);
+      }
+      var layer = readVarint(u8, state);
+      var numRows = readVarint(u8, state);
+      var arr = new Array(numRows);
+      for (var i = 0; i < numRows; i++) {
+        var rowLen = readVarint(u8, state);
+        var row = new Array(rowLen);
+        for (var j = 0; j < rowLen; j++) row[j] = readF64(u8, state);
+        arr[i] = row;
+      }
+      var coreBin = new CoreMetaNum();
+      coreBin.array = arr;
+      coreBin.sign = sign;
+      coreBin.layer = layer;
+      return MetaNum.fromCore(coreBin);
+    }
+
+    // ── 3. URL-Safe Base64 (No Padding) ─────────────────────────────────────
+    var B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    var B64_REV = new Int16Array(128).fill(-1);
+    for (var bi = 0; bi < B64.length; bi++) B64_REV[B64.charCodeAt(bi)] = bi;
+
+    function toBase64(x) {
+      var u8 = toBinary(x);
+      var out = "";
+      var i = 0;
+      for (; i + 2 < u8.length; i += 3) {
+        var n = (u8[i] << 16) | (u8[i + 1] << 8) | u8[i + 2];
+        out += B64[(n >>> 18) & 63] + B64[(n >>> 12) & 63] + B64[(n >>> 6) & 63] + B64[n & 63];
+      }
+      if (i < u8.length) {
+        var a = u8[i];
+        var b = i + 1 < u8.length ? u8[i + 1] : 0;
+        var n2 = (a << 16) | (b << 8);
+        out += B64[(n2 >>> 18) & 63] + B64[(n2 >>> 12) & 63];
+        if (i + 1 < u8.length) out += B64[(n2 >>> 6) & 63];
+      }
+      return out;
+    }
+
+    function fromBase64(str) {
+      var s = str.replace(/=+$/, "");
+      var len = s.length;
+      var outLen = Math.floor((len * 3) / 4);
+      var u8 = new Uint8Array(outLen);
+      var p = 0;
+      for (var i = 0; i < len; i += 4) {
+        var c0 = B64_REV[s.charCodeAt(i)];
+        var c1 = B64_REV[s.charCodeAt(i + 1)];
+        var c2 = i + 2 < len ? B64_REV[s.charCodeAt(i + 2)] : 0;
+        var c3 = i + 3 < len ? B64_REV[s.charCodeAt(i + 3)] : 0;
+        var n = (c0 << 18) | (c1 << 12) | (c2 << 6) | c3;
+        u8[p++] = (n >>> 16) & 255;
+        if (p < outLen) u8[p++] = (n >>> 8) & 255;
+        if (p < outLen) u8[p++] = n & 255;
+      }
+      return fromBinary(u8);
+    }
+
+    var codec = {
+      toCanonicalString: toCanonicalString,
+      fromCanonicalString: fromCanonicalString,
+      toBinary: toBinary,
+      fromBinary: fromBinary,
+      toBase64: toBase64,
+      fromBase64: fromBase64
+    };
+
+    MetaNum.prototype.toCanonicalString = function () { return toCanonicalString(this); };
+    MetaNum.prototype.toBinary = function () { return toBinary(this); };
+    MetaNum.prototype.toBase64 = function () { return toBase64(this); };
+    MetaNum.toCanonicalString = toCanonicalString;
+    MetaNum.fromCanonicalString = fromCanonicalString;
+    MetaNum.toBinary = toBinary;
+    MetaNum.fromBinary = fromBinary;
+    MetaNum.toBase64 = toBase64;
+    MetaNum.fromBase64 = fromBase64;
+
+  })();
+
+  /**
+   * R-space rank and mega-inverses (formerly metanum-inverse.js).
+   *
+   * Maps any finite `MetaNum` into a continuous, strictly monotone Float64
+   * coordinate `toRank(x)` across all regimes (sub-unit -> plain -> E -> EE ->
+   * F -> G -> finite arrows -> ordinal rows -> layer >= 1), then uses a single
+   * bracketed secant/bisection solver in R-space for:
+   *   - `megaLog(target, base, level)`   : solves base{level}y = target for y
+   *   - `megaRoot(target, height, level)`: solves x{level}height = target for x
+   *   - `megaLevel(target, base, height)`: solves base{L}height = target for L
+   */
+  (function () {
+    function slogSmooth(eLayer, mag) {
+      var k = eLayer;
+      var v = mag;
+      if (v <= 0) return -Infinity;
+      while (v >= 10) {
+        v = Math.log10(v);
+        k++;
+      }
+      while (k > 0 && v < 1) {
+        v = Math.pow(10, v);
+        k--;
+      }
+      var raw = k + Math.log10(v);
+      if (raw <= 1000) return raw;
+      return 1000 + Math.log10(raw / 1000) * 100;
+    }
+
+    function rankPositiveGte1(m) {
+      if (m.tier === 0) {
+        if (!isFinite(m.mag)) return Infinity;
+        return slogSmooth(m.eLayer, m.mag);
+      }
+      var c = m.inner;
+      if (c.layer > 0) {
+        var topL = c.array.length > 1 ? c.array[c.array.length - 1] : c.array[0];
+        var tieL = Math.log10(Math.max(1, (topL[0] || 0) + 1)) * 0.01;
+        return 100000 + Math.log10(c.layer + 1) * 10000 + c.array.length * 10 + tieL;
+      }
+      if (c.array.length > 1) {
+        var top = c.array[c.array.length - 1];
+        var deg = top.length;
+        var lead = top[deg - 1] || 0;
+        var cnt = top[0] || 0;
+        return 20000 + deg * 1000 + Math.log10(lead + 2) * 50 + Math.log10(cnt + 2) * 2 + c.array.length * 0.01;
+      }
+      // Single row with finite arrows r0.length >= 3
+      var r0 = c.array[0];
+      var highest = r0.length - 1;
+      while (highest > 0 && !r0[highest]) highest--;
+      if (highest <= 1) {
+        return slogSmooth(r0[1] || 0, r0[0]);
+      }
+      var main = Math.log10((r0[highest] || 0) + 2) * 5;
+      var sub = highest >= 2 ? Math.log10((r0[highest - 1] || 0) + 2) * 0.1 : 0;
+      var baseTie = Math.log10(Math.max(1, r0[0]) + 1) * 1e-4;
+      return 3000 + highest * 100 + main + sub + baseTie;
+    }
+
+    /**
+     * Order-preserving continuous coordinate R(x) in (-Infinity, +Infinity).
+     */
+    function toRank(x) {
+      var m = MetaNum.fromValue_noAlloc(x);
+      if (m.isNaN()) return NaN;
+      if (m.isZero()) return 0;
+      if (m.isInfinite()) return m.isNegative() ? -Infinity : Infinity;
+      var neg = m.isNegative();
+      var am = neg ? m.abs() : m;
+      var r;
+      if (am.lt(1)) {
+        // Sub-unit in (0, 1): map smoothly to (0, 1)
+        r = 1 / (1 + rankPositiveGte1(am.rec()));
+      } else {
+        r = 1 + rankPositiveGte1(am);
+      }
+      return neg ? -r : r;
+    }
+
+    // Generic bracketed secant + bisection solver in R-space for increasing f(u) = target
+    function solveIncreasing(evalFn, target, loInit, hiInit, maxIter, tol) {
+      var rTarget = toRank(target);
+      var lo = loInit;
+      var hi = hiInit;
+
+      var fLo = evalFn(lo);
+      var cLo = fLo.cmp(target);
+      if (cLo === 0) return MetaNum.from(lo);
+      if (cLo > 0) return MetaNum.NaN;
+
+      var fHi = evalFn(hi);
+      var cHi = fHi.cmp(target);
+      var expand = 0;
+      while (cHi < 0 && expand < 40) {
+        lo = hi;
+        fLo = fHi;
+        hi = hi * 2 + 1;
+        fHi = evalFn(hi);
+        cHi = fHi.cmp(target);
+        expand++;
+      }
+      if (cHi === 0) return MetaNum.from(hi);
+      if (cHi < 0) return MetaNum.NaN;
+
+      var rLo = toRank(fLo);
+      var rHi = toRank(fHi);
+
+      for (var i = 0; i < maxIter; i++) {
+        if (hi - lo <= tol * Math.max(1, Math.abs(lo), Math.abs(hi))) break;
+        var mid;
+        // Secant step in R-space when well-conditioned, otherwise bisection
+        if (isFinite(rLo) && isFinite(rHi) && rHi > rLo && (i % 3 !== 2)) {
+          var frac = (rTarget - rLo) / (rHi - rLo);
+          if (frac > 0.05 && frac < 0.95) {
+            mid = lo + frac * (hi - lo);
+          } else {
+            mid = 0.5 * (lo + hi);
+          }
+        } else {
+          mid = 0.5 * (lo + hi);
+        }
+        if (mid <= lo || mid >= hi) mid = 0.5 * (lo + hi);
+        if (mid === lo || mid === hi) break;
+
+        var fMid = evalFn(mid);
+        var cMid = fMid.cmp(target);
+        if (cMid === 0) return MetaNum.from(mid);
+        if (cMid < 0) {
+          lo = mid;
+          rLo = toRank(fMid);
+        } else {
+          hi = mid;
+          rHi = toRank(fMid);
+        }
+      }
+      return MetaNum.from(0.5 * (lo + hi));
+    }
+
+    function makeForwardOp(base, level) {
+      if (typeof level === "string") {
+        var l = level.trim().toLowerCase();
+        if (l === "ω" || l === "w" || l === "aperiote") {
+          return function (y) { return base.aperiote(y); };
+        }
+        if (l === "ω+1" || l === "w+1" || l === "expande") {
+          return function (y) { return base.expande(y); };
+        }
+        if (l === "ε0" || l === "ε₀" || l === "e_0" || l === "epsilonate") {
+          return function (y) { return base.epsilonate(y); };
+        }
+      }
+      var levNum = MetaNum.from(level);
+      return function (y) { return base.arrow(levNum)(y); };
+    }
+
+    /**
+     * Solve base{level}y = target for y (continuous real height).
+     */
+    function megaLog(target, base, level, opts) {
+      var t = MetaNum.fromValue_noAlloc(target);
+      var b = MetaNum.fromValue_noAlloc(base);
+      if (t.isNaN() || b.isNaN()) return MetaNum.NaN;
+      if (typeof level === "number") {
+        if (level === 0) return t.div(b);
+        if (level === 1) return t.logBase(b);
+      }
+      var op = makeForwardOp(b, level);
+      var tol = (opts && opts.tol) || 1e-12;
+      var maxIter = (opts && opts.maxIter) || 64;
+      return solveIncreasing(op, t, 0, 10, maxIter, tol);
+    }
+
+    /**
+     * Solve x{level}height = target for x (continuous real base).
+     */
+    function megaRoot(target, height, level, opts) {
+      var t = MetaNum.fromValue_noAlloc(target);
+      var h = MetaNum.fromValue_noAlloc(height);
+      if (t.isNaN() || h.isNaN()) return MetaNum.NaN;
+      if (typeof level === "number") {
+        if (level === 0) return t.div(h);
+        if (level === 1) return t.root(h);
+      }
+      var tol = (opts && opts.tol) || 1e-12;
+      var maxIter = (opts && opts.maxIter) || 64;
+      return solveIncreasing(
+        function (x) { return makeForwardOp(MetaNum.from(x), level)(h); },
+        t,
+        1.000001,
+        10,
+        maxIter,
+        tol
+      );
+    }
+
+    /**
+     * Solve base{L}height = target for the hyperoperation level L >= 1.
+     *
+     * Fast path: bracket the integer level n such that base{n}height <= target < base{n+1}height,
+     * then solve theta0 = megaLog(base{n}height, base, n+1) and thetaF = megaLog(target, base, n+1)
+     * to recover f = ln(thetaF / theta0) / ln(height / theta0) in closed form (~1000x faster than
+     * calling core fractional arrow inside a 60-step bisection loop).
+     */
+    function megaLevel(target, base, height, opts) {
+      var t = MetaNum.fromValue_noAlloc(target);
+      var b = MetaNum.fromValue_noAlloc(base);
+      var h = MetaNum.fromValue_noAlloc(height);
+      if (t.isNaN() || b.isNaN() || h.isNaN()) return MetaNum.NaN;
+
+      var hNum = h.toNumber();
+      if (isFinite(hNum) && hNum > 1 && b.gt(1)) {
+        var n = 1;
+        var vLow = b.arrow(1)(h);
+        var cLow = vLow.cmp(t);
+        if (cLow === 0) return MetaNum.ONE;
+        if (cLow < 0) {
+          var vHigh = b.arrow(2)(h);
+          var cHigh = vHigh.cmp(t);
+          while (cHigh < 0 && n < 20) {
+            n++;
+            vLow = vHigh;
+            vHigh = b.arrow(n + 1)(h);
+            cHigh = vHigh.cmp(t);
+          }
+          if (cHigh === 0) return MetaNum.from(n + 1);
+          if (cHigh > 0) {
+            var t0 = megaLog(vLow, b, n + 1, opts).toNumber();
+            var tf = megaLog(t, b, n + 1, opts).toNumber();
+            if (isFinite(t0) && isFinite(tf) && t0 > 0 && tf > 0 && hNum > t0) {
+              var frac = Math.log(tf / t0) / Math.log(hNum / t0);
+              if (isFinite(frac) && frac >= -1e-6 && frac <= 1 + 1e-6) {
+                return MetaNum.from(n + Math.max(0, Math.min(1, frac)));
+              }
+            }
+          }
+        }
+      }
+
+      var tol = (opts && opts.tol) || 1e-10;
+      var maxIter = (opts && opts.maxIter) || 60;
+      return solveIncreasing(
+        function (L) { return b.arrow(L)(h); },
+        t,
+        1,
+        10,
+        maxIter,
+        tol
+      );
+    }
+
+    var api = {
+      toRank: toRank,
+      megaLog: megaLog,
+      megaRoot: megaRoot,
+      megaLevel: megaLevel
+    };
+
+    MetaNum.toRank = toRank;
+    MetaNum.megaLog = megaLog;
+    MetaNum.megaRoot = megaRoot;
+    MetaNum.megaLevel = megaLevel;
+    MetaNum.prototype.toRank = function () { return toRank(this); };
+
+  })();
+
   MetaNum.PLUS_VERSION = "0.2.0";
 
   // Callable without `new`, like core MetaNum: MetaNum(10) and new MetaNum(10) are the same.
   // A class constructor throws when called, so the export is a plain function that builds
   // the class. It shares the class's prototype (instanceof, x.constructor) and statics.
   // Code in this file keeps using the class directly, so internal construction pays nothing.
-  // Statics that other modules attach later (MetaNum.megaLog, ...) land on the export only:
-  // read them through MetaNumExport. Do not put the export on the class's prototype chain;
+  // Statics that other modules attach later (MetaNum.format, ...) land on the export only.
+  // Do not put the export on the class's prototype chain to make them visible here;
   // it holds ~600 statics (a dictionary-mode object), and every instanceof MetaNum in this
   // file then leaves V8's fast path (measured: plain add and mul twice as slow).
   var MetaNumClass = MetaNum;
-  MetaNumExport = function MetaNum(input, input2, input3, input4, input5) {
+  var MetaNumExport = function MetaNum(input, input2, input3, input4, input5) {
     return new MetaNumClass(input, input2, input3, input4, input5);
   };
   MetaNumExport.prototype = MetaNumClass.prototype;

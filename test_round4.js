@@ -3,7 +3,7 @@
 const assert = require("assert");
 const MetaNum = require("./metanum-plus.js");
 const { createFormatter } = require("./metanum-format.js");
-const { toRank, megaLog, megaRoot, megaLevel } = require("./metanum-inverse.js");
+const { toRank, megaLog, megaRoot, megaLevel } = require("./metanum-plus.js");
 
 let passed = 0;
 let failed = 0;

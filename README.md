@@ -92,7 +92,7 @@ In Node, `require("metanum-plus")` gives you the full class with every module at
 
 Create numbers with `MetaNum(x)`, `new MetaNum(x)` or `MetaNum.from(x)` (all three are the same), where `x` can be a number, a string like `"1e500"` or `"F100"`, or another MetaNum.
 
-Each module can also be loaded on its own by file name, like `require("metanum-plus/metanum-codec.js")` or `require("metanum-plus/metanum-format.js")`. Every module attaches itself to the MetaNum+ class when it loads, so it works the same as loading everything; you just skip the parts you don't need.
+Each module can also be loaded on its own by file name, like `require("metanum-plus/metanum-format.js")` or `require("metanum-plus/metanum-scorer.js")`. Every module attaches itself to the MetaNum+ class when it loads, so it works the same as loading everything; you just skip the parts you don't need. The class itself (`metanum-plus.js`) always includes the lenient readers, the save/load codec and the inverses.
 
 For the browser, there are single-file builds in `dist/` (rebuild them with `npm run build`):
 
@@ -144,14 +144,15 @@ console.log(x.format()); // "1.000F100"
 ## Included Files
 
 - `metanum.js`: Core MetaNum engine: upstream `main` through PR #66, plus fixes not yet filed upstream (listed in [docs/roadmap.md](docs/roadmap.md)).
-- `metanum-plus.js`: Fast two-level `MetaNum` engine with extra helper methods, fast saturation, and bug guards.
+- `metanum-plus.js`: Fast two-level `MetaNum` engine with extra helper methods, fast saturation, and bug guards. It also holds:
+  - the lenient readers behind `MetaNum.fromHyperE`, `MetaNum.fromBeaf` and `parseNotation` (`MetaNum.Parse`): the reciprocal spellings `1/X`, `X⁻¹`, `X^-1`; `NaN` for text that is not the notation; letter text read in written order, with a mantissa before any letter (`F1.000F10`). `metanum.js` keeps the strict readers.
+  - exact, lossless text, binary, and Base64 save/load (`toCanonicalString`, `toBinary`, `toBase64` and their `from` versions).
+  - fast hyperoperation inverses (`toRank`, `megaLog`, `megaRoot`, `megaLevel`).
 - `metanum-scorer.js`: Number-to-score converter (`createScorer`, `createDefaultScorer`). Known issues and the rewrite plan: [docs/scorer.md](docs/scorer.md).
-- `metanum-codec.js`: Exact, lossless text, binary, and Base64 save/load helpers.
 - `metanum-format.js`: Formatter and parser (`createFormatter`, `MetaNum.format`, `MetaNum.parseNotation`, `x.format(options)`).
-- `metanum-parse.js`: Lenient readers behind `MetaNum.fromHyperE`, `MetaNum.fromBeaf` and `parseNotation` (`MetaNum.Parse`): the reciprocal spellings `1/X`, `X⁻¹`, `X^-1`; `NaN` for text that is not the notation; letter text read in written order, with a mantissa before any letter (`F1.000F10`). `metanum.js` keeps the strict readers.
 - `format-metanum.js`: The base MetaNum letter-notation engine (`x.format()`), also used for values above tetration.
 - `metanum-ordinals.js`: FGH, Hardy, and SGH formatting/parsing (ASCII, Unicode, LaTeX) plus Ordinal Markup `maximize`.
-- `metanum-inverse.js`: Fast hyperoperation inverses (`toRank`, `megaLog`, `megaRoot`, `megaLevel`).
+- `metanum-notation.js`: Notation builder prototype: one config gives `format`, `parse` and `check()` ([docs/notation-builder.md](docs/notation-builder.md)). Not loaded by `index.js` or the build yet.
 - `bench-matrix.js`: Performance, memory, and accuracy test matrix generator.
 - `bench-browser.html`: Simple browser benchmark page for Chrome, Firefox, and Safari.
 - `scripts/bench-libs.js`: The speed comparison in [Speed](#speed) (MetaNum+, MetaNum, break_eternity.js, OmegaNum).

@@ -1,12 +1,12 @@
 "use strict";
 
-// Lenient readers (metanum-parse.js) behind MetaNum.fromHyperE, MetaNum.fromBeaf
+// Lenient readers (MetaNum.Parse, in metanum-plus.js) behind MetaNum.fromHyperE, MetaNum.fromBeaf
 // and MetaNum.parseNotation.
 
 const assert = require("assert");
 const MetaNum = require("./index.js");
 const Core = require("./metanum.js");
-const Parse = require("./metanum-parse.js");
+const Parse = require("./metanum-plus.js").Parse;
 
 let passed = 0;
 let failed = 0;

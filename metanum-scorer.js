@@ -20,15 +20,11 @@
 (function (globalScope) {
   "use strict";
 
-  var TierNum =
-    typeof module !== "undefined" && module.exports
-      ? require("./metanum-tier0.js")
-      : globalScope.MetaNumTier0;
-
   var MetaNum =
     typeof module !== "undefined" && module.exports
       ? require("./metanum-plus.js")
       : globalScope.MetaNumPlus || globalScope.MetaNum;
+  var TierNum = MetaNum; // older name for the same class
 
   function toTier(x) {
     return x instanceof TierNum ? x : TierNum.from(x);
