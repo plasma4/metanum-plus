@@ -6198,6 +6198,8 @@ var MetaNum = (() => {
             if (fr > 1e-9) {
               r[k] = fl;
               r[k - 1] = (r[k - 1] || 0) + xn * fr;
+            } else {
+              r[k] = fl;
             }
           }
           var c0 = r[0] || 0;
@@ -10142,6 +10144,7 @@ var MetaNum = (() => {
         }
         __name(makeTier1, "makeTier1");
         var _INTERNAL = {};
+        var MetaNumExport;
         var _theta0Cache = /* @__PURE__ */ new Map();
         var EPS_MARKER_LEVELS = [[1, 0, 0, 0, 1], [1, 0, 0, 1], [1, 0, 1], [1, 1]];
         var EPS_MARKER_MAX_ARROW = 30;
@@ -11275,7 +11278,7 @@ var MetaNum = (() => {
                 return T_ONE;
               };
             }
-            if (typeof arrows === "number" && isFinite(arrows) && arrows >= 1 && arrows < 20 && !Number.isInteger(arrows) && self2.tier === 0 && self2.sign === 1 && self2.eLayer === 0 && self2.mag > 1 && typeof _MetaNum.megaLog === "function") {
+            if (typeof arrows === "number" && isFinite(arrows) && arrows >= 1 && arrows < 20 && !Number.isInteger(arrows) && self2.tier === 0 && self2.sign === 1 && self2.eLayer === 0 && self2.mag > 1 && typeof MetaNumExport.megaLog === "function") {
               var nLev = Math.floor(arrows);
               var frac = arrows - nLev;
               var lev1 = nLev + 1;
@@ -11292,7 +11295,7 @@ var MetaNum = (() => {
                     if (target.eq(self2)) {
                       theta0 = 1;
                     } else {
-                      var solved = _MetaNum.megaLog(target, self2, lev1);
+                      var solved = MetaNumExport.megaLog(target, self2, lev1);
                       theta0 = solved.isNaN() ? NaN : solved.toNumber();
                     }
                     if (isFinite(theta0) && theta0 > 0) {
@@ -11501,12 +11504,26 @@ var MetaNum = (() => {
           })(fastStatics[fi]);
         }
         MetaNum.Core = CoreMetaNum;
-        MetaNum.TierNum = MetaNum;
         MetaNum.PLUS_VERSION = "0.2.0";
+        var MetaNumClass = MetaNum;
+        MetaNumExport = /* @__PURE__ */ __name(function MetaNum2(input, input2, input3, input4, input5) {
+          return new MetaNumClass(input, input2, input3, input4, input5);
+        }, "MetaNum");
+        MetaNumExport.prototype = MetaNumClass.prototype;
+        Object.defineProperty(MetaNumClass.prototype, "constructor", {
+          value: MetaNumExport,
+          writable: true,
+          configurable: true
+        });
+        Object.getOwnPropertyNames(MetaNumClass).forEach(function(key2) {
+          if (key2 === "length" || key2 === "name" || key2 === "prototype") return;
+          Object.defineProperty(MetaNumExport, key2, Object.getOwnPropertyDescriptor(MetaNumClass, key2));
+        });
+        MetaNumExport.TierNum = MetaNumExport;
         if (typeof module !== "undefined" && module.exports) {
-          module.exports = MetaNum;
+          module.exports = MetaNumExport;
         } else {
-          globalScope.MetaNum = MetaNum;
+          globalScope.MetaNum = MetaNumExport;
         }
       })(typeof globalThis !== "undefined" ? globalThis : typeof window !== "undefined" ? window : global);
     }
