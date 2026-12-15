@@ -1,6 +1,5 @@
 {
 "mono itermult(1e20) 2→2.25":"itermult is a linear marker for y >= 3: it does not follow x{α+1}(y+1) = x{α}(x{α+1}y) and is constant from y = 10",
-"mono epsilonate(3) 1.75→2":"#40: epsilonate ignores the integer part of a fractional y",
 "map.mono sqrt plain @9007199254740992":"2^53: values stored as E-form [log10 x, 1] lose the last digits",
 "inverse.ordinal itermult log y=15 exact":"itermult is a linear marker for y >= 3: it does not follow x{α+1}(y+1) = x{α}(x{α+1}y) and is constant from y = 10",
 "inverse.ordinal itermult log y=100 exact":"itermult is a linear marker for y >= 3: it does not follow x{α+1}(y+1) = x{α}(x{α+1}y) and is constant from y = 10",

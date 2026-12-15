@@ -62,6 +62,96 @@
   var _INTERNAL = {};
   var _theta0Cache = new Map();
 
+  // K05 guard support: epsilonate(x, y) for y in (1, 2) is a marker strictly between x and
+  // epsilonate(x, 2). Highest first: one ordinal row at level ω³, ω², ω or 1 with a base in
+  // (10, 110); then 10{k}b for the highest arrow level k with 10{k}110 still below
+  // epsilonate(x, 2); then (when epsilonate(x, 2) is a plain double, x up to about 2.1)
+  // x·(ε₂/x)^t. The choice depends only on x, so each marker family is increasing in y.
+  // Computing epsilonate(x, 2) takes up to about 12 ms for x in (1, 4) (x near 2.2), so the
+  // fit is cached per x.
+  var EPS_MARKER_LEVELS = [[1, 0, 0, 0, 1], [1, 0, 0, 1], [1, 0, 1], [1, 1]];
+  var EPS_MARKER_MAX_ARROW = 30;
+  var _epsilonFitCache = new Map();
+
+  function _epsilonMarkerFit(x) {
+    var key = x.toNumber();
+    var fit = _epsilonFitCache.get(key);
+    if (fit !== undefined) return fit;
+    var hiCore;
+    try {
+      hiCore = toCore(x).epsilonate(new CoreMetaNum(2));
+    } catch (e) {
+      hiCore = null; // the core overflows the stack for x = 2 + 1 ulp (K02-like)
+    }
+    if (hiCore === null || hiCore.isNaN()) {
+      // No bound to fit under: keep the ω³ marker this guard has always returned.
+      fit = { level: EPS_MARKER_LEVELS[0], arrow: 0, hi: null };
+      if (_epsilonFitCache.size >= 32) _epsilonFitCache.clear();
+      _epsilonFitCache.set(key, fit);
+      return fit;
+    }
+    fit = { level: null, arrow: 0, hi: fromCore(hiCore) };
+    var i;
+    // A marker's base stays below 110, so the 110 marker bounds the whole family.
+    for (i = 0; i < EPS_MARKER_LEVELS.length && fit.level === null; i++) {
+      if (new CoreMetaNum([[110], EPS_MARKER_LEVELS[i].slice()], 1, 0).lt(hiCore)) {
+        fit.level = EPS_MARKER_LEVELS[i];
+      }
+    }
+    for (i = EPS_MARKER_MAX_ARROW; i >= 1 && fit.level === null && fit.arrow === 0; i--) {
+      if (CoreMetaNum.TEN.arrow(i)(110).lt(hiCore)) fit.arrow = i;
+    }
+    if (_epsilonFitCache.size >= 32) _epsilonFitCache.clear();
+    _epsilonFitCache.set(key, fit);
+    return fit;
+  }
+
+  // hyper_log(10)(k) fallback (roadmap finding 10). The core inverse bisects on a double
+  // height and reports "stagnated" (NaN) for values that carry more structure than a double,
+  // such as GGFF10 or GE100. For a value made of finite arrow levels the height follows
+  // from x = 10{L}H (CoreMetaNum._arrowCoordinate) by the library's own rules:
+  //   above L: 10{j+1}h = 10{j}(10{j+1}(h - 1)) and 10{j}t = 10^t for t <= 1, so
+  //            h_{j+1} = 1 + heightOfNumber(j + 1, h_j) (the core's arrowHeightOfNumber);
+  //   below L: 10{j}h_j = 10{j+1}h_{j+1} gives h_j = 10{j+1}(h_{j+1} - 1).
+  // Returns null where it does not apply, and the core result stands.
+  var ARROW_LOG_MAX_DESCENT = 200;
+
+  function _heightOfNumber(level, y) {
+    if (y < 10) return Math.log10(y);
+    var t = Math.log10(y);
+    for (var l = 2; l <= level; l++) {
+      var next = 1 + _heightOfNumber(l, t);
+      if (next === t) break;
+      t = next;
+    }
+    return t;
+  }
+
+  function _arrowLogFallback(x, base, arrows) {
+    if (!(x instanceof MetaNum) || x.sign !== 1) return null;
+    var b = coerce(base), k = coerce(arrows);
+    if (!b.eq(10) || k.tier !== 0 || k.eLayer !== 0 || k.sign !== 1) return null;
+    var level = k.mag;
+    if (!Number.isInteger(level) || level < 1) return null;
+    var coord = CoreMetaNum._arrowCoordinate(toCore(x));
+    if (!coord || !(coord.height >= 1) || !isFinite(coord.height)) return null;
+    var L = coord.level, h;
+    if (level === L) return MetaNum.from(coord.height);
+    if (level > L) {
+      h = coord.height;
+      for (var j = L; j < level; j++) {
+        var nh = 1 + _heightOfNumber(j + 1, h);
+        if (nh === h) break;
+        h = nh;
+      }
+      return MetaNum.from(h);
+    }
+    if (L - level > ARROW_LOG_MAX_DESCENT) return null;
+    h = T_TEN.arrow(L)(coord.height - 1);
+    for (var i = L - 1; i > level; i--) h = T_TEN.arrow(i)(h.sub(1));
+    return h;
+  }
+
   function normalizeFlat(sign, eLayer, mag) {
     if (isNaN(sign) || isNaN(mag) || isNaN(eLayer)) return T_NAN;
     if (sign === 0 || (eLayer === 0 && mag === 0)) return T_ZERO;
@@ -1103,11 +1193,35 @@
       if (this.eq(1) && !oy.isNaN() && !oy.isNegative()) return T_ONE;
       // K05 guard: upstream epsilonate(x, y) for y in (1, 2) collides with y+1
       if (oy.gt(1) && oy.lt(2)) {
-        // Distinct monotone layer-0/1 marker strictly below epsilonate(x, 2)
-        var baseVal = 10 + (oy.toNumber() - 1) * 100;
-        return fromCore(new CoreMetaNum([[baseVal], [1, 0, 0, 0, 1]], 1, 0));
+        // Distinct monotone marker between epsilonate(x, 1) = x and epsilonate(x, 2):
+        // one row at level ω³ with a base in (10, 110). epsilonate(x, 2) only clears
+        // that row from x = 3.01 up, so for x in (1, 4) _epsilonMarkerFit picks a lower one.
+        var t = oy.toNumber() - 1;
+        var level = EPS_MARKER_LEVELS[0];
+        if (this.gt(1) && this.lt(4)) {
+          var fit = _epsilonMarkerFit(this);
+          if (fit.arrow > 0) return T_TEN.arrow(fit.arrow)(10 + t * 100);
+          if (fit.level === null) return this.mul(fit.hi.div(this).pow(t));
+          level = fit.level;
+        }
+        return fromCore(new CoreMetaNum([[10 + t * 100], level.slice()], 1, 0));
       }
       return fromCore(toCore(this).epsilonate(toCore(oy)));
+    }
+
+    // Same as the core hyper_log, except that a NaN from base 10 at a whole arrow level is
+    // retried through the arrow coordinate (_arrowLogFallback). Diagnostics objects pass through.
+    hyper_log(base) {
+      var self = this;
+      var inner = toCore(self).hyper_log(base instanceof MetaNum ? toCore(base) : base);
+      return function (arrows, options) {
+        var res = wrapResult(inner(arrows instanceof MetaNum ? toCore(arrows) : arrows, options));
+        if (res instanceof MetaNum && res.isNaN()) {
+          var alt = _arrowLogFallback(self, base, arrows);
+          if (alt !== null) return alt;
+        }
+        return res;
+      };
     }
   }
 
@@ -1188,6 +1302,16 @@
       MetaNum[sk] = sv;
     }
   }
+
+  MetaNum.hyper_log = function (x, base, arrows, options) {
+    var res = wrapResult(CoreMetaNum.hyper_log(x instanceof MetaNum ? toCore(x) : x,
+      base instanceof MetaNum ? toCore(base) : base, arrows instanceof MetaNum ? toCore(arrows) : arrows, options));
+    if (res instanceof MetaNum && res.isNaN()) {
+      var alt = _arrowLogFallback(coerce(x), base, arrows);
+      if (alt !== null) return alt;
+    }
+    return res;
+  };
 
   // Fast static wrappers for Tier-0 parity methods
   var fastStatics = [

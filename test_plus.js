@@ -139,5 +139,41 @@ check("fromComponents", () => {
   assert.ok(MetaNum.fromComponents(-1, 1, 500).eq(new MetaNum("-1e500")));
 });
 
+// Roadmap finding 3: the K05 marker for epsilonate(x, y), y in (1, 2), sat above
+// epsilonate(x, 2) for bases below about 3 (base 3 decreased from y = 1.75 to 2).
+check("epsilonate(x, y) increases through y in (1, 2] for small bases", () => {
+  for (const x of [1.5, 2, 2.1, 2.16, 2.2, 2.21, 2.3, 2.5, 3, 3.5, 10, 1e20]) {
+    let prev = new MetaNum(x);
+    for (const y of [1.001, 1.25, 1.5, 1.75, 1.999, 2]) {
+      const v = new MetaNum(x).epsilonate(y);
+      assert.ok(v.gt(prev), `epsilonate(${x}, ${y}) = ${v} is not above ${prev}`);
+      prev = v;
+    }
+  }
+});
+
+// Roadmap finding 10: hyper_log(10)(k) returned NaN ("stagnated") for values with more
+// structure than a double height. Check that 10{k}h lands back on x, to a tolerance.
+check("hyper_log(10)(k) of GGFF10, GF10, GGG10, GE100, F10 at levels 2 to 6", () => {
+  for (const s of ["GGFF10", "GF10", "GGG10", "GE100", "F10"]) {
+    const x = new MetaNum(s);
+    const cx = MetaNum._arrowCoordinate(x);
+    for (const k of [2, 3, 4, 5, 6]) {
+      for (const h of [x.hyper_log(10)(k), MetaNum.hyper_log(x, 10, k)]) {
+        assert.ok(!h.isNaN() && h.gte(1), `${s} hyper_log(10)(${k}) = ${h}`);
+        const back = MetaNum._arrowCoordinate(MetaNum.TEN.arrow(k)(h));
+        assert.ok(back && back.level === cx.level &&
+          Math.abs(back.height - cx.height) <= 1e-9 * cx.height,
+          `${s}: 10{${k}}(${h}) is ${JSON.stringify(back)}, not ${JSON.stringify(cx)}`);
+      }
+    }
+  }
+  assert.ok(new MetaNum("GGG10").hyper_log(10)(4).eq(4));
+  assert.ok(new MetaNum("F10").hyper_log(10)(3).eq(2));
+  assert.ok(new MetaNum("F10").hyper_log(10)(4).gt(1.3) && new MetaNum("F10").hyper_log(10)(4).lt(1.31));
+  // Not base 10, or not a finite-arrow value: the core result is kept
+  assert.ok(new MetaNum(-5).hyper_log(10)(3).isNaN());
+});
+
 console.log(`MetaNum+ parity tests: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);
