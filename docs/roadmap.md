@@ -5,44 +5,38 @@ committed). This page lists what is known and not yet done.
 
 ## Upstream (dlsdl/metanum) state
 
-- #51–#66 merged. #64 repaired `main`, which did not load after the #56–#62 merges, and made CI
-  pass on Node 22, 24, and 26. `upstream/main` is 2ec3d11.
+- #51–#71 and #75 merged. `upstream/main` is 6865934, merged into MetaNum+ on 2026-12-15. The
+  2026-12-15 batch, each merged after a local run on Node 22, 24 and 26 (CI passed on all):
+  - #67 `fix/format-in-node`: `x.format()` threw under Node without a global `MetaNum` (G10.58).
+  - #68 `fix/root-subunit-eform`: `sqrt(1e-20)` was `1e10`, and other `root()` cases (G10.54).
+  - #69 `fix/pow10-subnormal`: `TEN.pow(-320)` was `10^-320.000004834948` (G10.53).
+  - #70 `fix/pentate-log-fraction`: `pent_log()` between whole heights and above 100 (G10.55).
+  - #71 `fix/beaf-huge-level`: `BEAF(10,10,c)` with a level past 2^53 (G10.56).
+  - #75 `fix/zero-over-huge`: `0 / F5` was `1E-1` (G10.59).
 
-### Fixes written but never filed upstream
+### Open upstream PRs (left for dlsdl to review)
 
-Four branches from 2026-12-10 are pushed to the fork (plasma4/metanum) with no PR. All four bugs
-still reproduce on upstream `main`; MetaNum+ has its own fixes for each. They append tests at the same
-spot in `test_mixed.js` as #66, so file them **one at a time**: rebase each on
-`upstream/main`, renumber its G10.5x block, rerun on Node 22.
+- #72 `fix/resolve-frac-noise`: `epsilonate(2 + 1 ulp, 2)` overflowed the stack (G10.57). Changes
+  the G9.5.f.aperioguate expectation, because the old one encoded the non-monotonicity this removes.
+- #73 `fix/normalize-fractional-count`: `"F5507.164"`, `"F0.5"`, `"3.3G5"` normalised to a fractional
+  or negative count (G10.52). Corrects three G7.12 expectations that came from the floored count.
+- #74 `fix/hypere-prefix-forms`: `fromHyperE("EE100")` was a googol, `"E400"` Infinity, `toHyperE()`
+  of `1e-320` overflowed the stack (G10.51). It touches a text reader.
 
-| Branch | Bug on upstream `main` | Who files |
-|---|---|---|
-| `fix/zero-over-huge` | `0 / F5` is 0.1 (`1E-1`), and `0 mod` misbehaves through it | agent (correctness) |
-| `fix/format-in-node` | `require("./metanum.js")` then `x.format()` throws "MetaNum is not defined" | agent (correctness) |
-| `fix/tostring-reciprocal-parse` | `fromString(toString(1/F500))` is 0 ("E^498 10000000000⁻¹" is not parsed) | user (parser change) |
-| `fix/format-small-flag` | `format(x, p, true)` / `formatSmall` ignore the small flag since v2.1.2 | user (formatter change) |
+These three add test blocks near each other; after one merges, rebase the next on `upstream/main`.
+Watch for git placing a new block inside the previous block's `(function () { … })();` (it happened
+twice in this batch).
 
-### Fixes from 2026-12-14, pushed to the fork without a PR
+### For the user to file (parser or formatter changes)
 
-Nine branches in `../metanum-upstream`, pushed to `origin` (plasma4/metanum) on 2026-12-14. Eight are independent, each one commit on `upstream/main`
-(2ec3d11); `feat/hypere-levels` is stacked on two of them. MetaNum+ carries all of them. Each has a
-regression block in `test_mixed.js` that fails before the change, checked on Node 22 and 26.
-
-| Branch | Bug on upstream `main` | Tests | Who files |
-|---|---|---|---|
-| `fix/root-subunit-eform` | `sqrt(1e-20)` is `1e10`: `root()` of a value below 2^-53 returns the root of its reciprocal. Also `root(1e400, 0.5)` is `1e200`, `root(16, -2)` is 4, `root(1e400, 1e20)` is `1e400` | G10.54 | agent (correctness). MetaNum+ already had this fix |
-| `fix/normalize-fractional-count` | `MetaNum("F5507.164")` is `[[1e10, 5505.164]]`, `"F0.5"` is `[[1e10, -1.5]]`, `"3.3G5"` has a fractional top count that `arrow()` floors | G10.52; three G7.12 expectations corrected | agent (correctness) |
-| `fix/pentate-log-fraction` | `pent(3.5).pent_log()` is 3.316, the result is not increasing in x, and every non-whole height above 100 returns 100 | G10.55 | agent (correctness) |
-| `fix/pow10-subnormal` | `TEN.pow(-320)` is `10^-320.000004834948` (subnormal `Math.pow`) | G10.53 | agent (correctness) |
-| `fix/beaf-huge-level` | `BEAF(10,10,c)` ignores a `c` with ordinal rows and does not return for a single-row `c` past 2^53 (`BEAF(10,10,"F10")`) | G10.56 | agent (correctness) |
-| `fix/hypere-prefix-forms` | `fromHyperE("EE100")` is a googol, `"E400"` is NaN, `toHyperE()` of `1e-320` overflows the stack, `toHyperE(12345)` is `E4.091491` | G10.51 | agent (correctness); it reads the `⁻¹` suffix it writes, no other new syntax |
-| `fix/tobeaf-single-row` | `toBeaf()` prints only `r0[0]` past 10^e: `EE100` is `{100}`, `GGFF10` is `{10000000000}`. Now nested arrays, `{ flat: true }` for one `{10,h,L}`; `fromBeaf` reads nested arrays and `{0}` | G4.6b | user: the writer is a correctness fix, but it needs the nested reader to round-trip, and that is a parser change |
-| `fix/resolve-frac-noise` | `epsilonate(2 + 1 ulp, 2)` overflows the stack; `aperioguate(3, y)` is above `aperioguate(3, 2.5)` just above y = 2.47098 (open finding 14) | G10.57; G9.5.f.aperioguate now expects the plateau edge | agent (correctness) |
-| `feat/hypere-levels` (on the two above) | past tetration `toHyperE()` returns letter text and `fromHyperE("E1#1#3")` is 0. Now `E1#1#3`, `E1#1#(E1#1#3)#2`, `{ flat: true }`, and a reader for `#` chains and parenthesised arguments | G4.6c | user (new notation and parser), may be rejected |
-
-The independent branches add their tests at different places in `test_mixed.js`, so they do not
-conflict with each other; they may still need a rebase after the four older branches above. File
-one at a time.
+- `fix/tostring-reciprocal-parse`: `fromString(toString(1/F500))` is 0 ("E^498 10000000000⁻¹" is not parsed).
+- `fix/format-small-flag`: `format(x, p, true)` / `formatSmall` ignore the small flag since v2.1.2.
+- `fix/tobeaf-single-row`: `toBeaf()` prints only `r0[0]` past 10^e (`EE100` is `{100}`); the fix needs
+  the nested reader to round-trip, which is a parser change.
+- `feat/hypere-levels` (stacked on `fix/tobeaf-single-row` and `fix/hypere-prefix-forms`): Hyper-E
+  spellings past tetration (`E1#1#3`) and a reader for them. New notation, may be rejected.
+- Upstream issue #63 ("something was wrong about notation") may be open finding 7 below; read it
+  before filing a formatter change.
 
 ### Branches that never reached MetaNum+
 

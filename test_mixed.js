@@ -6186,30 +6186,6 @@ console.log("\n=== G10.50: toString() reciprocal form parses back ===");
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
-// G10.51: x.format() under Node without a global MetaNum
-// ───────────────────────────────────────────────────────────────────────────
-console.log("\n=== G10.51: format() under Node without a global MetaNum ===");
-(function () {
-  // This file assigns the global on line 1, so the plain-require case needs a fresh process.
-  if (typeof require !== "function" || typeof process === "undefined" || !process.execPath) {
-    console.log("SKIP | G10.51 needs Node (child process)");
-    return;
-  }
-  var script = "var M = require('./metanum.js');" +
-    "var out = [typeof MetaNum, M(5).format(), M('G600').format(), M.hardy(4166).format()," +
-    " require('./format-metanum.js').format(M(1234567.5))];" +
-    "process.stdout.write(out.join('|'));";
-  var got;
-  try {
-    got = require("child_process").execFileSync(process.execPath, ["-e", script], { cwd: __dirname, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
-  } catch (e) {
-    got = "threw: " + String(e.stderr || e.message).split("\n").filter(function (l) { return /Error/.test(l); })[0];
-  }
-  checkBool("G10.51 require('./metanum.js') then x.format(): " + got, got === "undefined|5.000|1.000G600|2.397G5|1,234,567", true);
-// G10.47 follow-up to #43: iteraperiate must not decrease past 2^53
-})();
-
-// ───────────────────────────────────────────────────────────────────────────
 // G10.47 follow-up to #43: iteraperiate must not decrease past 2^53
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G10.47 iteraperiate with y or x beyond MAX_SAFE_INTEGER ===");
@@ -6253,6 +6229,45 @@ console.log("\n=== G10.50: sub-unit values past 2^53 have one spelling ===");
   var t400 = MetaNum(10).pow(-400), t401 = MetaNum(10).pow(-401);
   checkBool("G10.50 (1e-400 - 1e-401) / 1e-400 = 0.9", Math.abs(t400.sub(t401).div(t400).toNumber() - 0.9) < 1e-9, true);
   checkBool("G10.50 rec(15726743812833280) + 0.5 >= 0.5", MetaNum(15726743812833280).rec().add(0.5).gte(0.5), true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
+// G10.58: x.format() under Node without a global MetaNum
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.58: format() under Node without a global MetaNum ===");
+(function () {
+  // This file assigns the global on line 1, so the plain-require case needs a fresh process.
+  if (typeof require !== "function" || typeof process === "undefined" || !process.execPath) {
+    console.log("SKIP | G10.58 needs Node (child process)");
+    return;
+  }
+  var script = "var M = require('./metanum.js');" +
+    "var out = [typeof MetaNum, M(5).format(), M('G600').format(), M.hardy(4166).format()," +
+    " require('./format-metanum.js').format(M(1234567.5))];" +
+    "process.stdout.write(out.join('|'));";
+  var got;
+  try {
+    got = require("child_process").execFileSync(process.execPath, ["-e", script], { cwd: __dirname, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  } catch (e) {
+    got = "threw: " + String(e.stderr || e.message).split("\n").filter(function (l) { return /Error/.test(l); })[0];
+  }
+  checkBool("G10.58 require('./metanum.js') then x.format(): " + got, got === "undefined|5.000|1.000G600|2.397G5|1,234,567", true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
+// G10.59: 0 / y and 0 mod y for y above EE_MAX_SAFE_INTEGER
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.59: 0 / y and 0 mod y for huge y ===");
+(function () {
+  var huge = [["F5", MetaNum("F5")], ["G5", MetaNum("G5")], ["-F5", MetaNum("-F5")], ["10{30}5", MetaNum(10).arrow(30)(5)],
+              ["10.expande(3)", MetaNum(10).expande(3)], ["10.epsilonate(5)", MetaNum(10).epsilonate(5)]];
+  for (var i = 0; i < huge.length; i++) {
+    checkBool("G10.59 0 / " + huge[i][0] + " == 0", MetaNum(0).div(huge[i][1]).eq(0), true);
+    checkBool("G10.59 0 mod " + huge[i][0] + " == 0", MetaNum(0).mod(huge[i][1]).eq(0), true);
+  }
+  checkBool("G10.59 0 / 1e400 == 0 (unchanged)", MetaNum(0).div("1e400").eq(0), true);
+  checkBool("G10.59 0 / 0 is NaN (unchanged)", MetaNum(0).div(0).isNaN(), true);
+  checkBool("G10.59 5 / 0 is Infinity (unchanged)", MetaNum(5).div(0).isInfinite(), true);
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
