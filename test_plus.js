@@ -175,5 +175,24 @@ check("hyper_log(10)(k) of GGFF10, GF10, GGG10, GE100, F10 at levels 2 to 6", ()
   assert.ok(new MetaNum(-5).hyper_log(10)(3).isNaN());
 });
 
+// Roadmap finding 2: the MetaNum+ class threw "cannot be invoked without 'new'".
+check("MetaNum(x) works without new, like core MetaNum", () => {
+  const a = MetaNum(10), b = new MetaNum(10);
+  assert.ok(a instanceof MetaNum && b instanceof MetaNum);
+  assert.strictEqual(a.constructor, MetaNum);
+  assert.strictEqual(Object.getPrototypeOf(a), MetaNum.prototype);
+  assert.ok(a.eq(b) && MetaNum("F100").eq(new MetaNum("F100")) && MetaNum().eq(0));
+  assert.strictEqual(MetaNum("1e500").add(MetaNum(1)).toString(), "E500");
+  assert.ok(MetaNum.from(5).add(MetaNum.TEN).eq(15));
+  assert.strictEqual(MetaNum.TierNum, MetaNum);
+  // Statics that modules attach to the export later (megaLog, used by fractional arrows)
+  // are visible to the class's own lookups
+  const Full = require("./index.js");
+  assert.strictEqual(Full, MetaNum);
+  assert.strictEqual(typeof Full.megaLog, "function");
+  const f = Full(3).arrow(2.5)(3);
+  assert.ok(f.gt(Full(3).arrow(2)(3)) && f.lt(Full(3).arrow(3)(3)));
+});
+
 console.log(`MetaNum+ parity tests: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

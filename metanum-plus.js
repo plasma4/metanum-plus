@@ -60,6 +60,7 @@
   }
 
   var _INTERNAL = {};
+  var MetaNumExport; // the exported, callable MetaNum (set at the end of this file)
   var _theta0Cache = new Map();
 
   // K05 guard support: epsilonate(x, y) for y in (1, 2) is a marker strictly between x and
@@ -1117,7 +1118,7 @@
         self.sign === 1 &&
         self.eLayer === 0 &&
         self.mag > 1 &&
-        typeof MetaNum.megaLog === "function"
+        typeof MetaNumExport.megaLog === "function"
       ) {
         var nLev = Math.floor(arrows);
         var frac = arrows - nLev;
@@ -1135,7 +1136,7 @@
               if (target.eq(self)) {
                 theta0 = 1;
               } else {
-                var solved = MetaNum.megaLog(target, self, lev1);
+                var solved = MetaNumExport.megaLog(target, self, lev1);
                 theta0 = solved.isNaN() ? NaN : solved.toNumber();
               }
               if (isFinite(theta0) && theta0 > 0) {
@@ -1331,12 +1332,33 @@
   }
 
   MetaNum.Core = CoreMetaNum;
-  MetaNum.TierNum = MetaNum; // backwards-compat alias
   MetaNum.PLUS_VERSION = "0.2.0";
 
+  // Callable without `new`, like core MetaNum: MetaNum(10) and new MetaNum(10) are the same.
+  // A class constructor throws when called, so the export is a plain function that builds
+  // the class. It shares the class's prototype (instanceof, x.constructor) and statics.
+  // Code in this file keeps using the class directly, so internal construction pays nothing.
+  // Statics that other modules attach later (MetaNum.megaLog, ...) land on the export only:
+  // read them through MetaNumExport. Do not put the export on the class's prototype chain;
+  // it holds ~600 statics (a dictionary-mode object), and every instanceof MetaNum in this
+  // file then leaves V8's fast path (measured: plain add and mul twice as slow).
+  var MetaNumClass = MetaNum;
+  MetaNumExport = function MetaNum(input, input2, input3, input4, input5) {
+    return new MetaNumClass(input, input2, input3, input4, input5);
+  };
+  MetaNumExport.prototype = MetaNumClass.prototype;
+  Object.defineProperty(MetaNumClass.prototype, "constructor", {
+    value: MetaNumExport, writable: true, configurable: true
+  });
+  Object.getOwnPropertyNames(MetaNumClass).forEach(function (key) {
+    if (key === "length" || key === "name" || key === "prototype") return;
+    Object.defineProperty(MetaNumExport, key, Object.getOwnPropertyDescriptor(MetaNumClass, key));
+  });
+  MetaNumExport.TierNum = MetaNumExport; // backwards-compat alias
+
   if (typeof module !== "undefined" && module.exports) {
-    module.exports = MetaNum;
+    module.exports = MetaNumExport;
   } else {
-    globalScope.MetaNum = MetaNum;
+    globalScope.MetaNum = MetaNumExport;
   }
 })(typeof globalThis !== "undefined" ? globalThis : typeof window !== "undefined" ? window : global);
