@@ -21,6 +21,19 @@ Note: This fork was built with substantial AI assistance.
 - Number scoring (in-progress): custom system to help map range two numbers into small scores, meant to feel reasonably continuous, can be used to randomly sample numbers across a wide spectrum for bug-testing and sanity-checking
 - Some edge-case bug fixes may be applied here more aggressively before MetaNum (clear fixes will be merged to MetaNum)
 
+## Speed
+
+Rough numbers in nanoseconds per operation, from Node 26 on an Apple M5 Pro. Each library runs in its own process, and each figure is the median of 9 runs; your machine and browser will differ. The "game tick" is `x = a.mul(1.05).add(b); if (x.gt(a)) x = x.sub(c); x.div(2)` with `a = 1e500`, `b = 1e498`, `c = 1e100`. Numbers are listed as MetaNum+ / MetaNum / break_eternity.js 2.2.2 / OmegaNum 0.8.0:
+
+- Game tick: ~75 / ~180 / ~1,000 / ~7,000
+- `1234.5 + 6789.1`: ~10 / ~18 / ~190 / ~480
+- `1e500 * 1e498`: ~12 / ~17 / ~200 / ~1,200
+- `1e500 ^ 1.5`: ~11 / ~50 / ~530 / ~950
+- `10^^100 + 10^^95` (the smaller one is absorbed): ~7 / ~55 / ~75 / ~170
+- Comparing those two: ~6 / ~30 / ~6 / ~10
+
+So MetaNum+ runs about 1.5–8 times faster than MetaNum (the gap grows with the size of the numbers) and 10–50 times faster than break_eternity.js, apart from comparisons, which are about even. Run `node scripts/bench-libs.js` to check on your own machine (it tells you how to install the other two libraries), or open `bench-browser.html` for a quick browser comparison of MetaNum+ against MetaNum.
+
 ## Text
 
 `toString()` is exact, `format()` is for display.
@@ -77,7 +90,9 @@ npm install github:plasma4/metanum-plus
 
 In Node, `require("metanum-plus")` gives you the full class with every module attached (that's `index.js`), and `import MetaNum from "metanum-plus"` gives you the same thing as an ES module (from `dist/`). If you only want the core engine without the tiers, formatter, or anything else MetaNum+ adds, `require("metanum-plus/core")` gives you `metanum.js` on its own. From a clone, the same files work with relative paths (`require("./index.js")`, `require("./metanum.js")`).
 
-Create numbers with `new MetaNum(x)` or `MetaNum.from(x)`, where `x` can be a number, a string like `"1e500"` or `"F100"`, or another MetaNum. Unlike core MetaNum, calling `MetaNum(x)` without `new` throws (for now).
+Create numbers with `MetaNum(x)`, `new MetaNum(x)` or `MetaNum.from(x)` (all three are the same), where `x` can be a number, a string like `"1e500"` or `"F100"`, or another MetaNum.
+
+Each module can also be loaded on its own by file name, like `require("metanum-plus/metanum-codec.js")` or `require("metanum-plus/metanum-format.js")`. Every module attaches itself to the MetaNum+ class when it loads, so it works the same as loading everything; you just skip the parts you don't need.
 
 For the browser, there are single-file builds in `dist/` (rebuild them with `npm run build`):
 
@@ -139,6 +154,7 @@ console.log(x.format()); // "1.000F100"
 - `metanum-inverse.js`: Fast hyperoperation inverses (`toRank`, `megaLog`, `megaRoot`, `megaLevel`).
 - `bench-matrix.js`: Performance, memory, and accuracy test matrix generator.
 - `bench-browser.html`: Simple browser benchmark page for Chrome, Firefox, and Safari.
+- `scripts/bench-libs.js`: The speed comparison in [Speed](#speed) (MetaNum+, MetaNum, break_eternity.js, OmegaNum).
 - `docs/metanum-base-README.md`: The base MetaNum README (core API and notation reference).
 - `test_subunit.js`, `test_exact.js`: Sub-unit arithmetic truths for both classes, and exact save / format checks.
 - `test_properties.js`: Rules over generated value families for core and MetaNum+ ([docs/property-tests.md](docs/property-tests.md)).
