@@ -171,6 +171,7 @@ In Node, `require("metanum-plus/compat")` returns the same class. Loading it cha
 - `bench-matrix.js`: Performance, memory, and accuracy test matrix generator.
 - `bench-browser.html`: Simple browser benchmark page for Chrome, Firefox, and Safari.
 - `scripts/bench-libs.js`: The speed comparison in [Speed](#speed) (MetaNum+, MetaNum, break_eternity.js, OmegaNum).
+- `scripts/diff-libs.js`: Differential test of break_eternity.js against OmegaNum, with MetaNum+ and plain JS as referees.
 - `docs/metanum-base-README.md`: The base MetaNum README (core API and notation reference).
 - `test_subunit.js`, `test_exact.js`: Sub-unit arithmetic truths for both classes, and exact save / format checks.
 - `test_compat.js`: break_eternity.js text and game paths in MetaNum+, then the compatibility layer.

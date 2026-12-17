@@ -94,10 +94,14 @@ The file header lists everything; in short:
 
 ## break_eternity issues found along the way
 
-These hold in every build tested and could be reported upstream:
+Checked against 2.2.2 (2026-12-17) unless noted; a draft report is in the MetaNum+ roadmap.
 
-- `affordArithmeticSeries` undercounts: `(599, 100, 7, 14)` gives 1, but `cost(2) = 403 <= 599 < 615`, so the answer is 2.
-  In 2.2.2, `affordArithmeticSeries(0, …)` is −1.
+- `affordArithmeticSeries` floors the closed-form root with no check, so it comes out one short
+  when the resources equal a total cost exactly: `(403, 100, 7, 14)` gives 1, but buying 2 costs
+  198 + 205 = 403. About 6.7% of exact-boundary cases with integer prices undercount; none
+  overcount. With 0 resources and some already owned it returns −1 (`(0, 100, 7, 14)`). Older
+  copies (DodecaDragons', IMR's) also undercount away from the boundary: `(599, 100, 7, 14)` gives
+  1 there and 2 in 2.2.2. Issue #189 (fixed in 2.2.1) covered the geometric case only.
 - 2.2.2's `slog` with the default 100 iterations costs about 0.1–0.26 ms per call at large
   heights. DodecaDragons calls it many times per tick, so it shows up in profiles.
 - Older copies only: the `floor` / `ceil` and negative-`pow` bugs above (fixed in later releases).

@@ -23,8 +23,13 @@ committed). This page lists what is known and not yet done.
 - #72 and #73 merged on 2026-12-16 (`upstream/main` f7cea19), but the "Merge branch 'main' into
   fix/resolve-frac-noise" commit (5981e53) dropped the `})();` closing the G10.57 block, so
   `test_mixed.js` is a syntax error and CI is red from #72 on. Repair: local branch
-  `fix/test-mixed-g1057-block` in `../metanum-upstream` (one line plus the separator; Node 22 and 26
-  pass). MetaNum+ has not merged #72/#73 yet; take the repair with them.
+  `fix/test-mixed-g1057-block`, opened as #77 on 2026-12-17 (one line plus the separator; Node 22
+  and 26 pass). MetaNum+ has not merged #72/#73 yet; take the repair with them.
+
+### Filed 2026-12-17
+
+- #78 (issue): core `fromString("(e^7)1234")` is 0; also asks whether `"ee-5"` should follow
+  break_eternity (1/ee5, what MetaNum+ does) or stay literal (10^(10^-5), what core does).
 
 ### Agent-filable, not yet filed
 
@@ -45,8 +50,6 @@ committed). This page lists what is known and not yet done.
 
 ### For the user to file (parser or formatter changes)
 
-- `fix/fromstring-break-eternity`: core `fromString("ee-5")` is 1.00002 and `"eee-371.7"` is 10;
-  break_eternity means `1/ee5` and `1/eee371.7` (MetaNum+ reads them right). `"(e^7)1234"` reads as 0.
 - `fix/tostring-reciprocal-parse`: `fromString(toString(1/F500))` is 0 ("E^498 10000000000⁻¹" is not parsed).
 - `fix/format-small-flag`: `format(x, p, true)` / `formatSmall` ignore the small flag since v2.1.2.
 - `fix/tobeaf-single-row`: `toBeaf()` prints only `r0[0]` past 10^e (`EE100` is `{100}`); the fix needs
@@ -215,9 +218,23 @@ Next, in order:
 18. **Core `layeradd` returns 0 for a negative count** (`MetaNum("ee20").layeradd(-1)`), instead of
     taking logs. Fixed in MetaNum+ only. Agent-filable.
 19. **break_eternity.js issues worth filing by hand** (found by the compat differential test,
-    [break-eternity-compat.md](break-eternity-compat.md)): `affordArithmeticSeries` undercounts
-    (`(599, 100, 7, 14)` gives 1, answer 2) and returns -1 for 0 resources in 2.2.2; 2.2.2's
-    `slog` costs 0.1–0.26 ms per call at large heights.
+    [break-eternity-compat.md](break-eternity-compat.md)): in 2.2.2 `affordArithmeticSeries` is one
+    short at exact cost boundaries (`(403, 100, 7, 14)` gives 1, answer 2) and returns -1 for 0
+    resources with some owned; not reported (only #189, geometric, fixed in 2.2.1; no downstream
+    fork corrects it). Cause: `pow` rounds 194.5² low (#173). Draft issue written 2026-12-17, not
+    filed. 2.2.2's `slog` costs 0.1–0.26 ms per call at large heights.
+20. **Core `fact(x)` for negative x is `-fact(|x|)`** (`metanum.js` `P.fact`, since the 1.0 rewrite,
+    undocumented): `fact(-0.5)` is -0.886, where it is Γ(0.5) = 1.7725; `fact(-1)` is -1 (a pole).
+    `gamma(0)` is 1 (also a pole; `gamma(-1)` is NaN). Same in MetaNum+, which forwards. Agent-filable;
+    the smallest fix is `fact(x) = gamma(x + 1)` for negative x and NaN for `gamma(0)` (negative
+    non-integers would then be NaN, as `gamma` already is, unless the reflection formula is added).
+21. **break_eternity.js vs OmegaNum** (`scripts/diff-libs.js`, 2026-12-17, 2.2.2 and 0.8.0, both the
+    latest code). Arithmetic, comparisons, `exp`, `cbrt`, `floor`/`ceil` and whole-height tetration
+    agree. OmegaNum bugs, none reported (draft written, not filed): `0 · eee20 = eee20`;
+    `gamma(x) = 1/x` for 0 < x < 1; `0.5^-2000` is NaN; `mod` signs; `lambertw` throws from about
+    1e400; `ssqrt(1)` is NaN. break_eternity: `sqrt` of values below 1e-16 is NaN and of negatives keeps
+    a sign (both #164, open); `0^-1` is 0; `round(-0.5)` is -1 (rounds half away from zero);
+    `pow` of small integers rounds low (#173), which causes item 19.
 
 ## Suggestions
 
