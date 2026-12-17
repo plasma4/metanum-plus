@@ -6287,6 +6287,68 @@ console.log("\n=== G10.60: toBeaf of Infinity ===");
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
+// G10.61 slog of values between 0 and 1
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.61: slog below 1 ===");
+(function () {
+  // slog(x) for 0 < x < 1 recursed on itself until the stack overflowed
+  function slogOf(x, b) { try { return b === undefined ? MetaNum(x).slog().toNumber() : MetaNum(x).slog(b).toNumber(); } catch (e) { return "threw: " + e.message; } }
+  checkBool("G10.61 slog(0.5) == -0.5", slogOf(0.5), -0.5);
+  checkBool("G10.61 slog(0.25, 2) == -0.75", slogOf(0.25, 2), -0.75);
+  checkBool("G10.61 slog(1e-5) == -0.99999", Math.abs(slogOf(1e-5) + 0.99999) < 1e-12, true);
+  // 10^^h is NaN for h in (-1, 0) in the core, so check one level up: 10^^(slog(x) + 1) = 10^x
+  checkBool("G10.61 tetr(10, slog(0.5) + 1) == 10^0.5", Math.abs(MetaNum(10).tetr(slogOf(0.5) + 1).toNumber() - Math.sqrt(10)) < 1e-12, true);
+  checkBool("G10.61 slog(0) == -1", slogOf(0), -1);
+  checkBool("G10.61 slog(1) == 0 (unchanged)", slogOf(1), 0);
+  checkBool("G10.61 slog(1e10) == 2 (unchanged)", slogOf(1e10), 2);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
+// G10.62 iteratedlog past the simple range, and iteratedlog(base, times)
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.62: iteratedlog ===");
+(function () {
+  // iteratedlog returned its input unchanged for anything but base 10 with a
+  // simple value and a whole count up to 4. linear_sroot calls it as
+  // iteratedlog(base, times) (break_eternity's order), which was read as a count of 10.
+  function num(f) { try { return f().toNumber(); } catch (e) { return "threw: " + e.message; } }
+  function str(f) { try { return f().toString(); } catch (e) { return "threw: " + e.message; } }
+  checkBool("G10.62 1e50.iteratedlog(1) == 50", num(function () { return MetaNum("1e50").iteratedlog(1); }), 50);
+  checkBool("G10.62 ee20.iteratedlog(2) == 20", num(function () { return MetaNum("ee20").iteratedlog(2); }), 20);
+  checkBool("G10.62 (10^^7).iteratedlog(5) == 10^^2", str(function () { return MetaNum(10).tetr(7).iteratedlog(5); }), MetaNum(10).tetr(2).toString());
+  checkBool("G10.62 (10^^300).iteratedlog(290) == 10^^10", MetaNum(10).tetr(300).iteratedlog(290).eq(MetaNum(10).tetr(10)), true);
+  checkBool("G10.62 1024.iteratedlog(2, 1) == 10", Math.abs(num(function () { return MetaNum(1024).iteratedlog(2, 1); }) - 10) < 1e-12, true);
+  checkBool("G10.62 65536.iteratedlog(2, 2) == 4", Math.abs(num(function () { return MetaNum(65536).iteratedlog(2, 2); }) - 4) < 1e-12, true);
+  checkBool("G10.62 MetaNum.iteratedlog(1e50, 10, 1) == 50", num(function () { return MetaNum.iteratedlog("1e50", 10, 1); }), 50);
+  checkBool("G10.62 (10^^5.3).iteratedlog(10, 2.5) == 10^^2.8",
+    Math.abs(MetaNum(10).tetr(5.3).iteratedlog(10, 2.5).log10().toNumber() - MetaNum(10).tetr(2.8).log10().toNumber()) < 1e-6, true);
+  checkBool("G10.62 linear_sroot(1e100, 2) ~ 56.96", Math.abs(num(function () { return MetaNum("1e100").linear_sroot(2); }) - 56.9612484) < 1e-6, true);
+  checkBool("G10.62 linear_sroot(1e10, 2) ~ 10", Math.abs(num(function () { return MetaNum("1e10").linear_sroot(2); }) - 10) < 1e-9, true);
+  checkBool("G10.62 linear_sroot(ee20, 2) < ee20", MetaNum("ee20").linear_sroot(2).lt("ee20"), true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
+// G10.63 affordGeometricSeries with large resources
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.63: affordGeometricSeries ===");
+(function () {
+  // The binary search started from 0 and ran out of range for large answers
+  // (e1e6 resources gave NaN); it now starts from the closed-form estimate.
+  function afford(r, p, k, own) { try { return MetaNum.affordGeometricSeries(r, p, k, own); } catch (e) { return MetaNum.NaN; } }
+  function exact(r, p, k, own, n) {
+    var cost = function (m) { return MetaNum.sumGeometricSeries(m, MetaNum(p).mul(MetaNum(k).pow(own)), k); };
+    return cost(n).lte(r) && cost(n + 1).gt(r);
+  }
+  var cases = [["e1e6", 100, 1.15, 0], ["1e300", 10, 1.5, 0], ["1e80", 1e10, 1.5, 120], [1e10, 100, 1.15, 0], [599, 100, 7, 0]];
+  for (var i = 0; i < cases.length; i++) {
+    var c = cases[i], n = afford(c[0], c[1], c[2], c[3]).toNumber();
+    checkBool("G10.63 afford" + JSON.stringify(c) + " = " + n + " is the largest affordable count", Number.isInteger(n) && exact(c[0], c[1], c[2], c[3], n), true);
+  }
+  checkBool("G10.63 afford(e1e6, 100, 1.15, 0) == 16475004", afford("e1e6", 100, 1.15, 0).toNumber(), 16475004);
+  checkBool("G10.63 afford(50, 100, 1.15, 0) == 0 (unchanged)", afford(50, 100, 1.15, 0).toNumber(), 0);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G9.14 inverse summary and process gate (10.1 / 14.2)
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G9.14 inverse test summary and process gate ===");

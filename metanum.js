@@ -2193,12 +2193,20 @@
     return new MetaNum(x).iteratedexp(y, payload);
   };
 
-  P.iteratedlog = function (other) {
+  // x.iteratedlog(times): `times` logs base 10. x.iteratedlog(base, times): logs base
+  // `base`, the order break_eternity and OmegaNum use (and linear_sroot below).
+  P.iteratedlog = function (other, times) {
     var x = this.clone();
+    var base = MetaNum.TEN;
+    if (times !== undefined) {
+      base = new MetaNum(other);
+      other = times;
+    }
     other = new MetaNum(other);
     if (other.sign === -1 || other.sign === -2) return MetaNum.POSITIVE_INFINITY.clone();
     if (other.eq(MetaNum.ZERO)) return x.clone();
-    if (isSimple(x) && isSimple(other) && Number.isInteger(other.array[0][0]) && other.array[0][0] <= 4) {
+    var ten = base.eq(MetaNum.TEN);
+    if (ten && isSimple(x) && isSimple(other) && Number.isInteger(other.array[0][0]) && other.array[0][0] <= 4) {
       var iv = x.array[0][0];
       var ic = other.array[0][0];
       if (ic <= 0) return x.clone();
@@ -2206,10 +2214,20 @@
       for (var i = 0; i < ic; i++) r = Math.log10(r);
       return new MetaNum(r);
     }
+    // Any other value or count. Whole logs are taken one at a time (a large value
+    // loses a layer each time); a fractional rest, or a count too large to unwind,
+    // follows the height rule base^^(slog(x) - n). This used to return x unchanged,
+    // so MetaNum("1e50").iteratedlog(1) was 1e50, not 50.
+    var whole = other.floor();
+    if (whole.gt(100)) return base.tetr(x.slog(base).sub(other));
+    var count = whole.toNumber();
+    for (var k = 0; k < count && !x.isNaN(); k++) x = ten ? x.log10() : x.logBase(base);
+    var rest = other.sub(whole);
+    if (rest.gt(MetaNum.ZERO) && !x.isNaN()) x = base.tetr(x.slog(base).sub(rest));
     return x;
   };
-  Q.iteratedlog = function (x, y) {
-    return new MetaNum(x).iteratedlog(y);
+  Q.iteratedlog = function (x, y, z) {
+    return z === undefined ? new MetaNum(x).iteratedlog(y) : new MetaNum(x).iteratedlog(y, z);
   };
 
   P.layeradd = function (other, base) {
@@ -2315,7 +2333,10 @@
     if (x.sign === -1 || x.sign === -2 || base.sign === -1 || base.sign === -2) return MetaNum.NaN.clone();
     if (x.eq(MetaNum.ONE)) return MetaNum.ZERO.clone();
     if (x.eq(base)) return MetaNum.ONE.clone();
-    if (x.lt(MetaNum.ONE)) return MetaNum.fromNumber(-1).add(x.slog(base));
+    // Below 1: slog(x) = slog(base^x) - 1, and for a base above 1, base^x lies in
+    // (1, base], where slog is log_base, so slog(x) = x - 1. Recursing on x itself
+    // never terminated (stack overflow for every x in (0, 1), any base).
+    if (x.lt(MetaNum.ONE)) return base.gt(MetaNum.ONE) ? x.sub(MetaNum.ONE) : MetaNum.NaN.clone();
     var m = x.max(base);
     if (m.gt(hyperLevel(3, MAX_SAFE_INTEGER))) {
       if (x.gt(base)) return x.clone();
@@ -7057,8 +7078,20 @@
     return MetaNum.arrow(a, n.sub(2), b);
   };
 
-  function maxAffordableSeries(resourcesAvailable, firstPrice, cost, decreasingSupremum) {
+  function maxAffordableSeries(resourcesAvailable, firstPrice, cost, decreasingSupremum, estimate) {
     if (resourcesAvailable.lt(firstPrice)) return MetaNum.ZERO.clone();
+    // A closed-form estimate, when the caller has one, is checked against cost()
+    // and nudged by one each way for rounding; the search below is the fallback.
+    // (Binary search alone took ~130 cost() calls for 1e40 of resources.)
+    if (estimate !== undefined && !estimate.isNaN() && estimate.isFinite() && estimate.gte(MetaNum.ZERO) &&
+        estimate.lt(MetaNum.MAX_SAFE_INTEGER)) {
+      var e0 = estimate.floor();
+      var tries = [e0, e0.sub(MetaNum.ONE), e0.add(MetaNum.ONE)];
+      for (var t = 0; t < tries.length; t++) {
+        var k = tries[t];
+        if (k.gte(MetaNum.ZERO) && cost(k).lte(resourcesAvailable) && cost(k.add(MetaNum.ONE)).gt(resourcesAvailable)) return k;
+      }
+    }
     var low = MetaNum.ZERO.clone();
     var high;
     if (decreasingSupremum === undefined) {
@@ -7105,7 +7138,11 @@
     if (priceRatio.eq(MetaNum.ONE)) return resourcesAvailable.div(firstPrice).floor().max(MetaNum.ZERO);
     var cost = function (n) { return Q.sumGeometricSeries(n, firstPrice, priceRatio); };
     var supremum = priceRatio.lt(MetaNum.ONE) ? firstPrice.div(MetaNum.ONE.sub(priceRatio)) : undefined;
-    return maxAffordableSeries(resourcesAvailable, firstPrice, cost, supremum);
+    // firstPrice·(r^n − 1)/(r − 1) <= resources  ⇔  n <= log_r(resources·(r − 1)/firstPrice + 1),
+    // which is also the bound for r < 1 (both logs negative).
+    var estimate = resourcesAvailable.mul(priceRatio.sub(MetaNum.ONE)).div(firstPrice).add(MetaNum.ONE)
+      .log10().div(priceRatio.log10());
+    return maxAffordableSeries(resourcesAvailable, firstPrice, cost, supremum, estimate);
   };
 
   Q.affordArithmeticSeries = function (resourcesAvailable, priceStart, priceAdd, currentOwned) {
@@ -7329,12 +7366,17 @@
   Q.fromString = function (input) {
     if (typeof input !== "string") throw Error(invalidArgument + "Expected String");
 
-    try {
-      var parsed = JSON.parse(input);
-      if (parsed && typeof parsed === "object" && parsed.array) {
-        return MetaNum.fromJSON(parsed);
-      }
-    } catch (e) {}
+    // Only text that starts with "{" can be a JSON object. Trying JSON.parse on
+    // everything threw (and caught) an error for "e1000", "Infinity", "E^5 3", ...,
+    // which cost more than the rest of the parse.
+    if (/^\s*\{/.test(input)) {
+      try {
+        var parsed = JSON.parse(input);
+        if (parsed && typeof parsed === "object" && parsed.array) {
+          return MetaNum.fromJSON(parsed);
+        }
+      } catch (e) {}
+    }
 
     var x = new MetaNum();
     x.array = [[0]];

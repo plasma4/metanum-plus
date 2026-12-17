@@ -3669,12 +3669,18 @@ var MetaNum = (() => {
         Q.iteratedexp = function(x, y, payload) {
           return new MetaNum(x).iteratedexp(y, payload);
         };
-        P.iteratedlog = function(other) {
+        P.iteratedlog = function(other, times) {
           var x = this.clone();
+          var base = MetaNum.TEN;
+          if (times !== void 0) {
+            base = new MetaNum(other);
+            other = times;
+          }
           other = new MetaNum(other);
           if (other.sign === -1 || other.sign === -2) return MetaNum.POSITIVE_INFINITY.clone();
           if (other.eq(MetaNum.ZERO)) return x.clone();
-          if (isSimple(x) && isSimple(other) && Number.isInteger(other.array[0][0]) && other.array[0][0] <= 4) {
+          var ten = base.eq(MetaNum.TEN);
+          if (ten && isSimple(x) && isSimple(other) && Number.isInteger(other.array[0][0]) && other.array[0][0] <= 4) {
             var iv = x.array[0][0];
             var ic = other.array[0][0];
             if (ic <= 0) return x.clone();
@@ -3682,10 +3688,16 @@ var MetaNum = (() => {
             for (var i = 0; i < ic; i++) r = Math.log10(r);
             return new MetaNum(r);
           }
+          var whole = other.floor();
+          if (whole.gt(100)) return base.tetr(x.slog(base).sub(other));
+          var count = whole.toNumber();
+          for (var k = 0; k < count && !x.isNaN(); k++) x = ten ? x.log10() : x.logBase(base);
+          var rest = other.sub(whole);
+          if (rest.gt(MetaNum.ZERO) && !x.isNaN()) x = base.tetr(x.slog(base).sub(rest));
           return x;
         };
-        Q.iteratedlog = function(x, y) {
-          return new MetaNum(x).iteratedlog(y);
+        Q.iteratedlog = function(x, y, z) {
+          return z === void 0 ? new MetaNum(x).iteratedlog(y) : new MetaNum(x).iteratedlog(y, z);
         };
         P.layeradd = function(other, base) {
           if (base == null) base = 10;
@@ -3786,7 +3798,7 @@ var MetaNum = (() => {
           if (x.sign === -1 || x.sign === -2 || base.sign === -1 || base.sign === -2) return MetaNum.NaN.clone();
           if (x.eq(MetaNum.ONE)) return MetaNum.ZERO.clone();
           if (x.eq(base)) return MetaNum.ONE.clone();
-          if (x.lt(MetaNum.ONE)) return MetaNum.fromNumber(-1).add(x.slog(base));
+          if (x.lt(MetaNum.ONE)) return base.gt(MetaNum.ONE) ? x.sub(MetaNum.ONE) : MetaNum.NaN.clone();
           var m = x.max(base);
           if (m.gt(hyperLevel(3, MAX_SAFE_INTEGER))) {
             if (x.gt(base)) return x.clone();
@@ -7831,8 +7843,16 @@ var MetaNum = (() => {
           if (n.eq(5)) return a.pent(b);
           return MetaNum.arrow(a, n.sub(2), b);
         };
-        function maxAffordableSeries(resourcesAvailable, firstPrice, cost, decreasingSupremum) {
+        function maxAffordableSeries(resourcesAvailable, firstPrice, cost, decreasingSupremum, estimate) {
           if (resourcesAvailable.lt(firstPrice)) return MetaNum.ZERO.clone();
+          if (estimate !== void 0 && !estimate.isNaN() && estimate.isFinite() && estimate.gte(MetaNum.ZERO) && estimate.lt(MetaNum.MAX_SAFE_INTEGER)) {
+            var e0 = estimate.floor();
+            var tries = [e0, e0.sub(MetaNum.ONE), e0.add(MetaNum.ONE)];
+            for (var t = 0; t < tries.length; t++) {
+              var k = tries[t];
+              if (k.gte(MetaNum.ZERO) && cost(k).lte(resourcesAvailable) && cost(k.add(MetaNum.ONE)).gt(resourcesAvailable)) return k;
+            }
+          }
           var low = MetaNum.ZERO.clone();
           var high;
           if (decreasingSupremum === void 0) {
@@ -7878,7 +7898,8 @@ var MetaNum = (() => {
             return Q.sumGeometricSeries(n, firstPrice, priceRatio);
           }, "cost");
           var supremum = priceRatio.lt(MetaNum.ONE) ? firstPrice.div(MetaNum.ONE.sub(priceRatio)) : void 0;
-          return maxAffordableSeries(resourcesAvailable, firstPrice, cost, supremum);
+          var estimate = resourcesAvailable.mul(priceRatio.sub(MetaNum.ONE)).div(firstPrice).add(MetaNum.ONE).log10().div(priceRatio.log10());
+          return maxAffordableSeries(resourcesAvailable, firstPrice, cost, supremum, estimate);
         };
         Q.affordArithmeticSeries = function(resourcesAvailable, priceStart, priceAdd, currentOwned) {
           resourcesAvailable = new MetaNum(resourcesAvailable);
@@ -8093,12 +8114,14 @@ var MetaNum = (() => {
         };
         Q.fromString = function(input) {
           if (typeof input !== "string") throw Error(invalidArgument + "Expected String");
-          try {
-            var parsed = JSON.parse(input);
-            if (parsed && typeof parsed === "object" && parsed.array) {
-              return MetaNum.fromJSON(parsed);
+          if (/^\s*\{/.test(input)) {
+            try {
+              var parsed = JSON.parse(input);
+              if (parsed && typeof parsed === "object" && parsed.array) {
+                return MetaNum.fromJSON(parsed);
+              }
+            } catch (e) {
             }
-          } catch (e) {
           }
           var x = new MetaNum();
           x.array = [[0]];
@@ -10113,6 +10136,52 @@ var MetaNum = (() => {
         var NUM_TOKEN = "\\d+(?:\\.\\d+)?(?:e[-+]?\\d+)?";
         var TIER0_E_REPEAT = new RegExp("^(-?)(E{1,3})(-?" + NUM_TOKEN + ")$");
         var TIER0_E_COUNT = new RegExp("^(-?)E\\^(\\d+) (" + NUM_TOKEN + ")$");
+        var GAME_E_REPEAT = /^(-?)(e+)(-?\d+(?:\.\d*)?(?:e[-+]?\d+)?)$/;
+        var GAME_E_COUNT = /^(-?)\(e\^(\d+)\)(-?\d+(?:\.\d*)?(?:e[-+]?\d+)?)$/;
+        var GAME_SCI = /^(-?)(\d+(?:\.\d*)?|\.\d+)[eE]([-+]?\d+)$/;
+        function readGameNumber(t) {
+          var c = t.charCodeAt(0);
+          if (c === 73 && t === "Infinity") return T_POS_INF;
+          if (c === 78 && t === "NaN") return T_NAN;
+          var neg = c === 45;
+          var c1 = neg ? t.charCodeAt(1) : c;
+          if (c1 === 73 && t === "-Infinity") return T_NEG_INF;
+          var m, mag;
+          if (c1 === 101) {
+            m = GAME_E_REPEAT.exec(t);
+            if (m === null) return null;
+            mag = Number(m[3]);
+            if (!isFinite(mag) || m[2].length > 64) return null;
+            if (mag < 0 && m[2].length > 1) {
+              var top = normalizeFlat(1, m[2].length, -mag).rec();
+              return neg ? top.neg() : top;
+            }
+            return normalizeFlat(neg ? -1 : 1, m[2].length, mag);
+          }
+          if (c1 === 40) {
+            m = GAME_E_COUNT.exec(t);
+            if (m === null) return null;
+            var k = Number(m[2]);
+            mag = Number(m[3]);
+            if (!isFinite(mag) || !(k >= 1 && k <= MAX_SAFE_INTEGER)) return null;
+            if (mag < 0 && k > 1) {
+              var recip = normalizeFlat(1, k, -mag).rec();
+              return neg ? recip.neg() : recip;
+            }
+            return normalizeFlat(neg ? -1 : 1, k, mag);
+          }
+          if (c1 >= 48 && c1 <= 57 || c1 === 46) {
+            m = GAME_SCI.exec(t);
+            if (m === null) return null;
+            var e = Number(m[3]);
+            if (e > -300 && e < 300) return null;
+            var mant = Number(m[2]);
+            if (!(mant > 0) || !isFinite(mant) || !isFinite(e) || Math.abs(e) > MAX_SAFE_INTEGER) return null;
+            return normalizeFlat(neg ? -1 : 1, 1, e + Math.log10(mant));
+          }
+          return null;
+        }
+        __name(readGameNumber, "readGameNumber");
         function tryParseJSON(text) {
           try {
             return JSON.parse(text);
@@ -10251,9 +10320,16 @@ var MetaNum = (() => {
           return makeFlat(sgn, eLayer, mag);
         }
         __name(normalizeFlat, "normalizeFlat");
+        var foreignObjectReader = null;
         function fromCore(m) {
           if (m instanceof MetaNum) return m;
-          if (!(m instanceof CoreMetaNum)) m = new CoreMetaNum(m);
+          if (!(m instanceof CoreMetaNum)) {
+            if (foreignObjectReader !== null && m !== null && typeof m === "object" && !Array.isArray(m) && !("array" in m)) {
+              var foreign = foreignObjectReader(m);
+              if (foreign instanceof MetaNum) return foreign;
+            }
+            m = new CoreMetaNum(m);
+          }
           if (m.isNaN()) return T_NAN;
           if (m.isInfinite()) {
             return m.sign === -1 || m.sign === -2 ? T_NEG_INF : T_POS_INF;
@@ -10322,9 +10398,18 @@ var MetaNum = (() => {
             if (isNaN(x)) return T_NAN;
             return x < 0 ? T_NEG_INF : T_POS_INF;
           }
+          if (typeof x === "string") return MetaNum.fromString(x);
           return fromCore(x);
         }
         __name(coerce, "coerce");
+        function isNormalFlat(t) {
+          var L = t.eLayer, m = t.mag;
+          if (L === 0) return m >= 1e-308 && m <= MAX_SAFE_INTEGER;
+          if (m < 0 && L !== 1) return false;
+          var f = normalizeFlat(t.sign, L, m);
+          return f.tier === 0 && f.sign === t.sign && f.eLayer === L && f.mag === m;
+        }
+        __name(isNormalFlat, "isNormalFlat");
         function cmpPosFlat(a, b) {
           var aSub = a.eLayer === 1 && a.mag < 0;
           var bSub = b.eLayer === 1 && b.mag < 0;
@@ -10428,6 +10513,8 @@ var MetaNum = (() => {
           static fromString(s) {
             if (typeof s === "string") {
               var t = s.trim();
+              var fast = readGameNumber(t);
+              if (fast !== null) return fast;
               if (PLAIN_DECIMAL.test(t)) {
                 var n = Number(t);
                 if (isFinite(n) && (n !== 0 || !/[1-9]/.test(t.replace(/[eE].*$/, "")))) return coerce(n);
@@ -11235,8 +11322,7 @@ var MetaNum = (() => {
               if (this.eLayer === 0) text = neg + String(this.mag);
               else if (this.eLayer <= 3) text = neg + "EEE".slice(0, this.eLayer) + String(this.mag);
               else text = neg + "E^" + this.eLayer + " " + String(this.mag);
-              var back = _MetaNum.fromString(text);
-              if (back.tier === 0 && back.sign === this.sign && back.eLayer === this.eLayer && back.mag === this.mag) return text;
+              if (isNormalFlat(this)) return text;
               return "M0:" + this.sign + ":" + this.eLayer + ":" + this.mag;
             }
             return this.inner.toExactString();
@@ -11409,6 +11495,7 @@ var MetaNum = (() => {
         MetaNum.NEGATIVE_INFINITY = T_NEG_INF;
         MetaNum.infinity = T_POS_INF;
         var coreStaticKeys = Object.keys(CoreMetaNum);
+        var forwardedStatics = /* @__PURE__ */ Object.create(null);
         for (var si = 0; si < coreStaticKeys.length; si++) {
           var sk = coreStaticKeys[si];
           if (sk in MetaNum) continue;
@@ -11416,6 +11503,7 @@ var MetaNum = (() => {
           if (sv instanceof CoreMetaNum) {
             MetaNum[sk] = fromCore(sv);
           } else if (typeof sv === "function") {
+            forwardedStatics[sk] = true;
             (function(staticName) {
               MetaNum[staticName] = function() {
                 var coreArgs = new Array(arguments.length);
@@ -11488,6 +11576,223 @@ var MetaNum = (() => {
             };
           })(fastStatics[fi]);
         }
+        function plainNumber(v) {
+          if (typeof v === "number") return v;
+          var t = v instanceof MetaNum ? v : coerce(v);
+          if (t.tier !== 0 || t.eLayer !== 0) return NaN;
+          return t.sign === 0 ? 0 : t.sign * t.mag;
+        }
+        __name(plainNumber, "plainNumber");
+        function isBaseTen(b) {
+          if (b === void 0 || b === 10) return true;
+          if (typeof b === "number") return false;
+          var t = b instanceof MetaNum ? b : coerce(b);
+          return t.tier === 0 && t.sign === 1 && t.eLayer === 0 && t.mag === 10;
+        }
+        __name(isBaseTen, "isBaseTen");
+        var ITERATED_LOG_LOOP_MAX = 100;
+        function iteratedLog(x, base, times) {
+          var n = plainNumber(times);
+          if (isNaN(n) || x.isNaN()) return T_NAN;
+          if (n < 0) return fromCore(toCore(x).iteratedlog(toCore(coerce(times))));
+          if (n === 0) return x;
+          var ten = isBaseTen(base);
+          var whole = Math.floor(n), rest = n - whole;
+          var cur = x;
+          if (ten && cur.tier === 0 && cur.sign === 1 && isFinite(cur.mag) && whole >= 1) {
+            var drop = Math.min(whole, cur.eLayer);
+            if (drop > 0) {
+              cur = normalizeFlat(1, cur.eLayer - drop, cur.mag);
+              whole -= drop;
+            }
+          }
+          if (whole > ITERATED_LOG_LOOP_MAX && !cur.isNaN() && cur.gt(T_ONE)) {
+            var b = ten ? T_TEN : coerce(base);
+            return towerAt(b, cur.slog(b).sub(whole + rest));
+          }
+          var bLog = ten ? null : coerce(base).log10();
+          while (whole > 0 && !cur.isNaN()) {
+            cur = ten ? cur.log10() : cur.log10().div(bLog);
+            whole--;
+          }
+          if (rest > 0 && !cur.isNaN()) cur = towerAt(ten ? T_TEN : coerce(base), cur.slog(ten ? T_TEN : base).sub(rest));
+          return cur;
+        }
+        __name(iteratedLog, "iteratedLog");
+        function towerAt(base, h) {
+          var hn = plainNumber(h);
+          if (hn >= 0 || isNaN(hn)) return base.tetrate(h);
+          if (hn >= -1) return base.tetrate(hn + 1).logBase(base);
+          if (hn >= -2) return base.tetrate(hn + 2).logBase(base).logBase(base);
+          return T_NAN;
+        }
+        __name(towerAt, "towerAt");
+        MetaNum.prototype.iteratedlog = function(a, b) {
+          if (arguments.length >= 2) return iteratedLog(this, a, b === void 0 ? 1 : b);
+          return iteratedLog(this, 10, a === void 0 ? 1 : a);
+        };
+        MetaNum.iteratedlog = function(x, a, b) {
+          if (arguments.length >= 3) return iteratedLog(coerce(x), a, b === void 0 ? 1 : b);
+          return iteratedLog(coerce(x), 10, a === void 0 ? 1 : a);
+        };
+        function tetrateTenFast(height, payload) {
+          var h = plainNumber(height);
+          if (!(h >= 0 && h === Math.floor(h))) return null;
+          var p = payload === void 0 ? T_ONE : payload instanceof MetaNum ? payload : coerce(payload);
+          if (p.tier !== 0 || isNaN(p.sign) || p.sign < 0 || !isFinite(p.mag)) return null;
+          if (h === 0) return p;
+          if (p.sign === 0) {
+            if (h - 1 > MAX_SAFE_INTEGER) return null;
+            return normalizeFlat(1, h - 1, 1);
+          }
+          if (p.eLayer + h > MAX_SAFE_INTEGER) return null;
+          return normalizeFlat(1, p.eLayer + h, p.mag);
+        }
+        __name(tetrateTenFast, "tetrateTenFast");
+        var coreTetrate = MetaNum.prototype.tetrate;
+        MetaNum.prototype.tetrate = MetaNum.prototype.tetr = function(other, payload) {
+          if (this.tier === 0 && this.sign === 1 && this.eLayer === 0 && this.mag === 10) {
+            var fast = tetrateTenFast(other, payload);
+            if (fast !== null) return fast;
+          }
+          return coreTetrate.apply(this, arguments);
+        };
+        MetaNum.prototype.iteratedexp = function(other, payload) {
+          return this.tetrate(other, payload);
+        };
+        MetaNum.tetrate = MetaNum.tetr = function(x, y, payload) {
+          return coerce(x).tetrate(y, payload);
+        };
+        MetaNum.iteratedexp = function(x, y, payload) {
+          return coerce(x).tetrate(y, payload);
+        };
+        var coreSlog = MetaNum.prototype.slog;
+        MetaNum.prototype.slog = function(base) {
+          if (this.tier === 0 && this.sign === 1 && isFinite(this.mag) && isBaseTen(base) && (this.eLayer > 0 || this.mag >= 1)) {
+            var r = this.eLayer;
+            var v = this.mag;
+            if (r === 0) {
+              if (v === 1) return T_ZERO;
+              if (v === 10) return T_ONE;
+              if (v <= 1e10) {
+                var sl = 0;
+                while (v > 1 && sl < 10) {
+                  v = Math.log(v) / LN10;
+                  sl++;
+                }
+                var res0 = sl + v - 1;
+                if (isFinite(res0) && res0 >= 0) return coerce(res0);
+                return coreSlog.apply(this, arguments);
+              }
+            }
+            for (var i = 0; i < 100 && v > 1; i++) {
+              v = Math.log10(v);
+              r++;
+            }
+            if (v <= 1) return coerce(r + v - 1);
+          }
+          return coreSlog.apply(this, arguments);
+        };
+        MetaNum.slog = function(x, base) {
+          return coerce(x).slog(base);
+        };
+        var coreLayeradd = MetaNum.prototype.layeradd;
+        MetaNum.prototype.layeradd = function(other, base) {
+          if (other === void 0 || other === null) other = 1;
+          var n = plainNumber(other);
+          if (n < 0 && !this.isNaN()) return iteratedLog(this, base === void 0 || base === null ? 10 : base, -n);
+          if (n >= 0 && n === Math.floor(n) && isBaseTen(base === null ? void 0 : base) && this.tier === 0 && this.sign >= 0) {
+            var fast = tetrateTenFast(n, this);
+            if (fast !== null) return fast;
+          }
+          return coreLayeradd.apply(this, arguments);
+        };
+        MetaNum.prototype.layeradd10 = function(other) {
+          return this.layeradd(other, 10);
+        };
+        MetaNum.layeradd = function(x, y, base) {
+          return coerce(x).layeradd(y, base);
+        };
+        MetaNum.layeradd10 = function(x, y) {
+          return coerce(x).layeradd(y, 10);
+        };
+        var coreAffordGeometric = MetaNum.affordGeometricSeries;
+        MetaNum.sumGeometricSeries = function(numItems, start, ratio, numItemsStart) {
+          var n = coerce(numItems).sub(numItemsStart === void 0 ? T_ZERO : coerce(numItemsStart));
+          start = coerce(start);
+          ratio = coerce(ratio);
+          if (n.lte(T_ZERO)) return T_ZERO;
+          if (ratio.eq(T_ONE)) return start.mul(n);
+          return start.mul(T_ONE.sub(ratio.pow(n))).div(T_ONE.sub(ratio));
+        };
+        MetaNum.affordGeometricSeries = function(resourcesAvailable, priceStart, priceRatio, currentOwned) {
+          var res = coerce(resourcesAvailable), p0 = coerce(priceStart), r = coerce(priceRatio), own = coerce(currentOwned);
+          if (res.tier === 0 && p0.tier === 0 && r.tier === 0 && own.tier === 0 && res.isFinite() && p0.isFinite() && r.isFinite() && own.isFinite() && res.sign >= 0 && p0.sign > 0 && r.sign > 0 && !r.eq(T_ONE) && own.sign >= 0 && own.isInteger()) {
+            var first = p0.mul(r.pow(own));
+            if (res.lt(first)) return T_ZERO;
+            var est = res.mul(r.sub(T_ONE)).div(first).add(T_ONE).log10().div(r.log10());
+            var e = est.toNumber();
+            if (e >= 0 && e < MAX_SAFE_INTEGER) {
+              var affordable = /* @__PURE__ */ __name(function(n) {
+                return MetaNum.sumGeometricSeries(n, first, r).lte(res);
+              }, "affordable");
+              var lo = Math.floor(e), hi = lo + 1;
+              if ((lo === 0 || affordable(lo)) && !affordable(hi)) return coerce(lo);
+              var step = Math.max(2, Math.ceil(e * 4e-15));
+              var tries = 0;
+              while (lo > 0 && !affordable(lo) && tries++ < 60) {
+                hi = lo;
+                lo = Math.max(0, lo - step);
+                step *= 2;
+              }
+              while (affordable(hi) && tries++ < 120) {
+                lo = hi;
+                hi = Math.min(MAX_SAFE_INTEGER, hi + step);
+                step *= 2;
+              }
+              if (tries < 120 && affordable(lo) && !affordable(hi)) {
+                while (hi - lo > 1) {
+                  var mid = lo + Math.floor((hi - lo) / 2);
+                  if (affordable(mid)) lo = mid;
+                  else hi = mid;
+                }
+                return coerce(lo);
+              }
+            }
+          }
+          return coreAffordGeometric.apply(MetaNum, arguments);
+        };
+        (function() {
+          var forwardRe = /^function\s*\(([\w\s,]*)\)\s*\{\s*return (?:new MetaNum\((\w+)\)|\((\w+) instanceof MetaNum \? \w+ : new MetaNum\(\w+\)\))\.(\w+)\(([\w\s,]*)\);?\s*\}$/;
+          var keys = Object.keys(forwardedStatics);
+          for (var i = 0; i < keys.length; i++) {
+            var name = keys[i];
+            var m = forwardRe.exec(Function.prototype.toString.call(CoreMetaNum[name]));
+            if (!m || !(m[4] in MetaNum.prototype)) continue;
+            var params = m[1].split(",").map(function(s) {
+              return s.trim();
+            }).filter(Boolean);
+            var args = m[5].split(",").map(function(s) {
+              return s.trim();
+            }).filter(Boolean);
+            if (params.length === 0 || (m[2] || m[3]) !== params[0] || args.join(",") !== params.slice(1).join(",")) continue;
+            (function(methodName, arity) {
+              var method = MetaNum.prototype[methodName];
+              MetaNum[methodName] = arity === 1 ? function(x) {
+                return method.call(coerce(x));
+              } : arity === 2 ? function(x, y) {
+                return method.call(coerce(x), y);
+              } : function(x) {
+                var rest = new Array(arguments.length - 1);
+                for (var j = 1; j < arguments.length; j++) rest[j - 1] = arguments[j];
+                return method.apply(coerce(x), rest);
+              };
+            })(m[4], params.length);
+          }
+        })();
+        MetaNum.setForeignObjectReader = function(fn) {
+          foreignObjectReader = typeof fn === "function" ? fn : null;
+        };
         MetaNum.Core = CoreMetaNum;
         MetaNum.Parse = Parse;
         (function() {

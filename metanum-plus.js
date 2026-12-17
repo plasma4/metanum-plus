@@ -233,6 +233,63 @@
   var NUM_TOKEN = "\\d+(?:\\.\\d+)?(?:e[-+]?\\d+)?";
   var TIER0_E_REPEAT = new RegExp("^(-?)(E{1,3})(-?" + NUM_TOKEN + ")$");
   var TIER0_E_COUNT = new RegExp("^(-?)E\\^(\\d+) (" + NUM_TOKEN + ")$");
+  // break_eternity's spellings, which incremental games write by hand and save:
+  // "e1000", "ee1e6", "-e5", "(e^7)1234", "eee-371" and "(e^7)-5" (reciprocals),
+  // "1.5e1000", "1e-500", plus "Infinity"
+  // and "NaN". Each names x = 10^…^mag (k E's), so it is a Tier-0 value read
+  // without the core parser (which tried JSON.parse first and paid ~1.5 µs for the
+  // thrown error). Anything else, or anything that would not come out in normal
+  // form, returns null and goes the long way.
+  var GAME_E_REPEAT = /^(-?)(e+)(-?\d+(?:\.\d*)?(?:e[-+]?\d+)?)$/;
+  var GAME_E_COUNT = /^(-?)\(e\^(\d+)\)(-?\d+(?:\.\d*)?(?:e[-+]?\d+)?)$/;
+  var GAME_SCI = /^(-?)(\d+(?:\.\d*)?|\.\d+)[eE]([-+]?\d+)$/;
+  function readGameNumber(t) {
+    var c = t.charCodeAt(0);
+    if (c === 73 && t === "Infinity") return T_POS_INF; // "I"
+    if (c === 78 && t === "NaN") return T_NAN; // "N"
+    var neg = c === 45; // "-"
+    var c1 = neg ? t.charCodeAt(1) : c;
+    if (c1 === 73 && t === "-Infinity") return T_NEG_INF;
+    var m, mag;
+    if (c1 === 101) { // "e": k E's then a plain decimal
+      m = GAME_E_REPEAT.exec(t);
+      if (m === null) return null;
+      mag = Number(m[3]);
+      if (!isFinite(mag) || m[2].length > 64) return null;
+      // "e-5" is 10^-5. With more E's a minus sign on the top exponent makes the
+      // reciprocal: "eee-371" = 1/eee371 (break_eternity's negative mag).
+      if (mag < 0 && m[2].length > 1) {
+        var top = normalizeFlat(1, m[2].length, -mag).rec();
+        return neg ? top.neg() : top;
+      }
+      return normalizeFlat(neg ? -1 : 1, m[2].length, mag);
+    }
+    if (c1 === 40) { // "(e^k)x"
+      m = GAME_E_COUNT.exec(t);
+      if (m === null) return null;
+      var k = Number(m[2]);
+      mag = Number(m[3]);
+      if (!isFinite(mag) || !(k >= 1 && k <= MAX_SAFE_INTEGER)) return null;
+      if (mag < 0 && k > 1) { // "(e^7)-5" = 1/(e^7)5, as with the repeated E's
+        var recip = normalizeFlat(1, k, -mag).rec();
+        return neg ? recip.neg() : recip;
+      }
+      return normalizeFlat(neg ? -1 : 1, k, mag);
+    }
+    // Scientific notation beyond a double: "1.5e1000" is 10^(1000 + log10(1.5)).
+    // In range it is the double, which the plain-decimal path already reads.
+    if ((c1 >= 48 && c1 <= 57) || c1 === 46) {
+      m = GAME_SCI.exec(t);
+      if (m === null) return null;
+      var e = Number(m[3]);
+      if (e > -300 && e < 300) return null;
+      var mant = Number(m[2]);
+      if (!(mant > 0) || !isFinite(mant) || !isFinite(e) || Math.abs(e) > MAX_SAFE_INTEGER) return null;
+      return normalizeFlat(neg ? -1 : 1, 1, e + Math.log10(mant));
+    }
+    return null;
+  }
+
   function tryParseJSON(text) {
     try { return JSON.parse(text); } catch (e) { return null; }
   }
@@ -391,9 +448,20 @@
     return makeFlat(sgn, eLayer, mag);
   }
 
+  // Set by metanum-compat.js through MetaNum.setForeignObjectReader(fn).
+  var foreignObjectReader = null;
+
   function fromCore(m) {
     if (m instanceof MetaNum) return m;
-    if (!(m instanceof CoreMetaNum)) m = new CoreMetaNum(m);
+    if (!(m instanceof CoreMetaNum)) {
+      // An object that is not a MetaNum value (no "array"): a reader installed by
+      // metanum-compat.js may take it ({ sign, layer, mag } from break_eternity).
+      if (foreignObjectReader !== null && m !== null && typeof m === "object" && !Array.isArray(m) && !("array" in m)) {
+        var foreign = foreignObjectReader(m);
+        if (foreign instanceof MetaNum) return foreign;
+      }
+      m = new CoreMetaNum(m);
+    }
     if (m.isNaN()) return T_NAN;
     if (m.isInfinite()) {
       return m.sign === -1 || m.sign === -2 ? T_NEG_INF : T_POS_INF;
@@ -462,7 +530,21 @@
       if (isNaN(x)) return T_NAN;
       return x < 0 ? T_NEG_INF : T_POS_INF;
     }
+    // Text reads as in new MetaNum(text): x.gte("e1000") parses with the fast paths
+    // below instead of building a core value first.
+    if (typeof x === "string") return MetaNum.fromString(x);
     return fromCore(x);
+  }
+
+  // Is a finite, nonzero Tier-0 value in the normal form that fromString() gives back
+  // for its toString() text? (toString() used to check by parsing the text, which
+  // was most of its cost.)
+  function isNormalFlat(t) {
+    var L = t.eLayer, m = t.mag;
+    if (L === 0) return m >= 1e-308 && m <= MAX_SAFE_INTEGER;
+    if (m < 0 && L !== 1) return false;
+    var f = normalizeFlat(t.sign, L, m);
+    return f.tier === 0 && f.sign === t.sign && f.eLayer === L && f.mag === m;
   }
 
   function cmpPosFlat(a, b) {
@@ -554,6 +636,8 @@
     static fromString(s) {
       if (typeof s === "string") {
         var t = s.trim();
+        var fast = readGameNumber(t);
+        if (fast !== null) return fast;
         // A plain decimal is read as the double it names. The core stores a
         // value below 1 as its reciprocal, and 1/(1/x) is not always x, so the
         // detour through it changed about 7% of sub-unit doubles by one ulp.
@@ -1260,8 +1344,7 @@
         if (this.eLayer === 0) text = neg + String(this.mag);
         else if (this.eLayer <= 3) text = neg + "EEE".slice(0, this.eLayer) + String(this.mag);
         else text = neg + "E^" + this.eLayer + " " + String(this.mag);
-        var back = MetaNum.fromString(text);
-        if (back.tier === 0 && back.sign === this.sign && back.eLayer === this.eLayer && back.mag === this.mag) return text;
+        if (isNormalFlat(this)) return text;
         // Not in normal form (built by hand): the canonical codec spelling
         return "M0:" + this.sign + ":" + this.eLayer + ":" + this.mag;
       }
@@ -1467,6 +1550,7 @@
 
   // Forward static constants and static methods from CoreMetaNum
   var coreStaticKeys = Object.keys(CoreMetaNum);
+  var forwardedStatics = Object.create(null); // statics that are plain forwards to the core
   for (var si = 0; si < coreStaticKeys.length; si++) {
     var sk = coreStaticKeys[si];
     if (sk in MetaNum) continue;
@@ -1474,6 +1558,7 @@
     if (sv instanceof CoreMetaNum) {
       MetaNum[sk] = fromCore(sv);
     } else if (typeof sv === "function") {
+      forwardedStatics[sk] = true;
       (function (staticName) {
         MetaNum[staticName] = function () {
           var coreArgs = new Array(arguments.length);
@@ -1515,6 +1600,247 @@
       };
     })(fastStatics[fi]);
   }
+
+  // ── Tier-0 fast paths: iterated logs and exponentials, slog, layeradd ───
+  // Incremental games call these every tick (softcaps, "overflow" scalings). The
+  // forwarded core methods convert to arrays and, for iterated exponentials, go
+  // through slog and back; on Tier 0 the answer is a layer shift.
+
+  // A plain double for a count or height argument; NaN when it is not one.
+  function plainNumber(v) {
+    if (typeof v === "number") return v;
+    var t = v instanceof MetaNum ? v : coerce(v);
+    if (t.tier !== 0 || t.eLayer !== 0) return NaN;
+    return t.sign === 0 ? 0 : t.sign * t.mag;
+  }
+
+  function isBaseTen(b) {
+    if (b === undefined || b === 10) return true;
+    if (typeof b === "number") return false;
+    var t = b instanceof MetaNum ? b : coerce(b);
+    return t.tier === 0 && t.sign === 1 && t.eLayer === 0 && t.mag === 10;
+  }
+
+  // `times` logarithms base `base`. Whole counts are taken one log at a time (a
+  // Tier-0 value drops all its E layers at once), the fractional rest by the
+  // library's height rule, base^^(slog(x) - rest).
+  var ITERATED_LOG_LOOP_MAX = 100;
+  function iteratedLog(x, base, times) {
+    var n = plainNumber(times);
+    if (isNaN(n) || x.isNaN()) return T_NAN;
+    if (n < 0) return fromCore(toCore(x).iteratedlog(toCore(coerce(times))));
+    if (n === 0) return x;
+    var ten = isBaseTen(base);
+    var whole = Math.floor(n), rest = n - whole;
+    var cur = x;
+    if (ten && cur.tier === 0 && cur.sign === 1 && isFinite(cur.mag) && whole >= 1) {
+      // x = 10^…^mag (eLayer times): each of the first eLayer logs removes one E.
+      var drop = Math.min(whole, cur.eLayer);
+      if (drop > 0) {
+        cur = normalizeFlat(1, cur.eLayer - drop, cur.mag);
+        whole -= drop;
+      }
+    }
+    if (whole > ITERATED_LOG_LOOP_MAX && !cur.isNaN() && cur.gt(T_ONE)) {
+      // A tower too tall to unwind one log at a time (Tier 1 only).
+      var b = ten ? T_TEN : coerce(base);
+      return towerAt(b, cur.slog(b).sub(whole + rest));
+    }
+    var bLog = ten ? null : coerce(base).log10();
+    while (whole > 0 && !cur.isNaN()) {
+      cur = ten ? cur.log10() : cur.log10().div(bLog);
+      whole--;
+    }
+    if (rest > 0 && !cur.isNaN()) cur = towerAt(ten ? T_TEN : coerce(base), cur.slog(ten ? T_TEN : base).sub(rest));
+    return cur;
+  }
+
+  // base^^h for a height that may be below 0: from 0 up the core's rule, below it
+  // the logs of base^^(h + 1) and base^^(h + 2), so the result stays defined down to
+  // h = -2 (the core's tetrate is NaN for heights in (-1, 0) and below -1).
+  // layeradd and iterated logs of values below 1 land there.
+  function towerAt(base, h) {
+    var hn = plainNumber(h);
+    if (hn >= 0 || isNaN(hn)) return base.tetrate(h);
+    if (hn >= -1) return base.tetrate(hn + 1).logBase(base);
+    if (hn >= -2) return base.tetrate(hn + 2).logBase(base).logBase(base);
+    return T_NAN;
+  }
+
+  // x.iteratedlog(times) is MetaNum's form (base 10); x.iteratedlog(base, times)
+  // is break_eternity's and OmegaNum's. The second argument used to be ignored.
+  MetaNum.prototype.iteratedlog = function (a, b) {
+    if (arguments.length >= 2) return iteratedLog(this, a, b === undefined ? 1 : b);
+    return iteratedLog(this, 10, a === undefined ? 1 : a);
+  };
+  MetaNum.iteratedlog = function (x, a, b) {
+    if (arguments.length >= 3) return iteratedLog(coerce(x), a, b === undefined ? 1 : b);
+    return iteratedLog(coerce(x), 10, a === undefined ? 1 : a);
+  };
+
+  // 10^…^payload, `height` times, for a whole height and a payload of at least 0 on
+  // Tier 0. This is what the core computes as 10^^(height + slog(payload)), without
+  // the round trip through slog (iteratedexp(10, 1, 499.7) was E499.6999999999985).
+  function tetrateTenFast(height, payload) {
+    var h = plainNumber(height);
+    if (!(h >= 0 && h === Math.floor(h))) return null;
+    var p = payload === undefined ? T_ONE : (payload instanceof MetaNum ? payload : coerce(payload));
+    if (p.tier !== 0 || isNaN(p.sign) || p.sign < 0 || !isFinite(p.mag)) return null;
+    if (h === 0) return p;
+    if (p.sign === 0) {
+      if (h - 1 > MAX_SAFE_INTEGER) return null;
+      return normalizeFlat(1, h - 1, 1);
+    }
+    if (p.eLayer + h > MAX_SAFE_INTEGER) return null;
+    return normalizeFlat(1, p.eLayer + h, p.mag);
+  }
+
+  var coreTetrate = MetaNum.prototype.tetrate;
+  MetaNum.prototype.tetrate = MetaNum.prototype.tetr = function (other, payload) {
+    if (this.tier === 0 && this.sign === 1 && this.eLayer === 0 && this.mag === 10) {
+      var fast = tetrateTenFast(other, payload);
+      if (fast !== null) return fast;
+    }
+    return coreTetrate.apply(this, arguments);
+  };
+  MetaNum.prototype.iteratedexp = function (other, payload) {
+    return this.tetrate(other, payload);
+  };
+  MetaNum.tetrate = MetaNum.tetr = function (x, y, payload) {
+    return coerce(x).tetrate(y, payload);
+  };
+  MetaNum.iteratedexp = function (x, y, payload) {
+    return coerce(x).tetrate(y, payload);
+  };
+
+  // Super-logarithm base 10 of a Tier-0 value of at least 1, with the core's
+  // linear rule: count logs until the value is at most 1, then add (value - 1).
+  // Same steps as the core, without building arrays.
+  var coreSlog = MetaNum.prototype.slog;
+  MetaNum.prototype.slog = function (base) {
+    if (this.tier === 0 && this.sign === 1 && isFinite(this.mag) && isBaseTen(base) &&
+        (this.eLayer > 0 || this.mag >= 1)) {
+      var r = this.eLayer;
+      var v = this.mag;
+      if (r === 0) {
+        if (v === 1) return T_ZERO;
+        if (v === 10) return T_ONE;
+        if (v <= 1e10) {
+          // The core's closed form for plain values up to 10^10 (log(v) / log(10)).
+          var sl = 0;
+          while (v > 1 && sl < 10) { v = Math.log(v) / LN10; sl++; }
+          var res0 = sl + v - 1;
+          if (isFinite(res0) && res0 >= 0) return coerce(res0);
+          return coreSlog.apply(this, arguments);
+        }
+      }
+      // Each E layer is one log; the rest goes as in the core's loop.
+      for (var i = 0; i < 100 && v > 1; i++) { v = Math.log10(v); r++; }
+      if (v <= 1) return coerce(r + v - 1);
+    }
+    return coreSlog.apply(this, arguments);
+  };
+  MetaNum.slog = function (x, base) { return coerce(x).slog(base); };
+
+  // layeradd(n, base) = base^^(slog(x) + n). The core returns 0 for a negative n;
+  // a negative n is n iterated logs.
+  var coreLayeradd = MetaNum.prototype.layeradd;
+  MetaNum.prototype.layeradd = function (other, base) {
+    if (other === undefined || other === null) other = 1;
+    var n = plainNumber(other);
+    if (n < 0 && !this.isNaN()) return iteratedLog(this, base === undefined || base === null ? 10 : base, -n);
+    if (n >= 0 && n === Math.floor(n) && isBaseTen(base === null ? undefined : base) && this.tier === 0 && this.sign >= 0) {
+      var fast = tetrateTenFast(n, this);
+      if (fast !== null) return fast;
+    }
+    return coreLayeradd.apply(this, arguments);
+  };
+  MetaNum.prototype.layeradd10 = function (other) { return this.layeradd(other, 10); };
+  MetaNum.layeradd = function (x, y, base) { return coerce(x).layeradd(y, base); };
+  MetaNum.layeradd10 = function (x, y) { return coerce(x).layeradd(y, 10); };
+
+  // ── Purchase series (MetaNum's semantics, Tier-0 arithmetic) ─────────────
+  // Same formulas as the core; the core versions build arrays for every step, and
+  // affordGeometricSeries is called per upgrade per tick in games.
+  var coreAffordGeometric = MetaNum.affordGeometricSeries;
+  MetaNum.sumGeometricSeries = function (numItems, start, ratio, numItemsStart) {
+    var n = coerce(numItems).sub(numItemsStart === undefined ? T_ZERO : coerce(numItemsStart));
+    start = coerce(start);
+    ratio = coerce(ratio);
+    if (n.lte(T_ZERO)) return T_ZERO;
+    if (ratio.eq(T_ONE)) return start.mul(n);
+    return start.mul(T_ONE.sub(ratio.pow(n))).div(T_ONE.sub(ratio));
+  };
+  MetaNum.affordGeometricSeries = function (resourcesAvailable, priceStart, priceRatio, currentOwned) {
+    var res = coerce(resourcesAvailable), p0 = coerce(priceStart), r = coerce(priceRatio), own = coerce(currentOwned);
+    if (res.tier === 0 && p0.tier === 0 && r.tier === 0 && own.tier === 0 &&
+        res.isFinite() && p0.isFinite() && r.isFinite() && own.isFinite() &&
+        res.sign >= 0 && p0.sign > 0 && r.sign > 0 && !r.eq(T_ONE) && own.sign >= 0 && own.isInteger()) {
+      var first = p0.mul(r.pow(own));
+      if (res.lt(first)) return T_ZERO;
+      // first·(r^n − 1)/(r − 1) <= res  ⇔  n <= log_r(res·(r − 1)/first + 1)
+      var est = res.mul(r.sub(T_ONE)).div(first).add(T_ONE).log10().div(r.log10());
+      var e = est.toNumber();
+      if (e >= 0 && e < MAX_SAFE_INTEGER) {
+        // The estimate is off by rounding only, a few units at most even when the
+        // logs are near 1e16 and their last bits are whole numbers. Bracket it and
+        // bisect on the exact cost; counts here are exact doubles.
+        var affordable = function (n) { return MetaNum.sumGeometricSeries(n, first, r).lte(res); };
+        var lo = Math.floor(e), hi = lo + 1;
+        // Usual case: the estimate is right, and two costs settle it.
+        if ((lo === 0 || affordable(lo)) && !affordable(hi)) return coerce(lo);
+        var step = Math.max(2, Math.ceil(e * 4e-15));
+        var tries = 0;
+        while (lo > 0 && !affordable(lo) && tries++ < 60) { hi = lo; lo = Math.max(0, lo - step); step *= 2; }
+        while (affordable(hi) && tries++ < 120) { lo = hi; hi = Math.min(MAX_SAFE_INTEGER, hi + step); step *= 2; }
+        if (tries < 120 && affordable(lo) && !affordable(hi)) {
+          while (hi - lo > 1) {
+            var mid = lo + Math.floor((hi - lo) / 2);
+            if (affordable(mid)) lo = mid; else hi = mid;
+          }
+          return coerce(lo);
+        }
+      }
+    }
+    return coreAffordGeometric.apply(MetaNum, arguments);
+  };
+
+  // ── Static two-operand forms ─────────────────────────────────────────────
+  // The core's statics are `new MetaNum(x).name(...)`, which here went through the
+  // core class (arrays) even when the instance method has a Tier-0 path:
+  // MetaNum.pow(10, x) cost about 100 ns, x.pow10() about 10. Route every static
+  // whose core body is exactly that forwarding call to the instance method.
+  (function () {
+    // "function (x, y) { return new MetaNum(x).name(y); }", or with
+    // "(x instanceof MetaNum ? x : new MetaNum(x))" as the receiver.
+    var forwardRe = /^function\s*\(([\w\s,]*)\)\s*\{\s*return (?:new MetaNum\((\w+)\)|\((\w+) instanceof MetaNum \? \w+ : new MetaNum\(\w+\)\))\.(\w+)\(([\w\s,]*)\);?\s*\}$/;
+    var keys = Object.keys(forwardedStatics);
+    for (var i = 0; i < keys.length; i++) {
+      var name = keys[i];
+      var m = forwardRe.exec(Function.prototype.toString.call(CoreMetaNum[name]));
+      if (!m || !(m[4] in MetaNum.prototype)) continue;
+      var params = m[1].split(",").map(function (s) { return s.trim(); }).filter(Boolean);
+      var args = m[5].split(",").map(function (s) { return s.trim(); }).filter(Boolean);
+      // The first parameter is the receiver and the rest are passed on in order.
+      if (params.length === 0 || (m[2] || m[3]) !== params[0] || args.join(",") !== params.slice(1).join(",")) continue;
+      (function (methodName, arity) {
+        var method = MetaNum.prototype[methodName];
+        MetaNum[methodName] = arity === 1
+          ? function (x) { return method.call(coerce(x)); }
+          : arity === 2
+            ? function (x, y) { return method.call(coerce(x), y); }
+            : function (x) {
+                var rest = new Array(arguments.length - 1);
+                for (var j = 1; j < arguments.length; j++) rest[j - 1] = arguments[j];
+                return method.apply(coerce(x), rest);
+              };
+      })(m[4], params.length);
+    }
+  })();
+
+  // fn(object) returns a MetaNum for an object without "array", or anything else to
+  // let the core reject it. null removes the reader.
+  MetaNum.setForeignObjectReader = function (fn) { foreignObjectReader = typeof fn === "function" ? fn : null; };
 
   MetaNum.Core = CoreMetaNum;
   MetaNum.Parse = Parse;
