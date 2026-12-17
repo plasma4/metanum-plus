@@ -1,6 +1,6 @@
 # MetaNum+ roadmap and open findings
 
-Status as of 2026-12-15. Agent-facing working notes for this checkout live in `AGENTS.md` (local, not
+Status as of 2026-12-17. Agent-facing working notes for this checkout live in `AGENTS.md` (local, not
 committed). This page lists what is known and not yet done.
 
 ## Upstream (dlsdl/metanum) state
@@ -18,24 +18,35 @@ committed). This page lists what is known and not yet done.
     2.2.1: `toHyperE()` of `1e-100` and of `1 / 10^^5` overflowed the stack (now `E-100`, `E1#5⁻¹`).
   - #76 `fix/tobeaf-infinity`: `toBeaf()` of Infinity was `"{NaN}"`, now `Infinity` (G10.60).
 
-### Open upstream PRs (left for dlsdl to review)
+### Upstream `main` is broken (2026-12-16)
 
-- #72 `fix/resolve-frac-noise`: `epsilonate(2 + 1 ulp, 2)` overflowed the stack (G10.57). Changes
-  the G9.5.f.aperioguate expectation, because the old one encoded the non-monotonicity this removes.
-- #73 `fix/normalize-fractional-count`: `"F5507.164"`, `"F0.5"`, `"3.3G5"` normalised to a fractional
-  or negative count (G10.52). Corrects three G7.12 expectations that came from the floored count.
-
-These two add test blocks near others; after one merges, rebase the next on `upstream/main`.
-Watch for git placing a new block inside the previous block's `(function () { … })();` (it happened
-twice in this batch).
+- #72 and #73 merged on 2026-12-16 (`upstream/main` f7cea19), but the "Merge branch 'main' into
+  fix/resolve-frac-noise" commit (5981e53) dropped the `})();` closing the G10.57 block, so
+  `test_mixed.js` is a syntax error and CI is red from #72 on. Repair: local branch
+  `fix/test-mixed-g1057-block` in `../metanum-upstream` (one line plus the separator; Node 22 and 26
+  pass). MetaNum+ has not merged #72/#73 yet; take the repair with them.
 
 ### Agent-filable, not yet filed
 
 - `fix/pow-infinite-exponent`: on `upstream/main`, `MetaNum(10).pow(Infinity)` and
   `MetaNum.pow(10, Infinity)` are `10`, not Infinity. MetaNum+ already returns Infinity.
 
+- Local branches in `../metanum-upstream`, committed 2026-12-17, not pushed. Each is stacked on
+  `fix/test-mixed-g1057-block` (rebase onto `upstream/main` once that merges) and adds a `test_mixed.js`
+  block that fails before and passes after, checked on Node 22 and 26:
+  - `fix/slog-subunit-overflow`: `slog(x)` for 0 <= x < 1 overflowed the stack (G10.61).
+  - `fix/iteratedlog-large-values`: `iteratedlog` returned its input for anything but base 10, a simple
+    value and a count up to 4; also reads `iteratedlog(base, times)`, which `linear_sroot` already
+    called, so `linear_sroot(1e100, 2)` was 3.1e39 instead of 56.96 (G10.62).
+  - `fix/afford-geometric-estimate`: `affordGeometricSeries` searched from 0 and gave NaN for e1e6
+    resources; it now starts from the closed-form estimate (157 µs to ~10 µs) (G10.63).
+  - `perf/fromstring-json-guard`: `fromString` tried `JSON.parse` on every string, ~1.5 µs per
+    thrown error for "e1000" (speed only; no test change).
+
 ### For the user to file (parser or formatter changes)
 
+- `fix/fromstring-break-eternity`: core `fromString("ee-5")` is 1.00002 and `"eee-371.7"` is 10;
+  break_eternity means `1/ee5` and `1/eee371.7` (MetaNum+ reads them right). `"(e^7)1234"` reads as 0.
 - `fix/tostring-reciprocal-parse`: `fromString(toString(1/F500))` is 0 ("E^498 10000000000⁻¹" is not parsed).
 - `fix/format-small-flag`: `format(x, p, true)` / `formatSmall` ignore the small flag since v2.1.2.
 - `fix/tobeaf-single-row`: `toBeaf()` prints only `r0[0]` past 10^e (`EE100` is `{100}`); the fix needs
@@ -198,6 +209,15 @@ Next, in order:
     `formatOrdinalRow` in `metanum-ordinals.js`: `formatHierarchy(new MetaNum(10).expande(10))` gives
     `f_{ω·8}(10)`, where the value is about `f_{ω+1}(10)`. The notation viewer shows the same as
     `f_{ω+9·8}(10)` for PsiCubed N2. Found while porting the viewer; not fixed.
+
+17. **Core `tetr` is NaN for heights in (-1, 0)** (`MetaNum(10).tetr(-0.5)`), where the linear rule
+    gives `h + 1`. MetaNum+ fills the gap (`towerAt` in `metanum-plus.js`). Agent-filable.
+18. **Core `layeradd` returns 0 for a negative count** (`MetaNum("ee20").layeradd(-1)`), instead of
+    taking logs. Fixed in MetaNum+ only. Agent-filable.
+19. **break_eternity.js issues worth filing by hand** (found by the compat differential test,
+    [break-eternity-compat.md](break-eternity-compat.md)): `affordArithmeticSeries` undercounts
+    (`(599, 100, 7, 14)` gives 1, answer 2) and returns -1 for 0 resources in 2.2.2; 2.2.2's
+    `slog` costs 0.1–0.26 ms per call at large heights.
 
 ## Suggestions
 

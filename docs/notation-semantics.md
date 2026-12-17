@@ -164,6 +164,11 @@ formatter 新增 `formatBangAaValue`：识别去层形状 `[[x],[1,0×k,1]]`（k
 `toString()` 对低于 `E-` 区间的次单位值输出此形式（`1/F500` → `E^498 10000000000⁻¹`），`format()` 在
 `smallNotationUseE=false` 时也输出它（`1.000F500⁻¹`）；此前这些字符串读回为 0。回归向量见 `test_mixed.js` G10.50。
 
+**break_eternity 写法（仅 MetaNum+，2026-12-16）**：MetaNum+ 的 `fromString` 另外读取 break_eternity.js 保存的文本：
+`1.5e500`、`ee1000`、`(e^7)1234`、`Infinity`、`NaN`。E 多于一个且最高层指数为负时表示倒数，与 break_eternity 的负 `mag` 一致：
+`eee-371` = `1/eee371`，`(e^7)-5` = `1/(e^7)5`（只有一个 E 时 `e-5` 仍是 `10^-5`）。核心 `metanum.js` 的 `fromString` 不读 `(e^k)x`（返回 0），
+`ee-5`、`eee-371.7` 读成错误的值（未修，见 `docs/roadmap.md`）。`metanum-compat.js` 加载后 `toString()` 输出这些写法。
+
 ---
 
 ## 4b. `toHyperE()` / `fromHyperE()` 的范围

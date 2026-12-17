@@ -56,7 +56,7 @@ MetaNum.parseNotation("FG10");        // F(G10) = 10^^(10^^^10): letters apply i
 MetaNum.fromHyperE("hello").isNaN();  // true (base MetaNum returns a number for most text)
 ```
 
-`toString()` writes the same kind of text as MetaNum (`0.5`, `E500.39794000867204`, `E^98 10000000000`, `FFFE^8 10000000000⁻¹`), just without rounding anything off. A few values can't be written exactly that way, mostly very high arrow levels (around `10{40}3` and up) and some ordinal levels, so those come out as JSON instead; `fromString()` reads both. If you're using the core `metanum.js` directly, `toExactString()` does the same thing (its `toString()` still rounds, like upstream).
+`toString()` writes the same kind of text as MetaNum (`0.5`, `E500.39794000867204`, `E^98 10000000000`, `FFFE^8 10000000000⁻¹`), just without rounding anything off. A few values can't be written exactly that way, mostly very high arrow levels (around `10{40}3` and up) and some ordinal levels, so those come out as JSON instead; `fromString()` reads both. If you're using the core `metanum.js` directly, `toExactString()` does the same thing (its `toString()` still rounds, like upstream). `fromString()` (and `new MetaNum(text)`) also reads break_eternity.js's text: `1.5e500`, `ee1000`, `(e^7)1234`, and `eee-371` or `(e^7)-5` for reciprocals.
 
 The formatter takes one options object, either through `createFormatter(config)` or passed straight to `x.format(options)` / `MetaNum.format(x, options)`:
 
@@ -96,9 +96,10 @@ Each module can also be loaded on its own by file name, like `require("metanum-p
 
 For the browser, there are single-file builds in `dist/` (rebuild them with `npm run build`):
 
-- `dist/metanum-plus.min.js` (~244 KB) is a plain `<script>` that sets a global `MetaNum`. It also works with Node's `require`.
-- `dist/metanum-plus.min.mjs` (~244 KB) is the ES module version, for `<script type="module">` or `import`.
-- `dist/metanum-plus.js` and `dist/metanum-plus.mjs` (~530–550 KB) are the same two builds without minifying, which is nicer for debugging.
+- `dist/metanum-plus.min.js` (~251 KB, ~77 KB gzipped) is a plain `<script>` that sets a global `MetaNum`. It also works with Node's `require`.
+- `dist/metanum-plus.min.mjs` (~251 KB) is the ES module version, for `<script type="module">` or `import`.
+- `dist/metanum-plus.js` and `dist/metanum-plus.mjs` (~540–565 KB) are the same two builds without minifying, which is nicer for debugging.
+- `dist/metanum-compat.min.js` (~13 KB) is the break_eternity.js compatibility layer; see [Replacing break_eternity.js](#replacing-break_eternityjs).
 
 ### Browser (`<script>`)
 
@@ -141,6 +142,17 @@ console.log(x.toString()); // "E^98 10000000000"
 console.log(x.format()); // "1.000F100"
 ```
 
+### Replacing break_eternity.js
+
+`metanum-compat.js` gives the MetaNum+ class break_eternity.js's names, fields, text and conventions, so a game written for break_eternity can switch by replacing its `<script>`:
+
+```html
+<script src="dist/metanum-plus.min.js"></script>
+<script src="dist/metanum-compat.min.js"></script> <!-- sets window.Decimal -->
+```
+
+In Node, `require("metanum-plus/compat")` returns the same class. Loading it changes a few conventions for the whole page (break_eternity's `toString()`, `iteratedlog(base, times)`, series arguments, fractional tetration), and older break_eternity builds such as Incremental Mass Rewritten's also need `Decimal.linearTetration = true`. Tested on DodecaDragons' 38 saves (35 identical after 300 ticks, 34% faster in total) and an Incremental Mass Rewritten run (identical). Details and the remaining differences: [docs/break-eternity-compat.md](docs/break-eternity-compat.md).
+
 ## Included Files
 
 - `metanum.js`: Core MetaNum engine: upstream `main` through PR #66, plus fixes not yet filed upstream (listed in [docs/roadmap.md](docs/roadmap.md)).
@@ -151,6 +163,7 @@ console.log(x.format()); // "1.000F100"
 - `metanum-scorer.js`: Number-to-score converter (`createScorer`, `createDefaultScorer`). Known issues and the rewrite plan: [docs/scorer.md](docs/scorer.md).
 - `metanum-format.js`: Formatter and parser (`createFormatter`, `MetaNum.format`, `MetaNum.parseNotation`, `x.format(options)`).
 - `format-metanum.js`: The base MetaNum letter-notation engine (`x.format()`), also used for values above tetration.
+- `metanum-compat.js`: break_eternity.js compatibility layer ([docs/break-eternity-compat.md](docs/break-eternity-compat.md)).
 - `metanum-ordinals.js`: FGH, Hardy, and SGH formatting/parsing (ASCII, Unicode, LaTeX) plus Ordinal Markup `maximize`.
 - `metanum-notation.js`: Notation builder prototype: one config gives `format`, `parse` and `check()` ([docs/notation-builder.md](docs/notation-builder.md)). Not loaded by `index.js` or the build yet.
 - `tools/notation-viewer/`: A browser workbench that shows one value in every notation, with a calculator, the stored array, hierarchy readings, and an SGH engine (`node tools/notation-viewer/build.mjs`, then open `tools/notation-viewer/dist/notation-viewer.html`).
@@ -160,6 +173,7 @@ console.log(x.format()); // "1.000F100"
 - `scripts/bench-libs.js`: The speed comparison in [Speed](#speed) (MetaNum+, MetaNum, break_eternity.js, OmegaNum).
 - `docs/metanum-base-README.md`: The base MetaNum README (core API and notation reference).
 - `test_subunit.js`, `test_exact.js`: Sub-unit arithmetic truths for both classes, and exact save / format checks.
+- `test_compat.js`: break_eternity.js text and game paths in MetaNum+, then the compatibility layer.
 - `test_properties.js`: Rules over generated value families for core and MetaNum+ ([docs/property-tests.md](docs/property-tests.md)).
 - `test_fuzz.js`: Randomized pairs of edge and random values, core vs MetaNum+, and scorer checks ([docs/fuzzing.md](docs/fuzzing.md)).
 

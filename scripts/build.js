@@ -105,7 +105,18 @@ async function buildAll() {
     fs.unlinkSync(esmEntry);
   }
 
-  for (const f of ["metanum-plus.js", "metanum-plus.min.js", "metanum-plus.mjs", "metanum-plus.min.mjs"]) {
+  // break_eternity.js compatibility layer: a separate <script> loaded after
+  // metanum-plus.min.js (sets window.Decimal). Not bundled: it uses the MetaNum global.
+  await esbuild.build({
+    entryPoints: [path.join(rootDir, "metanum-compat.js")],
+    bundle: false,
+    minify: true,
+    target: ["es2015"],
+    banner: { js: "/*! MetaNum+ break_eternity.js compatibility | MIT (critical-section tables from break_eternity.js, MIT) */" },
+    outfile: path.join(distDir, "metanum-compat.min.js")
+  });
+
+  for (const f of ["metanum-plus.js", "metanum-plus.min.js", "metanum-plus.mjs", "metanum-plus.min.mjs", "metanum-compat.min.js"]) {
     const stat = fs.statSync(path.join(distDir, f));
     console.log(`Built dist/${f} (${(stat.size / 1024).toFixed(1)} KB)`);
   }
