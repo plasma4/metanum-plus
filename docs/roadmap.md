@@ -167,6 +167,10 @@ Next, in order:
    One letter type with the README rule is always available and is what the engine already prints
    elsewhere: `H6.582H2`, `LL3.550L3` or `3.550M3`, `2.376M2`. That is a formatter change upstream
    (it changes pinned strings and README examples), for the user to file.
+   Compared with ExpantaNum's `format-expantanum.js` (2026-12-26, `tools/letter-notation/compare.js`) on
+   1,881 values from chains of E to H: its text gives the value back under the README's rule every time,
+   MetaNum's 1,016 times. Of the 865 others, 295 are right with the last letter one higher
+   (`H6.582G2` for `H6.582H2`), and 480 more when the copies of that letter in front are dropped too.
 8. **Core letter text.** `new MetaNum("FG10")` equals `GF10` and `"EF100"` equals `FE100`: the core
    parser sorts letters by level. `MetaNum.parseNotation` reads them in written order and reads
    `F1.000F10`; the core still returns the sorted value, or 0.

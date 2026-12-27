@@ -1,7 +1,7 @@
 {
   "name": "metanum-plus",
   "version": "0.2.0",
-  "description": "MetaNum+ \u2014 High-performance 2-tier MetaNum fork with BreakEternity/OmegaNum parity, compiled formatter, lossless codecs, ordinal hierarchies, and R-space mega-inverses up to f_\u03b5\u2080(9e15)",
+  "description": "MetaNum+ — High-performance 2-tier MetaNum fork with BreakEternity/OmegaNum parity, compiled formatter, lossless codecs, ordinal hierarchies, and R-space mega-inverses up to f_ε₀(9e15)",
   "main": "index.js",
   "module": "index.mjs",
   "exports": {
@@ -70,6 +70,8 @@
   },
   "homepage": "https://github.com/plasma4/metanum-plus",
   "devDependencies": {
-    "esbuild": "^0.28.2"
+    "break_eternity.js": "2.2.2",
+    "esbuild": "^0.28.2",
+    "omega_num.js": "0.8.0"
   }
 }

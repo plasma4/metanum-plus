@@ -7,6 +7,8 @@ this directory). Nothing in the library imports from here.
   Hardy / SGH readings, a calculator, an SGH engine card). Build with
   `node tools/notation-viewer/build.mjs`; the output in `notation-viewer/dist/` is git-ignored. See
   its README.
+- `letter-notation/`: compares MetaNum's letter display with ExpantaNum's `format-expantanum.js` on the
+  same values (`node tools/letter-notation/compare.js`). Both libraries are vendored.
 - `merge-candidates/`: features from old branches ported to the current API as temporary
   `*.tmp.js` files, each with a Node test, waiting to be merged into a library module or dropped.
   The README there lists each candidate, what it overlaps with, and where it should go. The viewer

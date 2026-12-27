@@ -4,7 +4,7 @@
 // break_eternity's range only (OmegaNum's results past tetration are skipped).
 // Fractional-height operations use break_eternity's linear mode, OmegaNum's rule.
 //
-//   npm install --no-save break_eternity.js omega_num.js
+//   npm install                            # both libraries are pinned devDependencies
 //   node scripts/diff-libs.js              # table
 //   EX=1 node scripts/diff-libs.js         # with examples
 //   N=2000 SEED=7 REL=1e-12 node scripts/diff-libs.js

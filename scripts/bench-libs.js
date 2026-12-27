@@ -4,7 +4,7 @@
 // process (V8 shares type feedback between closures from one source location, so
 // running them side by side skews the later ones); each figure is the median of 9 runs.
 //
-//   npm install --no-save break_eternity.js omega_num.js
+//   npm install                            # both libraries are pinned devDependencies
 //   node scripts/bench-libs.js
 const path = require("path");
 const fs = require("fs");
@@ -60,7 +60,7 @@ if (process.argv[2] === "--one") {
     try {
       results[lib] = JSON.parse(execFileSync(process.execPath, [__filename, "--one", lib], { encoding: "utf8" }));
     } catch (e) {
-      console.log(lib + ": skipped (" + (lib.endsWith(".js") ? "npm install --no-save " + lib : e.message.split("\n")[0]) + ")");
+      console.log(lib + ": skipped (" + (lib.endsWith(".js") ? "run npm install" : e.message.split("\n")[0]) + ")");
     }
   }
   const names = Object.keys(results);
