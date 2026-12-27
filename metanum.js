@@ -246,6 +246,13 @@
     if (principal === undefined) principal = true;
     var w;
     if (!Number.isFinite(z)) return z;
+    // Next to -1/e the two branches meet at -1 and the steps below become 0/0: use the
+    // series in p = sqrt(2(ez + 1)), whose next term is under 1e-16 here.
+    var p = 2 * (Math.E * z + 1);
+    if (p < 1e-8) {
+      p = Math.sqrt(Math.max(p, 0)) * (principal ? 1 : -1);
+      return -1 + p - p * p / 3 + 11 * p * p * p / 72;
+    }
     if (principal) {
       if (z === 0) return z;
       if (z === 1) return OMEGA;
@@ -837,15 +844,34 @@
   };
 
   P.equalsTo_tolerance = P.equal_tolerance = P.eq_tolerance = function (other, tolerance) {
+    var a, b;
     if (!(other instanceof MetaNum)) other = new MetaNum(other);
     if (tolerance == null) tolerance = 1e-7;
-    if (this.isNaN() || other.isNaN() || this.isFinite() != other.isFinite()) return false;
-    if (toNormalizedSign(this.sign) !== toNormalizedSign(other.sign)) return false;
-    if (this.layer !== other.layer) return false;
-    var a, b, tR = this.array.length, oR = other.array.length;
+    if (this.isNaN() || other.isNaN()) return false;
+    if (this.eq(other)) return true;
+    if (!this.isFinite() || !other.isFinite()) return false;
+    // Signs 2 / -2 store the reciprocal, so 0.5 and 2 have the same array.
+    if (isNumeric(this) && isNumeric(other)) {
+      a = magnitudeOf(this) * (this.sign < 0 ? -1 : 1);
+      b = magnitudeOf(other) * (other.sign < 0 ? -1 : 1);
+      return Math.abs(a - b) <= tolerance * Math.max(Math.abs(a), Math.abs(b));
+    }
+    if (this.sign !== other.sign || this.layer !== other.layer) return false;
+    var tR = this.array.length, oR = other.array.length;
     if (tR <= 1 && oR <= 1) {
-      a = this.array[0] ? this.array[0][0] || 0 : 0;
-      b = other.array[0] ? other.array[0][0] || 0 : 0;
+      // 10^...^a: the levels have to agree, and then the tops are compared. One E
+      // more or less is the same size only where the lower top is 10^(the higher top).
+      var ra = this.array[0], rb = other.array[0];
+      for (var j = Math.max(ra.length, rb.length) - 1; j >= 2; j--) {
+        if ((ra[j] || 0) !== (rb[j] || 0)) return false;
+      }
+      a = ra[0];
+      b = rb[0];
+      var levels = (ra[1] || 0) - (rb[1] || 0);
+      if (levels === 1) a = Math.pow(10, a);
+      else if (levels === -1) b = Math.pow(10, b);
+      else if (levels !== 0) return false;
+      if (!isFinite(a) || !isFinite(b)) return false;
       return Math.abs(a - b) <= tolerance * Math.max(Math.abs(a), Math.abs(b));
     }
     if (Math.abs(tR - oR) > 1) return false;
@@ -2028,7 +2054,10 @@
     if (principal === undefined) principal = true;
     if (this.isNaN()) return MetaNum.NaN.clone();
     if (this.isInfinite()) return this.clone();
-    if (this.lt(-0.3678794411710499)) return MetaNum.NaN.clone();
+    if (this.lt(-0.36787944117144233)) return MetaNum.NaN.clone(); // -1/e
+    // W(x) = x - x^2 + ...: x itself below 1e-16. The iteration for values past plain
+    // doubles starts from ln(x) and does not converge there.
+    if (principal && this.abs().lt(1e-16)) return this.clone();
     
     // Handle large values with threshold checks (like OmegaNum)
     if (principal) {
@@ -2042,7 +2071,8 @@
       if (this.gt(MetaNum.E_MAX_SAFE_INTEGER)) return d_lambertw(this, tol, principal);
       if (isNumeric(this)) {
         try {
-          return new MetaNum(f_lambertw(magnitudeOf(this), tol, principal));
+          var z = magnitudeOf(this);
+          return new MetaNum(f_lambertw(this.sign < 0 ? -z : z, tol, principal));
         } catch (e) {
           return MetaNum.NaN.clone();
         }
@@ -6893,8 +6923,8 @@
 
   P.toJSON = function () {
     if (MetaNum.serializeMode === 0) {
-      // JSON has no NaN or Infinity: JSON.stringify writes both as null, and
-      // the two could not be told apart on the way back. Write them as strings.
+      // JSON has no NaN or Infinity: JSON.stringify writes both as null, which
+      // reads back as 0. Write them as strings.
       if (this.isNaN()) return { sign: 1, array: [["NaN"]], layer: 0 };
       if (this.isInfinite()) return { sign: this.sign < 0 ? -1 : 1, array: [["Infinity"]], layer: 0 };
       return {
@@ -7066,13 +7096,12 @@
     if (Array.isArray(input)) return MetaNum.fromArray(input);
     if (input instanceof MetaNum) return new MetaNum(input);
     if (!(input.array instanceof Array)) throw Error(invalidArgument + "Expected that property 'array' exists");
-    // Non-finite values as toJSON() writes them ("NaN" / "Infinity"), and the
-    // null that JSON.stringify used to leave in their place (read as NaN).
+    // Non-finite values as toJSON() writes them
     if (input.array.length === 1 && input.array[0] instanceof Array && input.array[0].length === 1) {
       var only = input.array[0][0];
-      if (only === "NaN" || only === null) return MetaNum.NaN.clone();
+      if (only === "NaN") return MetaNum.NaN.clone();
       if (only === "Infinity") {
-        return (typeof input.sign === "number" && input.sign < 0 ? MetaNum.NEGATIVE_INFINITY : MetaNum.POSITIVE_INFINITY).clone();
+        return (input.sign < 0 ? MetaNum.NEGATIVE_INFINITY : MetaNum.POSITIVE_INFINITY).clone();
       }
     }
     var x = new MetaNum();
@@ -7233,17 +7262,16 @@
   Q.fromBigInt = function (input) {
     if (typeof BigInt === "undefined") throw Error(metaNumError + "BigInt is not supported in current environment");
     if (typeof input === "bigint") {
-      if (input >= BigInt(0) && input <= BigInt(MAX_SAFE_INTEGER)) {
-        return new MetaNum(Number(input));
-      }
-      var inputStr = input.toString();
+      var negative = input < BigInt(0);
+      var inputStr = (negative ? -input : input).toString();
       var inputLen = inputStr.length;
       if (inputLen <= LONG_STRING_MIN_LENGTH) {
-        return new MetaNum(Number(inputStr));
+        return new MetaNum(Number(input));
       }
+      // log10LongString() counts every digit; the value is 10^that
       var x = new MetaNum();
-      x.array = [[inputLen - 1 + log10LongString(inputStr)]];
-      x.sign = 1;
+      x.array = [[log10LongString(inputStr), 1]];
+      x.sign = negative ? -1 : 1;
       x.layer = 0;
       return x.normalize();
     } else {
@@ -9512,6 +9540,8 @@
         temp = Q.fromArray(input, input2, input3);
       } else if (typeof input === "object") {
         temp = Q.fromObject(input);
+      } else if (typeof input === "bigint") {
+        temp = Q.fromBigInt(input); // Number(input) is Infinity past 1.8e308
       } else {
         publicInput = true;
         temp = objectCreate();

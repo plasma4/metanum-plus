@@ -20,27 +20,18 @@ committed). This page lists what is known and not yet done.
   - #76 `fix/tobeaf-infinity`: `toBeaf()` of Infinity was `"{NaN}"`, now `Infinity` (G10.60).
 
 - #72 and #73 merged on 2026-12-16 with a syntax error in `test_mixed.js`; #77 repaired it on 2026-12-18.
-  `upstream/main` is ebbb5ac, CI is green, and it is merged into MetaNum+ (2026-12-26).
 - npm still has `metanum` 2.2.1 (2026-12-08), without any of the fixes merged since.
 
-### Open PRs, filed 2026-12-26
+### Merged 2026-12-26: #79–#85
 
-One commit each on ebbb5ac, tested on Node 22 and 26. The test blocks sit in different places in
-`test_mixed.js`, so they merge in any order (checked: three orders give the same tree, and it passes).
+`upstream/main` is d68d1a6, merged into MetaNum+ the same day. #79 `slog` below 1 (G10.61), #80 NaN and
+Infinity through JSON (G10.64), #81 `fromBigInt` (G10.65), #82 `afford*Series` (G10.63), #83 `lambertw`
+(G10.66), #84 `eq_tolerance` (G10.67), #85 `iteratedlog` (G10.62). A `null` from an old base-MetaNum save
+reads as 0 in MetaNum+ too now (it was NaN). `perf/fromstring-json-guard` is ready but not filed.
 
-- #79 `fix/slog-subunit-overflow` (G10.61), also in MetaNum+.
-- #80 `fix/json-non-finite` (G10.64), also in MetaNum+, which reads an old `null` as NaN; upstream keeps 0.
-- #81 `fix/from-bigint` (G10.65), not in MetaNum+ yet.
-- #82 `fix/afford-geometric-estimate` (G10.63), also in MetaNum+.
-- #83 `fix/lambertw-negative-tiny` (G10.66), not in MetaNum+ yet.
-- #84 `fix/eq-tolerance-levels` (G10.67), not in MetaNum+ yet.
-- #85 `fix/iteratedlog-large-values` (G10.62), also in MetaNum+.
-
-G10.62 and G10.63 sit elsewhere in MetaNum+'s `test_mixed.js`, so merging upstream will add a second copy;
-keep upstream's. `perf/fromstring-json-guard` is ready but not filed.
-
-Do not set `merge=union` for `test_mixed.js`: two added blocks share their closing lines, and a union merge
-drops one of them, leaving a file that does not parse.
+New test blocks go in different places in `test_mixed.js`, so that open PRs do not conflict. Do not set
+`merge=union` for that file: two added blocks share their closing lines, and a union merge drops one of
+them, leaving a file that does not parse.
 
 ### Filed 2026-12-17
 
@@ -57,7 +48,7 @@ drops one of them, leaving a file that does not parse.
 - From the bug scan, one small PR each: `choose` (E5, E6), `10^m mod n` (E7), `toString` digits (T6),
   `tetrate` payloads (W1), then the rest of its sections 1, 3 and 4. Ordinal levels and arrow levels from
   20 up need an issue first: fixes there change stored values.
-- npm `metanum` needs a release; ask dlsdl once the open PRs are in.
+- npm `metanum` needs a release; ask dlsdl.
 
 ### For the user to file (parser or formatter changes)
 

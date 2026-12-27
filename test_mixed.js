@@ -5880,6 +5880,24 @@ console.log("\n=== G10.43 Issue #43: iteraperiate parameter sensitivity ===");
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
+// G10.64: NaN and Infinity through JSON
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.64: NaN and Infinity through JSON ===");
+(function () {
+  // JSON.stringify turned the stored NaN / Infinity into null, which was read as 0.
+  function viaText(v) { return MetaNum.fromJSON(JSON.stringify(v)); }
+  checkBool("G10.64 Infinity", viaText(MetaNum(Infinity)).eq(MetaNum.POSITIVE_INFINITY), true);
+  checkBool("G10.64 -Infinity", viaText(MetaNum(-Infinity)).eq(MetaNum.NEGATIVE_INFINITY), true);
+  checkBool("G10.64 NaN", viaText(MetaNum.NaN).isNaN(), true);
+  checkBool("G10.64 a save object read with the constructor",
+    MetaNum(JSON.parse(JSON.stringify({ a: MetaNum(-Infinity) })).a).eq(MetaNum.NEGATIVE_INFINITY), true);
+  checkBool("G10.64 new MetaNum(JSON text)", MetaNum(JSON.stringify(MetaNum(Infinity))).eq(MetaNum.POSITIVE_INFINITY), true);
+  checkBool("G10.64 toJSON() objects read back without the text step", MetaNum.fromJSON(MetaNum(Infinity).toJSON()).eq(MetaNum.POSITIVE_INFINITY), true);
+  checkBool("G10.64 finite values are written as before", JSON.stringify(MetaNum(-0.5)), '{"sign":-2,"array":[[2]],"layer":0}');
+  checkBool("G10.64 a null from an older save still reads as 0", MetaNum.fromJSON('{"sign":1,"array":[[null]],"layer":0}').eq(0), true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G10.49: K04 — base 1 collapses to 1 for high finite arrow and aperiote
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G10.49: K04 base-1 arrow and aperiote collapse ===");
@@ -5921,6 +5939,28 @@ console.log("\n=== G10.47: huge * (1/huge) cancellation ===");
   var e500 = new MetaNum("1e500");
   var invE500 = e500.clone(); invE500.sign = 2;
   checkBool("G10.47 1e500 * 1e-500 == 1", e500.mul(invE500).eq(1), true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
+// G10.65: fromBigInt past 17 digits
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.65: fromBigInt past 17 digits ===");
+(function () {
+  // The digit count was added twice and the E level was missing: fromBigInt(10n ** 100n),
+  // the README's example, was 200, and negative values were NaN.
+  var ten = BigInt(10);
+  function pow10(n) { return BigInt("1" + "0".repeat(n)); }
+  function rel(name, got, want) { checkBool("G10.65 " + name, Math.abs(got / want - 1) < 1e-12, true); }
+  [17, 18, 20, 100, 308, 309, 400, 5000].forEach(function (n) {
+    rel("fromBigInt(10^" + n + ")", MetaNum.fromBigInt(pow10(n)).log10().toNumber(), n);
+    rel("fromBigInt(-10^" + n + ")", MetaNum.fromBigInt(-pow10(n)).neg().log10().toNumber(), n);
+    rel("MetaNum(10^" + n + ")", MetaNum(pow10(n)).log10().toNumber(), n);
+  });
+  rel("123456789012345678901234567890", MetaNum.fromBigInt(BigInt("123456789012345678901234567890")).toNumber(), 1.2345678901234568e29);
+  checkBool("G10.65 increasing in the digit count", MetaNum.fromBigInt(pow10(17)).lt(MetaNum.fromBigInt(pow10(17) * ten)), true);
+  checkBool("G10.65 small values are exact", [0, 1, -7, 9007199254740991].every(function (v) {
+    return MetaNum.fromBigInt(BigInt(v)).eq(v) && MetaNum(BigInt(v)).eq(v);
+  }), true);
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
@@ -5972,6 +6012,29 @@ console.log("\n=== G10.45: rec() and div() on EE / F / G levels ===");
   checkBool("G10.45 rec(G10) - rec(10.expande(3)) == rec(G10)", rG.sub(rExp).eq(rG), true);
   checkBool("G10.45 rec(10.expande(3)) + -rec(G10) == -rec(G10)", rExp.add(rG.neg()).eq(rG.neg()), true);
   checkBool("G10.45 rec(ee500) - rec(F100) == rec(ee500)", rEE.sub(rF).eq(rEE), true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
+// G10.66: lambertw of negative and tiny values
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.66: lambertw of negative and tiny values ===");
+(function () {
+  // The main branch dropped the sign (lambertw(-0.3) was W(0.3)) and threw for most
+  // values below 1e-16.
+  function W(x) { try { return MetaNum(x).lambertw(); } catch (e) { return MetaNum.NaN; } }
+  [-0.36, -0.3, -0.1, -0.01, -1e-5, -1e-12].forEach(function (x) {
+    var w = W(x).toNumber();
+    checkBool("G10.66 w e^w == " + x, Math.abs(w * Math.exp(w) / x - 1) < 1e-9, true);
+    checkBool("G10.66 lambertw(" + x + ") is on the main branch", w > -1 && w < 0, true);
+  });
+  ["1e-17", "7e-17", "1e-30", "1e-300", "1e-400"].forEach(function (x) {
+    checkBool("G10.66 lambertw(" + x + ") == " + x, W(MetaNum(x)).eq(MetaNum(x)), true);
+    checkBool("G10.66 lambertw(-" + x + ") == -" + x, W(MetaNum(x).neg()).eq(MetaNum(x).neg()), true);
+  });
+  checkBool("G10.66 lambertw(-1/e) ~ -1", Math.abs(W(-1 / Math.E).toNumber() + 1) < 1e-6, true);
+  checkBool("G10.66 lambertw(-0.4) is NaN", MetaNum(-0.4).lambertw().isNaN(), true);
+  checkBool("G10.66 the other branch is unchanged", Math.abs(MetaNum(-0.3).lambertw(undefined, false).toNumber() + 1.7813370234216277) < 1e-9, true);
+  checkBool("G10.66 lambertw(1) is unchanged", Math.abs(W(1).toNumber() - 0.5671432904097838) < 1e-12, true);
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
@@ -6206,6 +6269,41 @@ console.log("\n=== G10.47 iteraperiate with y or x beyond MAX_SAFE_INTEGER ===")
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
+// G10.63 affordGeometricSeries / affordArithmeticSeries with large resources
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.63: affordGeometricSeries ===");
+(function () {
+  // The binary search started from 0 and ran out of range for large answers
+  // (e1e6 resources gave NaN); it now starts from the closed-form estimate.
+  function afford(r, p, k, own) { try { return MetaNum.affordGeometricSeries(r, p, k, own); } catch (e) { return MetaNum.NaN; } }
+  function exact(r, p, k, own, n) {
+    var cost = function (m) { return MetaNum.sumGeometricSeries(m, MetaNum(p).mul(MetaNum(k).pow(own)), k); };
+    return cost(n).lte(r) && cost(n + 1).gt(r);
+  }
+  var cases = [["e1e6", 100, 1.15, 0], ["1e300", 10, 1.5, 0], ["1e80", 1e10, 1.5, 120], [1e10, 100, 1.15, 0], [599, 100, 7, 0]];
+  for (var i = 0; i < cases.length; i++) {
+    var c = cases[i], n = afford(c[0], c[1], c[2], c[3]).toNumber();
+    checkBool("G10.63 afford" + JSON.stringify(c) + " = " + n + " is the largest affordable count", Number.isInteger(n) && exact(c[0], c[1], c[2], c[3], n), true);
+  }
+  checkBool("G10.63 afford(e1e6, 100, 1.15, 0) == 16475004", afford("e1e6", 100, 1.15, 0).toNumber(), 16475004);
+  checkBool("G10.63 afford(50, 100, 1.15, 0) == 0 (unchanged)", afford(50, 100, 1.15, 0).toNumber(), 0);
+  // Counts past 2^53 cannot be checked one item at a time; the closed form is the answer (was NaN).
+  function rel(name, got, want) { got = got.log10().toNumber(); checkBool("G10.63 " + name, Math.abs(got - want) < 1e-9, true); }
+  rel("afford(e1e16, 10, 1.15, 0) ~ 1.6475e17", afford("e1e16", 10, 1.15, 0), Math.log10(1e16 / Math.log10(1.15)));
+  function affordA(r, p, a, own) { try { return MetaNum.affordArithmeticSeries(r, p, a, own); } catch (e) { return MetaNum.NaN; } }
+  rel("affordArithmeticSeries(1e40, 1, 2, 0) = 1e20", affordA("1e40", 1, 2, 0), 20);
+  rel("affordArithmeticSeries(1e32, 10, 2, 0) ~ 1e16", affordA(1e32, 10, 2, 0), 16);
+  rel("affordArithmeticSeries(1e500, 10, 7, 5) ~ sqrt(2e500/7)", affordA("1e500", 10, 7, 5), (500 + Math.log10(2 / 7)) / 2);
+  // Exact costs: 2 items from the 15th on cost 198 + 205 = 403.
+  checkBool("G10.63 affordArithmeticSeries(403, 100, 7, 14) == 2", affordA(403, 100, 7, 14).toNumber(), 2);
+  checkBool("G10.63 affordArithmeticSeries(402, 100, 7, 14) == 1", affordA(402, 100, 7, 14).toNumber(), 1);
+  checkBool("G10.63 affordArithmeticSeries(1e12, 1, 1000, 0) is the largest affordable count", (function () {
+    var n = affordA(1e12, 1, 1000, 0).toNumber(), cost = function (m) { return m + 500 * m * (m - 1); };
+    return cost(n) <= 1e12 && cost(n + 1) > 1e12;
+  })(), true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G10.50: one spelling for sub-unit values whose reciprocal is past 2^53
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G10.50: sub-unit values past 2^53 have one spelling ===");
@@ -6229,6 +6327,32 @@ console.log("\n=== G10.50: sub-unit values past 2^53 have one spelling ===");
   var t400 = MetaNum(10).pow(-400), t401 = MetaNum(10).pow(-401);
   checkBool("G10.50 (1e-400 - 1e-401) / 1e-400 = 0.9", Math.abs(t400.sub(t401).div(t400).toNumber() - 0.9) < 1e-9, true);
   checkBool("G10.50 rec(15726743812833280) + 0.5 >= 0.5", MetaNum(15726743812833280).rec().add(0.5).gte(0.5), true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
+// G10.67: comparisons with a tolerance
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.67: comparisons with a tolerance ===");
+(function () {
+  // eq_tolerance looked only at the first stored number, without its E levels or
+  // whether it is a reciprocal: 1e20 "equalled" 20, and 0.5 "equalled" 2.
+  function eqt(a, b, t) { return MetaNum(a).eq_tolerance(MetaNum(b), t); }
+  [["1e20", 20], [0.5, 2], ["1e-20", "1e20"], ["1e20", "ee20"], ["F5", "F6"], ["F100", "G100"], [1, -1], [1, 1.001],
+   [Infinity, 5], [Infinity, -Infinity], [NaN, NaN]].forEach(function (p) {
+    checkBool("G10.67 " + p[0] + " is not " + p[1], eqt(p[0], p[1]) || eqt(p[1], p[0]), false);
+  });
+  [[1, 1 + 1e-9], [1 - 1e-9, 1 + 1e-9], [-3, -3 - 1e-9], [0, 0], [0.1, 0.1 + 1e-10], [1e-10, 1e-10 * (1 + 1e-9)], [Infinity, Infinity],
+   ["F5", "F5"], ["1e1000", MetaNum(10).pow(1000 + 1e-6)]].forEach(function (p) {
+    checkBool("G10.67 " + p[0] + " ~ " + p[1], eqt(p[0], p[1]) && eqt(p[1], p[0]), true);
+  });
+  // The same size on either side of the switch to E-form (2^53) and to EE-form (10^2^53)
+  checkBool("G10.67 9007199254740000 ~ 9007199254750000", eqt(9007199254740000, 9007199254750000), true);
+  checkBool("G10.67 1/9007199254740000 ~ 1/9007199254750000", eqt(MetaNum(9007199254740000).rec(), MetaNum(9007199254750000).rec()), true);
+  checkBool("G10.67 10^9007199254740000 ~ 10^9007199254750000", eqt(MetaNum(10).pow(9007199254740000), MetaNum(10).pow(9007199254750000)), true);
+  checkBool("G10.67 cmp_tolerance(1e1000, 1000) == 1", MetaNum("1e1000").cmp_tolerance(1000), 1);
+  checkBool("G10.67 F5 > F4", MetaNum("F5").gt_tolerance("F4"), true);
+  checkBool("G10.67 0.1 < 10", MetaNum(0.1).lt_tolerance(10), true);
+  checkBool("G10.67 README example", eqt(10, 10.0001, 1e-3), true);
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
@@ -6271,55 +6395,6 @@ console.log("\n=== G10.57 near-whole ordinal coefficients ===");
   checkBool("G10.57 epsilonate(2, 2) <= epsilonate(2 + 1 ulp, 2) <= epsilonate(2.0000001, 2)",
     near instanceof MetaNum && near.gte(at2) && near.lte(above), true);
   checkBool("G10.57 epsilonate(2 + 1 ulp, 2) within 1e-12 of 4", near instanceof MetaNum && Math.abs(near.toNumber() - 4) < 1e-12, true);
-})();
-
-// ───────────────────────────────────────────────────────────────────────────
-// G10.59: 0 / y and 0 mod y for y above EE_MAX_SAFE_INTEGER
-// ───────────────────────────────────────────────────────────────────────────
-console.log("\n=== G10.59: 0 / y and 0 mod y for huge y ===");
-(function () {
-  var huge = [["F5", MetaNum("F5")], ["G5", MetaNum("G5")], ["-F5", MetaNum("-F5")], ["10{30}5", MetaNum(10).arrow(30)(5)],
-              ["10.expande(3)", MetaNum(10).expande(3)], ["10.epsilonate(5)", MetaNum(10).epsilonate(5)]];
-  for (var i = 0; i < huge.length; i++) {
-    checkBool("G10.59 0 / " + huge[i][0] + " == 0", MetaNum(0).div(huge[i][1]).eq(0), true);
-    checkBool("G10.59 0 mod " + huge[i][0] + " == 0", MetaNum(0).mod(huge[i][1]).eq(0), true);
-  }
-  checkBool("G10.59 0 / 1e400 == 0 (unchanged)", MetaNum(0).div("1e400").eq(0), true);
-  checkBool("G10.59 0 / 0 is NaN (unchanged)", MetaNum(0).div(0).isNaN(), true);
-  checkBool("G10.59 5 / 0 is Infinity (unchanged)", MetaNum(5).div(0).isInfinite(), true);
-})();
-
-// ───────────────────────────────────────────────────────────────────────────
-// G10.60 toBeaf / fromBeaf of an infinite value
-// ───────────────────────────────────────────────────────────────────────────
-console.log("\n=== G10.60: toBeaf of Infinity ===");
-(function () {
-  // toBeaf() wrote "{NaN}" and "-{NaN}", which fromBeaf() read back as NaN
-  checkBool("G10.60 toBeaf Infinity", MetaNum(Infinity).toBeaf(), "Infinity");
-  checkBool("G10.60 toBeaf -Infinity", MetaNum(-Infinity).toBeaf(), "-Infinity");
-  checkBool("G10.60 toBeaf 2 * Infinity", MetaNum(2).mul(Infinity).toBeaf(), "Infinity");
-  checkBool("G10.60 fromBeaf(toBeaf(Infinity))", MetaNum.fromBeaf(MetaNum(Infinity).toBeaf()).eq(Infinity), true);
-  checkBool("G10.60 fromBeaf(toBeaf(-Infinity))", MetaNum.fromBeaf(MetaNum(-Infinity).toBeaf()).eq(-Infinity), true);
-  checkBool("G10.60 toBeaf NaN (unchanged)", MetaNum(NaN).toBeaf(), "NaN");
-  checkBool("G10.60 toBeaf 1e100 (unchanged)", MetaNum(1e100).toBeaf(), "{10,100}");
-  checkBool("G10.60 fromBeaf {Infinity} is NaN (unchanged)", MetaNum.fromBeaf("{Infinity}").isNaN(), true);
-})();
-
-// ───────────────────────────────────────────────────────────────────────────
-// G10.61 slog of values between 0 and 1
-// ───────────────────────────────────────────────────────────────────────────
-console.log("\n=== G10.61: slog below 1 ===");
-(function () {
-  // slog(x) for 0 < x < 1 recursed on itself until the stack overflowed
-  function slogOf(x, b) { try { return b === undefined ? MetaNum(x).slog().toNumber() : MetaNum(x).slog(b).toNumber(); } catch (e) { return "threw: " + e.message; } }
-  checkBool("G10.61 slog(0.5) == -0.5", slogOf(0.5), -0.5);
-  checkBool("G10.61 slog(0.25, 2) == -0.75", slogOf(0.25, 2), -0.75);
-  checkBool("G10.61 slog(1e-5) == -0.99999", Math.abs(slogOf(1e-5) + 0.99999) < 1e-12, true);
-  // 10^^h is NaN for h in (-1, 0) in the core, so check one level up: 10^^(slog(x) + 1) = 10^x
-  checkBool("G10.61 tetr(10, slog(0.5) + 1) == 10^0.5", Math.abs(MetaNum(10).tetr(slogOf(0.5) + 1).toNumber() - Math.sqrt(10)) < 1e-12, true);
-  checkBool("G10.61 slog(0) == -1", slogOf(0), -1);
-  checkBool("G10.61 slog(1) == 0 (unchanged)", slogOf(1), 0);
-  checkBool("G10.61 slog(1e10) == 2 (unchanged)", slogOf(1e10), 2);
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
@@ -6366,38 +6441,51 @@ console.log("\n=== G10.62: iteratedlog ===");
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
-// G10.63 affordGeometricSeries / affordArithmeticSeries with large resources
+// G10.59: 0 / y and 0 mod y for y above EE_MAX_SAFE_INTEGER
 // ───────────────────────────────────────────────────────────────────────────
-console.log("\n=== G10.63: affordGeometricSeries ===");
+console.log("\n=== G10.59: 0 / y and 0 mod y for huge y ===");
 (function () {
-  // The binary search started from 0 and ran out of range for large answers
-  // (e1e6 resources gave NaN); it now starts from the closed-form estimate.
-  function afford(r, p, k, own) { try { return MetaNum.affordGeometricSeries(r, p, k, own); } catch (e) { return MetaNum.NaN; } }
-  function exact(r, p, k, own, n) {
-    var cost = function (m) { return MetaNum.sumGeometricSeries(m, MetaNum(p).mul(MetaNum(k).pow(own)), k); };
-    return cost(n).lte(r) && cost(n + 1).gt(r);
+  var huge = [["F5", MetaNum("F5")], ["G5", MetaNum("G5")], ["-F5", MetaNum("-F5")], ["10{30}5", MetaNum(10).arrow(30)(5)],
+              ["10.expande(3)", MetaNum(10).expande(3)], ["10.epsilonate(5)", MetaNum(10).epsilonate(5)]];
+  for (var i = 0; i < huge.length; i++) {
+    checkBool("G10.59 0 / " + huge[i][0] + " == 0", MetaNum(0).div(huge[i][1]).eq(0), true);
+    checkBool("G10.59 0 mod " + huge[i][0] + " == 0", MetaNum(0).mod(huge[i][1]).eq(0), true);
   }
-  var cases = [["e1e6", 100, 1.15, 0], ["1e300", 10, 1.5, 0], ["1e80", 1e10, 1.5, 120], [1e10, 100, 1.15, 0], [599, 100, 7, 0]];
-  for (var i = 0; i < cases.length; i++) {
-    var c = cases[i], n = afford(c[0], c[1], c[2], c[3]).toNumber();
-    checkBool("G10.63 afford" + JSON.stringify(c) + " = " + n + " is the largest affordable count", Number.isInteger(n) && exact(c[0], c[1], c[2], c[3], n), true);
-  }
-  checkBool("G10.63 afford(e1e6, 100, 1.15, 0) == 16475004", afford("e1e6", 100, 1.15, 0).toNumber(), 16475004);
-  checkBool("G10.63 afford(50, 100, 1.15, 0) == 0 (unchanged)", afford(50, 100, 1.15, 0).toNumber(), 0);
-  // Counts past 2^53 cannot be checked one item at a time; the closed form is the answer (was NaN).
-  function rel(name, got, want) { got = got.log10().toNumber(); checkBool("G10.63 " + name, Math.abs(got - want) < 1e-9, true); }
-  rel("afford(e1e16, 10, 1.15, 0) ~ 1.6475e17", afford("e1e16", 10, 1.15, 0), Math.log10(1e16 / Math.log10(1.15)));
-  function affordA(r, p, a, own) { try { return MetaNum.affordArithmeticSeries(r, p, a, own); } catch (e) { return MetaNum.NaN; } }
-  rel("affordArithmeticSeries(1e40, 1, 2, 0) = 1e20", affordA("1e40", 1, 2, 0), 20);
-  rel("affordArithmeticSeries(1e32, 10, 2, 0) ~ 1e16", affordA(1e32, 10, 2, 0), 16);
-  rel("affordArithmeticSeries(1e500, 10, 7, 5) ~ sqrt(2e500/7)", affordA("1e500", 10, 7, 5), (500 + Math.log10(2 / 7)) / 2);
-  // Exact costs: 2 items from the 15th on cost 198 + 205 = 403.
-  checkBool("G10.63 affordArithmeticSeries(403, 100, 7, 14) == 2", affordA(403, 100, 7, 14).toNumber(), 2);
-  checkBool("G10.63 affordArithmeticSeries(402, 100, 7, 14) == 1", affordA(402, 100, 7, 14).toNumber(), 1);
-  checkBool("G10.63 affordArithmeticSeries(1e12, 1, 1000, 0) is the largest affordable count", (function () {
-    var n = affordA(1e12, 1, 1000, 0).toNumber(), cost = function (m) { return m + 500 * m * (m - 1); };
-    return cost(n) <= 1e12 && cost(n + 1) > 1e12;
-  })(), true);
+  checkBool("G10.59 0 / 1e400 == 0 (unchanged)", MetaNum(0).div("1e400").eq(0), true);
+  checkBool("G10.59 0 / 0 is NaN (unchanged)", MetaNum(0).div(0).isNaN(), true);
+  checkBool("G10.59 5 / 0 is Infinity (unchanged)", MetaNum(5).div(0).isInfinite(), true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
+// G10.60 toBeaf / fromBeaf of an infinite value
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.60: toBeaf of Infinity ===");
+(function () {
+  // toBeaf() wrote "{NaN}" and "-{NaN}", which fromBeaf() read back as NaN
+  checkBool("G10.60 toBeaf Infinity", MetaNum(Infinity).toBeaf(), "Infinity");
+  checkBool("G10.60 toBeaf -Infinity", MetaNum(-Infinity).toBeaf(), "-Infinity");
+  checkBool("G10.60 toBeaf 2 * Infinity", MetaNum(2).mul(Infinity).toBeaf(), "Infinity");
+  checkBool("G10.60 fromBeaf(toBeaf(Infinity))", MetaNum.fromBeaf(MetaNum(Infinity).toBeaf()).eq(Infinity), true);
+  checkBool("G10.60 fromBeaf(toBeaf(-Infinity))", MetaNum.fromBeaf(MetaNum(-Infinity).toBeaf()).eq(-Infinity), true);
+  checkBool("G10.60 toBeaf NaN (unchanged)", MetaNum(NaN).toBeaf(), "NaN");
+  checkBool("G10.60 toBeaf 1e100 (unchanged)", MetaNum(1e100).toBeaf(), "{10,100}");
+  checkBool("G10.60 fromBeaf {Infinity} is NaN (unchanged)", MetaNum.fromBeaf("{Infinity}").isNaN(), true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
+// G10.61 slog of values between 0 and 1
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.61: slog below 1 ===");
+(function () {
+  // slog(x) for 0 < x < 1 recursed on itself until the stack overflowed
+  function slogOf(x, b) { try { return b === undefined ? MetaNum(x).slog().toNumber() : MetaNum(x).slog(b).toNumber(); } catch (e) { return "threw: " + e.message; } }
+  checkBool("G10.61 slog(0.5) == -0.5", slogOf(0.5), -0.5);
+  checkBool("G10.61 slog(0.25, 2) == -0.75", slogOf(0.25, 2), -0.75);
+  checkBool("G10.61 slog(1e-5) == -0.99999", Math.abs(slogOf(1e-5) + 0.99999) < 1e-12, true);
+  checkBool("G10.61 tetr(10, slog(0.5) + 1) == 10^0.5", Math.abs(MetaNum(10).tetr(slogOf(0.5) + 1).toNumber() - Math.sqrt(10)) < 1e-12, true);
+  checkBool("G10.61 slog(0) == -1", slogOf(0), -1);
+  checkBool("G10.61 slog(1) == 0 (unchanged)", slogOf(1), 0);
+  checkBool("G10.61 slog(1e10) == 2 (unchanged)", slogOf(1e10), 2);
 })();
 
 // ───────────────────────────────────────────────────────────────────────────

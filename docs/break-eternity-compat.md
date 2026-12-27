@@ -59,8 +59,6 @@ The file header lists everything; in short:
 - `slog` of values between 0 and 1 is linear (`0.5` gives -0.5, break_eternity -0.389), and so is
   `pentate` with a fractional height.
 - `round(-0.5)` is 0 (break_eternity: -1).
-- `lambertw` of negative numbers and of values below about 1e-16 is wrong or throws on the main branch
-  (a core bug, E3 and E4 in [bug-scan-2026-12-26.md](bug-scan-2026-12-26.md)).
 - `x / 0` is `Infinity`; break_eternity gives `NaN`.
 - Bugs in some old break_eternity copies aren't copied: `floor` / `ceil` of negative
   non-integers truncating (DodecaDragons' and IMR's copies), `pow` of a negative base with a

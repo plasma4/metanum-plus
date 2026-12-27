@@ -2103,6 +2103,11 @@ var require_metanum = __commonJS({
         if (principal === void 0) principal = true;
         var w;
         if (!Number.isFinite(z)) return z;
+        var p = 2 * (Math.E * z + 1);
+        if (p < 1e-8) {
+          p = Math.sqrt(Math.max(p, 0)) * (principal ? 1 : -1);
+          return -1 + p - p * p / 3 + 11 * p * p * p / 72;
+        }
         if (principal) {
           if (z === 0) return z;
           if (z === 1) return OMEGA;
@@ -2582,15 +2587,31 @@ var require_metanum = __commonJS({
         return new MetaNum2(x).lte_tolerance(y, tolerance);
       };
       P.equalsTo_tolerance = P.equal_tolerance = P.eq_tolerance = function(other, tolerance) {
+        var a, b;
         if (!(other instanceof MetaNum2)) other = new MetaNum2(other);
         if (tolerance == null) tolerance = 1e-7;
-        if (this.isNaN() || other.isNaN() || this.isFinite() != other.isFinite()) return false;
-        if (toNormalizedSign(this.sign) !== toNormalizedSign(other.sign)) return false;
-        if (this.layer !== other.layer) return false;
-        var a, b, tR = this.array.length, oR = other.array.length;
+        if (this.isNaN() || other.isNaN()) return false;
+        if (this.eq(other)) return true;
+        if (!this.isFinite() || !other.isFinite()) return false;
+        if (isNumeric(this) && isNumeric(other)) {
+          a = magnitudeOf(this) * (this.sign < 0 ? -1 : 1);
+          b = magnitudeOf(other) * (other.sign < 0 ? -1 : 1);
+          return Math.abs(a - b) <= tolerance * Math.max(Math.abs(a), Math.abs(b));
+        }
+        if (this.sign !== other.sign || this.layer !== other.layer) return false;
+        var tR = this.array.length, oR = other.array.length;
         if (tR <= 1 && oR <= 1) {
-          a = this.array[0] ? this.array[0][0] || 0 : 0;
-          b = other.array[0] ? other.array[0][0] || 0 : 0;
+          var ra = this.array[0], rb = other.array[0];
+          for (var j = Math.max(ra.length, rb.length) - 1; j >= 2; j--) {
+            if ((ra[j] || 0) !== (rb[j] || 0)) return false;
+          }
+          a = ra[0];
+          b = rb[0];
+          var levels = (ra[1] || 0) - (rb[1] || 0);
+          if (levels === 1) a = Math.pow(10, a);
+          else if (levels === -1) b = Math.pow(10, b);
+          else if (levels !== 0) return false;
+          if (!isFinite(a) || !isFinite(b)) return false;
           return Math.abs(a - b) <= tolerance * Math.max(Math.abs(a), Math.abs(b));
         }
         if (Math.abs(tR - oR) > 1) return false;
@@ -3531,7 +3552,8 @@ var require_metanum = __commonJS({
         if (principal === void 0) principal = true;
         if (this.isNaN()) return MetaNum2.NaN.clone();
         if (this.isInfinite()) return this.clone();
-        if (this.lt(-0.3678794411710499)) return MetaNum2.NaN.clone();
+        if (this.lt(-0.36787944117144233)) return MetaNum2.NaN.clone();
+        if (principal && this.abs().lt(1e-16)) return this.clone();
         if (principal) {
           if (this.gt(MetaNum2.TETRATED_MAX_SAFE_INTEGER)) return this.clone();
           if (this.gt(MetaNum2.EE_MAX_SAFE_INTEGER)) {
@@ -3543,7 +3565,8 @@ var require_metanum = __commonJS({
           if (this.gt(MetaNum2.E_MAX_SAFE_INTEGER)) return d_lambertw(this, tol, principal);
           if (isNumeric(this)) {
             try {
-              return new MetaNum2(f_lambertw(magnitudeOf(this), tol, principal));
+              var z = magnitudeOf(this);
+              return new MetaNum2(f_lambertw(this.sign < 0 ? -z : z, tol, principal));
             } catch (e) {
               return MetaNum2.NaN.clone();
             }
@@ -7846,9 +7869,9 @@ var require_metanum = __commonJS({
         if (!(input.array instanceof Array)) throw Error(invalidArgument + "Expected that property 'array' exists");
         if (input.array.length === 1 && input.array[0] instanceof Array && input.array[0].length === 1) {
           var only = input.array[0][0];
-          if (only === "NaN" || only === null) return MetaNum2.NaN.clone();
+          if (only === "NaN") return MetaNum2.NaN.clone();
           if (only === "Infinity") {
-            return (typeof input.sign === "number" && input.sign < 0 ? MetaNum2.NEGATIVE_INFINITY : MetaNum2.POSITIVE_INFINITY).clone();
+            return (input.sign < 0 ? MetaNum2.NEGATIVE_INFINITY : MetaNum2.POSITIVE_INFINITY).clone();
           }
         }
         var x = new MetaNum2();
@@ -7986,17 +8009,15 @@ var require_metanum = __commonJS({
       Q.fromBigInt = function(input) {
         if (typeof BigInt === "undefined") throw Error(metaNumError + "BigInt is not supported in current environment");
         if (typeof input === "bigint") {
-          if (input >= BigInt(0) && input <= BigInt(MAX_SAFE_INTEGER)) {
-            return new MetaNum2(Number(input));
-          }
-          var inputStr = input.toString();
+          var negative = input < BigInt(0);
+          var inputStr = (negative ? -input : input).toString();
           var inputLen = inputStr.length;
           if (inputLen <= LONG_STRING_MIN_LENGTH) {
-            return new MetaNum2(Number(inputStr));
+            return new MetaNum2(Number(input));
           }
           var x = new MetaNum2();
-          x.array = [[inputLen - 1 + log10LongString(inputStr)]];
-          x.sign = 1;
+          x.array = [[log10LongString(inputStr), 1]];
+          x.sign = negative ? -1 : 1;
           x.layer = 0;
           return x.normalize();
         } else {
@@ -9746,6 +9767,8 @@ var require_metanum = __commonJS({
             temp = Q.fromArray(input, input2, input3);
           } else if (typeof input === "object") {
             temp = Q.fromObject(input);
+          } else if (typeof input === "bigint") {
+            temp = Q.fromBigInt(input);
           } else {
             publicInput = true;
             temp = objectCreate();
