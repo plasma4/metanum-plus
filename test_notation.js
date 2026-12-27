@@ -178,5 +178,39 @@ check("check() catches a band edge the upper band cannot print", () => {
   assert.strictEqual(ok.format(M.arrow(10, 6, 4)), "J5.431");
 });
 
+// the default bands with another scientific one, up to eee10 = F4 so that exponents nest
+const defaults = (o, out, extra) => Object.assign({ output: out || "plain", bands: [{ below: 1e6, codec: "plain" },
+  Object.assign({ codec: "scientific", below: "eee10" }, o), { codec: "letters", table: "psicubed" }, { codec: "engine" }] }, extra || {});
+
+check("nested exponents with a decimal comma read back", () => {
+  const N = defineNotation(defaults({}, "plain", { decimal: ",", group: { mark: "." } }));
+  const x = M.TEN.pow("3.162e15");
+  assert.strictEqual(N.format(x), "e3,162e15");
+  assert.ok(Math.abs(N.parse("e3,162e15").log10().toNumber() / 3.162e15 - 1) < 1e-9);
+  assert.deepStrictEqual(N.check().failures, []);
+});
+
+check("a plus sign and digit groups in the exponent", () => {
+  const L = defineNotation(defaults({ style: "times", exponent: { plus: true } }, "latex"));
+  assert.ok(/\^\{\+9\}$/.test(L.format(1e9)), L.format(1e9));
+  assert.ok(L.parse(L.format(1e9)).eq(1e9));
+  assert.deepStrictEqual(L.check().failures, []);
+  // exponent.group without a group setting used to throw
+  assert.strictEqual(defineNotation(sci({ exponent: { group: true } }, "plain", { group: false })).format("1e123456"), "1.000e123456");
+});
+
+check("a scientific-only notation hands tall towers to the core's text", () => {
+  const N = defineNotation(sci({}));
+  assert.ok(typeof N.format(T.tetr(10000)) === "string"); // was a stack overflow
+  assert.ok(N.format(T.tetr(5)).indexOf("ee1.000e") === 0);
+});
+
+check("unreadable nested exponents fail quickly", () => {
+  const N = defineNotation(sci({}));
+  const t0 = Date.now();
+  assert.throws(() => N.parse("e".repeat(40) + "x")); // twice the time per "e" before
+  assert.ok(Date.now() - t0 < 2000);
+});
+
 console.log("notation builder tests: " + passed + " passed, " + failed + " failed");
 process.exitCode = failed ? 1 : 0;

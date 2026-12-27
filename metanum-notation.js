@@ -398,7 +398,7 @@
     });
     // spaces around operators carry no meaning
     t = t.replace(/\s*x\s*10\s*\^/g, "x10^").replace(/\s+/g, " ").replace(/\s*\^\s*/g, "^").replace(/\s*#\s*/g, "#").trim();
-    t = t.replace(/\^\((-?\d+)\)/g, "^$1");
+    t = t.replace(/\^\(([+-]?\d[\d,]*)\)/g, "^$1");
     return t;
   }
 
@@ -476,6 +476,7 @@
     return Core.fromArray([[-lg, 1]], 1, 0).rec();
   }
 
+  var MAX_NESTED_EXPONENTS = 64;
   // Scientific. band.style: "e" | "E" | "times"; band.engineering; band.mantissa
   // (digits, or false to drop it); band.exponent { group, plus, nestFrom }.
   CODECS.scientific = {
@@ -483,6 +484,9 @@
       var lg = log10Number(c);
       var nested = null, mant = null, exp = null;
       if (lg === null || lg >= band.exponent.nestFrom) {
+        // one more level of nesting per E: a tall tower has no scientific form
+        var r0 = c.array[0];
+        if (c.layer > 0 || c.array.length > 1 || r0.length > 2 || r0[1] > MAX_NESTED_EXPONENTS) return null;
         // the exponent is itself written by the notation; the mantissa is
         // below resolution here, so it is dropped
         var inner = c.log10();
@@ -519,7 +523,7 @@
         exp = Math.round(lg);
       }
       var eText = String(exp);
-      if (band.exponent.group && eText.length >= env.group.minDigits) eText = localize(eText, env);
+      if (band.exponent.group && env.group && eText.length >= env.group.minDigits) eText = localize(eText, env);
       eText = sign + eText;
       if (band.style === "times") {
         return (mText === null ? "" : mText + env.times) + "10" + env.power(eText, true);
@@ -819,19 +823,25 @@
     function parsePositive(t, trace) {
       var seen = {};
       for (var i = 0; i < bands.length; i++) {
-        var b = bands[i], key = b.codec + "|" + (b.table || "") + "|" + (b.style || "");
+        // One try per decoder. The scientific one ignores the band's style and calls back
+        // here for a nested exponent: a second try per level made unreadable text take
+        // twice as long with every nested "e".
+        var b = bands[i], key = b.codec === "scientific" ? b.codec : b.codec + "|" + (b.table || "") + "|" + (b.style || "");
         if (seen[key]) continue;
         seen[key] = true;
         var v = CODECS[b.codec].decode(t, b, env);
         if (v !== null && v !== undefined && !v.isNaN()) { if (trace) trace.band = i; return v; }
       }
       // scientific is also what small values are written in
+      if (seen.scientific) return null;
       var s = CODECS.scientific.decode(t, sciBand, env);
       if (s && !s.isNaN()) { if (trace) trace.band = "small.scientific"; return s; }
       return null;
     }
-    function parseCore(text, trace) {
-      var t = canonicalText(text, env);
+    function parseCore(text, trace) { return parseCanonical(canonicalText(text, env), trace); }
+    // t is canonical text already, as are the parts of it the decoders pass back
+    // (converting twice read the "." of "e3,162e15" as a group mark when decimal is ",").
+    function parseCanonical(t, trace) {
       if (t === words.nan || t === "NaN") return Core.NaN.clone();
       var neg = false;
       if (t.charAt(0) === "-") { neg = true; t = t.slice(1).trim(); }
@@ -850,7 +860,7 @@
       }
       return neg ? out.neg() : out;
     }
-    env.parseCore = function (t) { return parseCore(t, null); };
+    env.parseCore = function (t) { return parseCanonical(t.trim(), null); };
 
     function format(x) { return outText(formatCore(toCore(x), null)); }
     function parse(text) {
