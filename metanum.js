@@ -1767,9 +1767,9 @@
       // magnitudeOf: a sub-unit x (sign 2) stores the reciprocal in r0, so
       // sqrt(0.25) must read 0.25, not the stored 4 (which gave 2).
       var plainRoot = Math.pow(magnitudeOf(x), 1 / magnitudeOf(other));
-      // Out of double range (1.5^(1/1e-300) overflows, (1e-300)^(1/0.5)
-      // underflows): the pow path keeps the value.
-      if (isFinite(plainRoot) && plainRoot !== 0) return new MetaNum(plainRoot);
+      // Outside the normal double range (1.5^(1/1e-300) overflows, 0.1^(1/(1/323))
+      // is subnormal and has lost its digits): the pow path keeps the value.
+      if (isFinite(plainRoot) && plainRoot >= 2.2250738585072014e-308) return new MetaNum(plainRoot);
       return x.pow(other.rec());
     }
     // Sub-unit radicand beyond plain doubles: root(1/A) = 1/root(A). The
@@ -1779,12 +1779,13 @@
       radicandInv.sign = 1;
       return radicandInv.root(other).rec();
     }
+    // The arithmetic below divides by a degree of at least 1. A sub-unit degree is a
+    // power (root(EE308, 0.5) = EE308^2), and 10^308 / 0.5 overflowed to Infinity.
+    if (other.sign === 2) return x.pow(other.rec());
     // Handle E^m format (iterated exponentiation levels)
     if (x.layer === 0 && x.array.length === 1 && x.array[0].length > 1 && isNumeric(other)) {
       var r0 = x.array[0];
-      // magnitudeOf: a sub-unit degree (0.00001, sign 2) stores its reciprocal,
-      // so reading r0 directly took the 100000th root instead of the power.
-      var n = magnitudeOf(other);
+      var n = other.array[0][0];
       // Tower-height encoded: root_n(10↑↑H) = 10^((10↑↑(H-1))/n). When H
       // exceeds double precision H-1 === H and the top exponent (10↑↑(H-1))
       // is so large that dividing by n is representation-level identity, so
@@ -2205,25 +2206,56 @@
     other = new MetaNum(other);
     if (other.sign === -1 || other.sign === -2) return MetaNum.POSITIVE_INFINITY.clone();
     if (other.eq(MetaNum.ZERO)) return x.clone();
+    if (x.isNaN() || other.isNaN() || base.isNaN()) return MetaNum.NaN.clone();
     var ten = base.eq(MetaNum.TEN);
-    if (ten && isSimple(x) && isSimple(other) && Number.isInteger(other.array[0][0]) && other.array[0][0] <= 4) {
-      var iv = x.array[0][0];
+    // Signs matter here: a value below 1 stores its reciprocal, so 0.5 read r0 = 2
+    // (iteratedlog(0.5, 1) was +0.301), and a count of 0.5 ran as 2.
+    if (ten && (x.sign === 1 || x.sign === 2) && isSimple(x) &&
+        other.sign === 1 && isSimple(other) && Number.isInteger(other.array[0][0]) && other.array[0][0] <= 4) {
+      var iv = magnitudeOf(x);
       var ic = other.array[0][0];
-      if (ic <= 0) return x.clone();
       var r = iv;
       for (var i = 0; i < ic; i++) r = Math.log10(r);
       return new MetaNum(r);
     }
-    // Any other value or count. Whole logs are taken one at a time (a large value
-    // loses a layer each time); a fractional rest, or a count too large to unwind,
-    // follows the height rule base^^(slog(x) - n). This used to return x unchanged,
-    // so MetaNum("1e50").iteratedlog(1) was 1e50, not 50.
+    // Any other value or count: whole logs one at a time, then the fractional rest by
+    // the height rule base^^(slog(x) - rest). This used to return x unchanged, so
+    // MetaNum("1e50").iteratedlog(1) was 1e50, not 50.
     var whole = other.floor();
-    if (whole.gt(100)) return base.tetr(x.slog(base).sub(other));
-    var count = whole.toNumber();
-    for (var k = 0; k < count && !x.isNaN(); k++) x = ten ? x.log10() : x.logBase(base);
     var rest = other.sub(whole);
-    if (rest.gt(MetaNum.ZERO) && !x.isNaN()) x = base.tetr(x.slog(base).sub(rest));
+    if (whole.gt(100) && x.sign === 1 && base.sign === 1 && base.lt(new MetaNum([[10, 2]]))) {
+      // Too many to unwind singly. While at least 4 E's remain, a log to any base
+      // below 10^10^10 only removes one: log_b(10^10^y) = 10^(10^y - log10(log10 b)),
+      // which is 10^10^y itself at that size.
+      if (x.layer === 0 && x.array.length === 1 && x.array[0].length === 2) {
+        var drop = Math.min(whole.toNumber(), x.array[0][1] - 4);
+        if (drop > 0) {
+          x.array[0][1] -= drop;
+          whole = whole.sub(drop);
+        }
+      } else if (!isNumeric(x)) {
+        return MetaNum.TEN.tetr(x.slog().sub(other)); // 10^^2^53 and above
+      }
+    }
+    // What is left ends quickly: above base e^(1/e) the logs run below 0 and stop at
+    // NaN, below it they settle on the base's upper fixed point. The cap is for bases
+    // next to e^(1/e), where the steps shrink very slowly.
+    var count = Math.min(whole.toNumber(), 100000);
+    for (var k = 0; k < count && !x.isNaN(); k++) {
+      var next = ten ? x.log10() : x.logBase(base);
+      if (next.eq(x)) break;
+      x = next;
+    }
+    if (rest.gt(MetaNum.ZERO) && !x.isNaN()) {
+      // 0 <= x < 1 is slog x - 1 in every base; below 0, one step further down.
+      var height = (x.sign === -1 || x.sign === -2 ? base.pow(x).sub(2)
+        : x.lt(MetaNum.ONE) ? x.sub(MetaNum.ONE) : x.slog(base)).sub(rest);
+      // base^^h for h in [-2, 0) is one or two logs of a height tetr() defines.
+      var up = height.gte(MetaNum.ZERO) ? 0 : height.gte(-1) ? 1 : height.gte(-2) ? 2 : NaN;
+      if (up !== up) return MetaNum.NaN.clone();
+      x = base.tetr(height.add(up));
+      for (; up > 0; up--) x = x.logBase(base);
+    }
     return x;
   };
   Q.iteratedlog = function (x, y, z) {
@@ -7083,9 +7115,13 @@
     // A closed-form estimate, when the caller has one, is checked against cost()
     // and nudged by one each way for rounding; the search below is the fallback.
     // (Binary search alone took ~130 cost() calls for 1e40 of resources.)
-    if (estimate !== undefined && !estimate.isNaN() && estimate.isFinite() && estimate.gte(MetaNum.ZERO) &&
-        estimate.lt(MetaNum.MAX_SAFE_INTEGER)) {
+    // Past 2^53 consecutive counts are the same double, so none can be checked
+    // against the next: the estimate is the answer there (this returned NaN).
+    var unchecked = MetaNum.NaN.clone();
+    if (estimate !== undefined && !estimate.isNaN() && estimate.isFinite() && estimate.gte(MetaNum.ZERO)) {
       var e0 = estimate.floor();
+      if (estimate.gte(MetaNum.MAX_SAFE_INTEGER)) return e0;
+      if (estimate.gte(1e15)) unchecked = e0; // costs of neighbours can round alike from here
       var tries = [e0, e0.sub(MetaNum.ONE), e0.add(MetaNum.ONE)];
       for (var t = 0; t < tries.length; t++) {
         var k = tries[t];
@@ -7116,13 +7152,13 @@
         break;
       }
       var mid = low.add(high).div(2).floor();
-      if (mid.lte(low) || mid.gte(high)) return MetaNum.NaN.clone();
+      if (mid.lte(low) || mid.gte(high)) return unchecked;
       if (cost(mid).lte(resourcesAvailable)) low = mid;
       else high = mid;
     }
-    if (!settled && high.sub(low).gt(MetaNum.ONE)) return MetaNum.NaN.clone();
+    if (!settled && high.sub(low).gt(MetaNum.ONE)) return unchecked;
     if (cost(low).lte(resourcesAvailable) && cost(low.add(MetaNum.ONE)).gt(resourcesAvailable)) return low;
-    return MetaNum.NaN.clone();
+    return unchecked;
   }
 
   Q.affordGeometricSeries = function (resourcesAvailable, priceStart, priceRatio, currentOwned) {
@@ -7157,7 +7193,14 @@
     var firstPrice = priceStart.add(priceAdd.mul(currentOwned));
     if (priceAdd.eq(MetaNum.ZERO)) return resourcesAvailable.div(firstPrice).floor().max(MetaNum.ZERO);
     var cost = function (n) { return Q.sumArithmeticSeries(n, firstPrice, priceAdd); };
-    return maxAffordableSeries(resourcesAvailable, firstPrice, cost);
+    // (a/2)·n^2 + q·n <= resources with a = priceAdd and q = firstPrice − a/2. Of the two
+    // spellings of the root, take the one without a subtraction of close values.
+    var q = firstPrice.sub(priceAdd.div(2));
+    var root = q.mul(q).add(priceAdd.mul(resourcesAvailable).mul(2)).sqrt();
+    var estimate = q.gte(MetaNum.ZERO)
+      ? resourcesAvailable.mul(2).div(q.add(root))
+      : root.sub(q).div(priceAdd);
+    return maxAffordableSeries(resourcesAvailable, firstPrice, cost, undefined, estimate);
   };
 
   Q.sumGeometricSeries = function (numItems, start, ratio, numItemsStart) {

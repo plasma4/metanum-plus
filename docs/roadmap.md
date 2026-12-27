@@ -1,6 +1,7 @@
 # MetaNum+ roadmap and open findings
 
-Status as of 2026-12-17. Agent-facing working notes for this checkout live in `AGENTS.md` (local, not
+Status as of 2026-12-26. The bug scan of that day is in [bug-scan-2026-12-26.md](bug-scan-2026-12-26.md);
+its open entries are not repeated here. Agent-facing working notes for this checkout live in `AGENTS.md` (local, not
 committed). This page lists what is known and not yet done.
 
 ## Upstream (dlsdl/metanum) state
@@ -18,13 +19,9 @@ committed). This page lists what is known and not yet done.
     2.2.1: `toHyperE()` of `1e-100` and of `1 / 10^^5` overflowed the stack (now `E-100`, `E1#5⁻¹`).
   - #76 `fix/tobeaf-infinity`: `toBeaf()` of Infinity was `"{NaN}"`, now `Infinity` (G10.60).
 
-### Upstream `main` is broken (2026-12-16)
-
-- #72 and #73 merged on 2026-12-16 (`upstream/main` f7cea19), but the "Merge branch 'main' into
-  fix/resolve-frac-noise" commit (5981e53) dropped the `})();` closing the G10.57 block, so
-  `test_mixed.js` is a syntax error and CI is red from #72 on. Repair: local branch
-  `fix/test-mixed-g1057-block`, opened as #77 on 2026-12-17 (one line plus the separator; Node 22
-  and 26 pass). MetaNum+ has not merged #72/#73 yet; take the repair with them.
+- #72 and #73 merged on 2026-12-16 with a syntax error in `test_mixed.js`; #77 repaired it on 2026-12-18.
+  `upstream/main` is ebbb5ac, CI is green, and it is merged into MetaNum+ (2026-12-26).
+- npm still has `metanum` 2.2.1 (2026-12-08), without any of the fixes merged since.
 
 ### Filed 2026-12-17
 
@@ -33,20 +30,23 @@ committed). This page lists what is known and not yet done.
 
 ### Agent-filable, not yet filed
 
-- `fix/pow-infinite-exponent`: on `upstream/main`, `MetaNum(10).pow(Infinity)` and
+- Not written yet: on `upstream/main`, `MetaNum(10).pow(Infinity)` and
   `MetaNum.pow(10, Infinity)` are `10`, not Infinity. MetaNum+ already returns Infinity.
 
-- Local branches in `../metanum-upstream`, committed 2026-12-17, not pushed. Each is stacked on
-  `fix/test-mixed-g1057-block` (rebase onto `upstream/main` once that merges) and adds a `test_mixed.js`
-  block that fails before and passes after, checked on Node 22 and 26:
+- Local branches in `../metanum-upstream`, not pushed, each one commit on `upstream/main` ebbb5ac. Each
+  passes `test_mixed.js` on Node 22 and 26 and, for the fixes, adds a block that fails before:
   - `fix/slog-subunit-overflow`: `slog(x)` for 0 <= x < 1 overflowed the stack (G10.61).
   - `fix/iteratedlog-large-values`: `iteratedlog` returned its input for anything but base 10, a simple
     value and a count up to 4; also reads `iteratedlog(base, times)`, which `linear_sroot` already
-    called, so `linear_sroot(1e100, 2)` was 3.1e39 instead of 56.96 (G10.62).
+    called, so `linear_sroot(1e100, 2)` was 3.1e39 instead of 56.96 (G10.62). Corrected 2026-12-26:
+    values and counts below 1, negative values, and counts above 100 at bases up to e^(1/e).
   - `fix/afford-geometric-estimate`: `affordGeometricSeries` searched from 0 and gave NaN for e1e6
-    resources; it now starts from the closed-form estimate (157 µs to ~10 µs) (G10.63).
+    resources; it now starts from the closed-form estimate (157 µs to ~10 µs) (G10.63). Extended
+    2026-12-26: counts past 2^53, and the same for `affordArithmeticSeries`.
   - `perf/fromstring-json-guard`: `fromString` tried `JSON.parse` on every string, ~1.5 µs per
     thrown error for "e1000" (speed only; no test change).
+- From the bug scan, one small PR each, in this order: `fromBigInt` (E1), `eq_tolerance` (E2),
+  `lambertw` (E3, E4), `choose` (E5, E6), then the rest of its sections 1, 3 and 4.
 
 ### For the user to file (parser or formatter changes)
 

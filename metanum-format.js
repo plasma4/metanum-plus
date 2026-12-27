@@ -60,9 +60,17 @@
     return num.toFixed(prec);
   }
 
+  // mantissa and exponent as text, with the carry that rounding can cause:
+  // 9.9996 and 5 at 3 digits are "1.000" and 6, not "10.000" and 5.
+  function roundMantissa(mant, exp, prec) {
+    if (mant >= 9.4 && Number(trimFixed(mant, prec)) >= 10) return { mant: trimFixed(1, prec), exp: exp + 1 };
+    return { mant: trimFixed(mant, prec), exp: exp };
+  }
+
   function createFormatter(userConfig) {
     var cfg = userConfig || {};
     var precision = cfg.precision !== undefined ? cfg.precision : 3;
+    var smallCutoff = precision >= 1 ? Math.pow(10, -precision) : 1e-3;
     var suffixes = Array.isArray(cfg.suffixes) ? cfg.suffixes.slice() : DEFAULT_SUFFIXES.slice();
     var suffixCutoff = cfg.suffixCutoff !== undefined ? cfg.suffixCutoff : 1000;
     var sciCutoffExp = cfg.sciCutoffExp !== undefined ? cfg.sciCutoffExp : suffixes.length * 3;
@@ -105,23 +113,35 @@
 
     function formatPlain(val) {
       if (val === 0) return notation === "beaf" ? "{0}" : "0";
+      // Too small for `precision` decimals: this printed 0.000 down to 1e-308, while
+      // smaller values (held by their exponent) printed correctly.
+      if (val < smallCutoff) return formatELevel(Math.log10(val));
       if (notation === "beaf") return "{" + (Number.isInteger(val) ? String(val) : trimFixed(val, precision)) + "}";
       if (val < suffixCutoff) {
         if (Number.isInteger(val)) return String(val);
-        return trimFixed(val, precision);
+        var fixed = trimFixed(val, precision);
+        if (val < suffixCutoff - 1 || Number(fixed) < suffixCutoff) return fixed;
+        val = suffixCutoff; // 999.9999 rounds up to the first suffix
       }
       var exp = Math.floor(Math.log10(val));
-      if ((notation === "auto" || notation === "suffix") && exp < sciCutoffExp) {
-        var idx = Math.floor(exp / 3);
-        if (idx >= 1 && idx < suffixes.length) {
-          var scaled = val / Math.pow(10, idx * 3);
-          return trimFixed(scaled, precision) + suffixes[idx];
-        }
-      }
-      var mant = val / Math.pow(10, exp);
+      var suffixed = formatSuffix(exp, val);
+      if (suffixed !== null) return suffixed;
       if (notation === "hypere") return "E" + trimFixed(Math.log10(val), precision);
-      if (notation === "beaf") return "{" + (Number.isInteger(val) ? String(val) : trimFixed(val, precision)) + "}";
-      return trimFixed(mant, precision) + "e" + exp;
+      var r = roundMantissa(val / Math.pow(10, exp), exp, precision);
+      return r.mant + "e" + r.exp;
+    }
+
+    // "1.235M" for the plain value val with exponent exp, or for 10^exp when val is null;
+    // null where no suffix applies. A mantissa that rounds to 1000 takes the next suffix.
+    function formatSuffix(exp, val) {
+      if ((notation !== "auto" && notation !== "suffix") || !(exp < sciCutoffExp)) return null;
+      var idx = Math.floor(exp / 3);
+      if (idx < 1 || idx >= suffixes.length) return null;
+      var scaled = val === null ? Math.pow(10, exp - idx * 3) : val / Math.pow(10, idx * 3);
+      var text = trimFixed(scaled, precision);
+      if (scaled < 999 || Number(text) < 1000) return text + suffixes[idx];
+      if (idx + 1 < suffixes.length && (idx + 1) * 3 < sciCutoffExp) return trimFixed(1, precision) + suffixes[idx + 1];
+      return trimFixed(1, precision) + "e" + (idx + 1) * 3;
     }
 
     function formatELevel(eVal) {
@@ -137,29 +157,19 @@
           var frac = fl - pe; // in (-1, 0]
           var mant = Math.pow(10, frac + 1);
           var expOut = fl + 1;
-          if (mant >= 10) { mant /= 10; expOut--; }
-          return trimFixed(mant, precision) + "e-" + expOut;
+          var rs = roundMantissa(mant, -expOut, precision);
+          return rs.mant + "e" + rs.exp;
         }
         return "1 / 1e" + trimFixed(pe, precision);
       }
-      if ((notation === "auto" || notation === "suffix") && eVal < sciCutoffExp) {
-        var idx = Math.floor(eVal / 3);
-        if (idx >= 1 && idx < suffixes.length) {
-          var scaled = Math.pow(10, eVal - idx * 3);
-          return trimFixed(scaled, precision) + suffixes[idx];
-        }
-      }
+      var suffixed = formatSuffix(eVal, null);
+      if (suffixed !== null) return suffixed;
       if (notation === "hypere") return "E" + trimFixed(eVal, precision);
-      if (notation === "beaf") {
-        if (eVal < 0) return "{10, " + trimFixed(-eVal, precision) + "}⁻¹";
-        return "{10, " + trimFixed(eVal, precision) + "}";
-      }
       if (notation === "arrow") return "10{1}" + trimFixed(eVal, precision);
       if (eVal < 1e9) {
         var eFloor = Math.floor(eVal);
-        var m = Math.pow(10, eVal - eFloor);
-        if (m >= 9.999999999) { m = 1; eFloor++; }
-        return trimFixed(m, precision) + "e" + eFloor;
+        var r = roundMantissa(Math.pow(10, eVal - eFloor), eFloor, precision);
+        return r.mant + "e" + r.exp;
       }
       return "e" + formatPlain(eVal);
     }
@@ -206,8 +216,8 @@
       // 'prefixed': mantissa * F(intHeight) where mantissa = 10^frac
       var hInt = Math.floor(height);
       var hFrac = height - hInt;
-      var lead = Math.pow(10, hFrac);
-      return trimFixed(lead, precision) + "F" + hInt;
+      var rf = roundMantissa(Math.pow(10, hFrac), hInt, precision);
+      return rf.mant + "F" + rf.exp;
     }
 
     // Top of a finite-arrow value above tetration: { level, height } with the
@@ -451,22 +461,17 @@
     };
   }
 
-  var api = {
-    createFormatter: createFormatter,
-    format: MetaNum.format,
-    parseNotation: MetaNum.parseNotation,
-    DEFAULT_SUFFIXES: DEFAULT_SUFFIXES
-  };
-
   MetaNum.createFormatter = createFormatter;
 
   // Formatters by config object, so x.format(sameOptions) does not recompile.
   var formatterCache = typeof WeakMap === "function" ? new WeakMap() : null;
   var defaultFormatter = null;
+  var precisionConfigs = {}; // MetaNum.format(x, 2) is { precision: 2 }
   function formatterFor(config) {
     if (config === undefined || config === null) {
       return defaultFormatter || (defaultFormatter = createFormatter());
     }
+    if (typeof config === "number") config = precisionConfigs[config] || (precisionConfigs[config] = { precision: config });
     if (typeof config.format === "function" && typeof config.parse === "function") return config; // already a formatter
     var f = formatterCache && formatterCache.get(config);
     if (!f) {
@@ -491,6 +496,13 @@
   MetaNum.prototype.format = function (arg, small) {
     if (arg !== null && typeof arg === "object") return formatterFor(arg).format(this);
     return legacyFormat.call(this, arg, small);
+  };
+
+  var api = {
+    createFormatter: createFormatter,
+    format: MetaNum.format,
+    parseNotation: MetaNum.parseNotation,
+    DEFAULT_SUFFIXES: DEFAULT_SUFFIXES
   };
 
   if (typeof module !== "undefined" && module.exports) {

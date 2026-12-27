@@ -115,6 +115,11 @@
     if (m.isNaN()) return "NaN";
     if (m.isInfinite()) return m.isNegative() ? "-Infinity" : "Infinity";
 
+    // Below 1 the core holds the reciprocal, which was printed as if it were the value.
+    if (!m.isZero() && m.abs().lt(1)) {
+      return (m.isNegative() ? "-" : "") + "1/" + formatHierarchy(m.abs().rec(), options);
+    }
+
     var fnSym = hierarchy === "hh" ? "H" : hierarchy === "sgh" ? "g" : "f";
     var core = m.toCore();
     var ordExpr;
@@ -268,7 +273,13 @@
     if (raw === "NaN") return MetaNum.NaN;
     if (raw === "Infinity") return neg ? MetaNum.NEGATIVE_INFINITY : MetaNum.POSITIVE_INFINITY;
 
-    var m = raw.match(/^([fHg])_\{?([^()]+?)\}?\(([^)]+)\)$/);
+    if (/^1\s*\/\s*[fHg]_/.test(raw)) {
+      var inverse = parseHierarchy(raw.replace(/^1\s*\/\s*/, "")).rec();
+      return neg ? inverse.neg() : inverse;
+    }
+
+    // The argument is the last parenthesis; an ordinal may hold its own ("w^(10)").
+    var m = raw.match(/^([fHg])_\{?(.+?)\}?\(([^()]+)\)$/);
     if (!m) return MetaNum.NaN;
 
     var fnSym = m[1];
@@ -330,8 +341,11 @@
           }
         }
         if (row.length <= 1) return MetaNum.NaN;
-        if (row.length === 2 && row[1] === 1) {
+        // row is [count, 1's coefficient, ω's coefficient, ...], so ω is [1, 0, 1]
+        if (row.length === 3 && row[1] === 0 && row[2] === 1) {
           res = MetaNum.TEN.aperiote(argVal);
+        } else if (row.length === 3 && row[1] === 1 && row[2] === 1) {
+          res = MetaNum.TEN.expande(argVal);
         } else {
           res = MetaNum.fromCore(new MetaNum.Core([[argVal], row], 1, 0));
         }

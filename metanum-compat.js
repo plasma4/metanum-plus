@@ -109,6 +109,11 @@
         }
         if (this.layer === 1) return this.sign * Math.pow(10, this.mag - Math.floor(this.mag));
         return this.sign;
+      },
+      set: function (v) {
+        if (this.layer <= 2) this.fromMantissaExponent(v, this.e);
+        else if (Math.sign(v) === 0) this.fromComponents(0, 0, 0);
+        else this.fromComponents(Math.sign(v), this.layer, this.mag);
       }
     });
     define(P, "e", {
@@ -118,10 +123,11 @@
         if (this.layer === 1) return Math.floor(this.mag);
         if (this.layer === 2) return Math.floor(Math.sign(this.mag) * Math.pow(10, Math.abs(this.mag)));
         return this.mag * Number.POSITIVE_INFINITY;
-      }
+      },
+      set: function (v) { this.fromMantissaExponent(this.m, v); }
     });
-    define(P, "mantissa", { get: function () { return this.m; } });
-    define(P, "exponent", { get: function () { return this.e; } });
+    define(P, "mantissa", { get: function () { return this.m; }, set: function (v) { this.m = v; } });
+    define(P, "exponent", { get: function () { return this.e; }, set: function (v) { this.e = v; } });
 
     // ── Text ────────────────────────────────────────────────────────────────
     // break_eternity's formats for values in its range; MetaNum+'s exact text above it.
@@ -376,7 +382,10 @@
       var stepSize = 1e-3, changedOnce = false, previouslyRose = false;
       var result = slogInternalCritical(x, base);
       for (var i = 1; i < iterations; ++i) {
-        var back = result >= 0 ? tetrateCritical(base, result, D.ONE) : null;
+        // Just above 1 the search can step below 0, where base^^h is log(base^^(h + 1)).
+        // Stopping there kept the overshoot (slog(1.458, 1e500) was -0.0017, not 0.0003).
+        var back = result >= 0 ? tetrateCritical(base, result, D.ONE)
+          : result >= -1 ? tetrateCritical(base, result + 1, D.ONE).log(base) : null;
         if (back === null) break;
         var rose = back.gt(x);
         if (i > 1 && previouslyRose !== rose) changedOnce = true;
@@ -452,6 +461,13 @@
       return nativeIteratedlog.call(this, base, times);
     };
     D.iteratedlog = function (x, base, times, linear) { return d(x).iteratedlog(base, times, linear); };
+
+    // break_eternity's lambertw(principal); MetaNum's is lambertw(tolerance, principal).
+    var nativeLambertw = P.lambertw;
+    P.lambertw = function (tol, principal) {
+      return typeof tol === "boolean" ? nativeLambertw.call(this, undefined, tol) : nativeLambertw.call(this, tol, principal);
+    };
+    D.lambertw = function (x, tol, principal) { return d(x).lambertw(tol, principal); };
 
     P.pentate = P.pent = function (height) {
       return nativePentate.call(this, height === undefined ? 2 : height);

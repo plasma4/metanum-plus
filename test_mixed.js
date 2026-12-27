@@ -6344,10 +6344,29 @@ console.log("\n=== G10.62: iteratedlog ===");
   checkBool("G10.62 linear_sroot(1e100, 2) ~ 56.96", Math.abs(num(function () { return MetaNum("1e100").linear_sroot(2); }) - 56.9612484) < 1e-6, true);
   checkBool("G10.62 linear_sroot(1e10, 2) ~ 10", Math.abs(num(function () { return MetaNum("1e10").linear_sroot(2); }) - 10) < 1e-9, true);
   checkBool("G10.62 linear_sroot(ee20, 2) < ee20", MetaNum("ee20").linear_sroot(2).lt("ee20"), true);
+  // A value or count below 1 is stored as its reciprocal, and a negative one has a sign.
+  function near(name, got, want) { checkBool("G10.62 " + name, Math.abs(got - want) < 1e-9 * Math.max(1, Math.abs(want)), true); }
+  near("0.5.iteratedlog(1) == log10(0.5)", num(function () { return MetaNum(0.5).iteratedlog(1); }), Math.log10(0.5));
+  near("0.001.iteratedlog(1) == -3", num(function () { return MetaNum(0.001).iteratedlog(1); }), -3);
+  near("5.iteratedlog(0.5) == 5 / sqrt(10)", num(function () { return MetaNum(5).iteratedlog(0.5); }), 5 / Math.sqrt(10));
+  near("0.5.iteratedlog(0.75) == log10(0.75)", num(function () { return MetaNum(0.5).iteratedlog(0.75); }), Math.log10(0.75));
+  checkBool("G10.62 (-5).iteratedlog(1) is NaN", MetaNum(-5).iteratedlog(1).isNaN(), true);
+  // Bases up to e^(1/e) have fixed points: repeated logs settle on the upper one.
+  var fixed = num(function () { return MetaNum(3).iteratedlog(1.3, 100); });
+  near("3.iteratedlog(1.3, 100) is a fixed point of log base 1.3", Math.log(fixed) / Math.log(1.3), fixed);
+  near("3.iteratedlog(1.3, 101) is the same", num(function () { return MetaNum(3).iteratedlog(1.3, 101); }), fixed);
+  near("3.iteratedlog(1.3, 1e9) is the same", num(function () { return MetaNum(3).iteratedlog(1.3, 1e9); }), fixed);
+  // Counts above 100 take a shortcut; the answer is that of single steps.
+  [[10, 290], [2, 290], [1.3, 297]].forEach(function (c) {
+    var step = MetaNum(10).tetr(300);
+    for (var i = 0; i < c[1]; i++) step = step.logBase(c[0]);
+    checkBool("G10.62 (10^^300).iteratedlog(" + c + ") equals " + c[1] + " single logs", MetaNum(10).tetr(300).iteratedlog(c[0], c[1]).eq(step), true);
+  });
+  checkBool("G10.62 100.iteratedlog(1e6) is NaN (past 0)", MetaNum(100).iteratedlog(1e6).isNaN(), true);
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
-// G10.63 affordGeometricSeries with large resources
+// G10.63 affordGeometricSeries / affordArithmeticSeries with large resources
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G10.63: affordGeometricSeries ===");
 (function () {
@@ -6365,6 +6384,20 @@ console.log("\n=== G10.63: affordGeometricSeries ===");
   }
   checkBool("G10.63 afford(e1e6, 100, 1.15, 0) == 16475004", afford("e1e6", 100, 1.15, 0).toNumber(), 16475004);
   checkBool("G10.63 afford(50, 100, 1.15, 0) == 0 (unchanged)", afford(50, 100, 1.15, 0).toNumber(), 0);
+  // Counts past 2^53 cannot be checked one item at a time; the closed form is the answer (was NaN).
+  function rel(name, got, want) { got = got.log10().toNumber(); checkBool("G10.63 " + name, Math.abs(got - want) < 1e-9, true); }
+  rel("afford(e1e16, 10, 1.15, 0) ~ 1.6475e17", afford("e1e16", 10, 1.15, 0), Math.log10(1e16 / Math.log10(1.15)));
+  function affordA(r, p, a, own) { try { return MetaNum.affordArithmeticSeries(r, p, a, own); } catch (e) { return MetaNum.NaN; } }
+  rel("affordArithmeticSeries(1e40, 1, 2, 0) = 1e20", affordA("1e40", 1, 2, 0), 20);
+  rel("affordArithmeticSeries(1e32, 10, 2, 0) ~ 1e16", affordA(1e32, 10, 2, 0), 16);
+  rel("affordArithmeticSeries(1e500, 10, 7, 5) ~ sqrt(2e500/7)", affordA("1e500", 10, 7, 5), (500 + Math.log10(2 / 7)) / 2);
+  // Exact costs: 2 items from the 15th on cost 198 + 205 = 403.
+  checkBool("G10.63 affordArithmeticSeries(403, 100, 7, 14) == 2", affordA(403, 100, 7, 14).toNumber(), 2);
+  checkBool("G10.63 affordArithmeticSeries(402, 100, 7, 14) == 1", affordA(402, 100, 7, 14).toNumber(), 1);
+  checkBool("G10.63 affordArithmeticSeries(1e12, 1, 1000, 0) is the largest affordable count", (function () {
+    var n = affordA(1e12, 1, 1000, 0).toNumber(), cost = function (m) { return m + 500 * m * (m - 1); };
+    return cost(n) <= 1e12 && cost(n + 1) > 1e12;
+  })(), true);
 })();
 
 // ───────────────────────────────────────────────────────────────────────────

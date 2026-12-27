@@ -51,6 +51,16 @@ The file header lists everything; in short:
 
 ## Differences that remain
 
+- Not provided: `penta_log`, `linear_penta_root`, `excess_slog`, `increasingInverse`,
+  `ascensionPenalty`, `randomDecimalForTesting` and the `*_core` / `critical_*` internals. MetaNum's
+  own `pentate_log` and `pentate_root` cover the first two for whole heights (`pentate_root` is wrong for values above 1e16: W2 in the bug scan).
+- On values past layer 9e15 and on reciprocals of towers (`"ee-17"`), `sign`, `layer` and `mag` can be
+  read but writing them has no effect. `m`, `e`, `mantissa` and `exponent` can be set everywhere.
+- `slog` of values between 0 and 1 is linear (`0.5` gives -0.5, break_eternity -0.389), and so is
+  `pentate` with a fractional height.
+- `round(-0.5)` is 0 (break_eternity: -1).
+- `lambertw` of negative numbers and of values below about 1e-16 is wrong or throws on the main branch
+  (a core bug, E3 and E4 in [bug-scan-2026-12-26.md](bug-scan-2026-12-26.md)).
 - `x / 0` is `Infinity`; break_eternity gives `NaN`.
 - Bugs in some old break_eternity copies aren't copied: `floor` / `ceil` of negative
   non-integers truncating (DodecaDragons' and IMR's copies), `pow` of a negative base with a
@@ -87,7 +97,7 @@ The file header lists everything; in short:
 
 | file | minified | gzip |
 |---|---:|---:|
-| `dist/metanum-plus.min.js` (everything) | 251 KB | 77 KB |
+| `dist/metanum-plus.min.js` (everything) | 254 KB | 78 KB |
 | `dist/metanum-compat.min.js` | 13 KB | 5 KB |
 | break_eternity.js 2.2.2 (`break_eternity.min.js`) | 48 KB | 13 KB |
 | DodecaDragons' break_eternity copy (unminified) | 105 KB | 22 KB |

@@ -88,7 +88,7 @@ MetaNum+ isn't on npm, so either clone this repo or install it straight from Git
 npm install github:plasma4/metanum-plus
 ```
 
-In Node, `require("metanum-plus")` gives you the full class with every module attached (that's `index.js`), and `import MetaNum from "metanum-plus"` gives you the same thing as an ES module (from `dist/`). If you only want the core engine without the tiers, formatter, or anything else MetaNum+ adds, `require("metanum-plus/core")` gives you `metanum.js` on its own. From a clone, the same files work with relative paths (`require("./index.js")`, `require("./metanum.js")`).
+In Node, `require("metanum-plus")` gives you the full class with every module attached (that's `index.js`), and `import MetaNum from "metanum-plus"` gives you the same class as an ES module (`index.mjs`), so values from the two mix freely. If you only want the core engine without the tiers, formatter, or anything else MetaNum+ adds, `require("metanum-plus/core")` gives you `metanum.js` on its own. From a clone, the same files work with relative paths (`require("./index.js")`, `require("./metanum.js")`).
 
 Create numbers with `MetaNum(x)`, `new MetaNum(x)` or `MetaNum.from(x)` (all three are the same), where `x` can be a number, a string like `"1e500"` or `"F100"`, or another MetaNum.
 
@@ -96,9 +96,9 @@ Each module can also be loaded on its own by file name, like `require("metanum-p
 
 For the browser, there are single-file builds in `dist/` (rebuild them with `npm run build`):
 
-- `dist/metanum-plus.min.js` (~251 KB, ~77 KB gzipped) is a plain `<script>` that sets a global `MetaNum`. It also works with Node's `require`.
-- `dist/metanum-plus.min.mjs` (~251 KB) is the ES module version, for `<script type="module">` or `import`.
-- `dist/metanum-plus.js` and `dist/metanum-plus.mjs` (~540–565 KB) are the same two builds without minifying, which is nicer for debugging.
+- `dist/metanum-plus.min.js` (~254 KB, ~78 KB gzipped) is a plain `<script>` that sets a global `MetaNum`. It also works with Node's `require`.
+- `dist/metanum-plus.min.mjs` (~255 KB) is the ES module version, for `<script type="module">`. It is a self-contained copy, so don't mix its values with ones from `"metanum-plus"`.
+- `dist/metanum-plus.js` and `dist/metanum-plus.mjs` (~550–570 KB) are the same two builds without minifying, which is nicer for debugging.
 - `dist/metanum-compat.min.js` (~13 KB) is the break_eternity.js compatibility layer; see [Replacing break_eternity.js](#replacing-break_eternityjs).
 
 ### Browser (`<script>`)
@@ -175,6 +175,7 @@ In Node, `require("metanum-plus/compat")` returns the same class. Loading it cha
 - `docs/metanum-base-README.md`: The base MetaNum README (core API and notation reference).
 - `test_subunit.js`, `test_exact.js`: Sub-unit arithmetic truths for both classes, and exact save / format checks.
 - `test_compat.js`: break_eternity.js text and game paths in MetaNum+, then the compatibility layer.
+- `test_bugscan.js`: regressions from the December 2026 bug scan.
 - `test_properties.js`: Rules over generated value families for core and MetaNum+ ([docs/property-tests.md](docs/property-tests.md)).
 - `test_fuzz.js`: Randomized pairs of edge and random values, core vs MetaNum+, and scorer checks ([docs/fuzzing.md](docs/fuzzing.md)).
 

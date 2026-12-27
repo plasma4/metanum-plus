@@ -55,55 +55,21 @@ async function buildAll() {
   });
 
   // ES Module (<script type="module"> / import MetaNum from './dist/metanum-plus.mjs')
-  const esmEntry = path.join(distDir, "_esm-entry.tmp.js");
-  fs.writeFileSync(
-    esmEntry,
-    [
-      'const MetaNum = require("../index.js");',
-      "export default MetaNum;",
-      "export {",
-      "  MetaNum,",
-      "};",
-      "export const Core = MetaNum.Core;",
-      "export const createScorer = MetaNum.createScorer;",
-      "export const createDefaultScorer = MetaNum.createDefaultScorer;",
-      "export const createFormatter = MetaNum.createFormatter;",
-      "export const parseNotation = MetaNum.parseNotation;",
-      "export const toCanonicalString = MetaNum.toCanonicalString;",
-      "export const fromCanonicalString = MetaNum.fromCanonicalString;",
-      "export const toBinary = MetaNum.toBinary;",
-      "export const fromBinary = MetaNum.fromBinary;",
-      "export const toBase64 = MetaNum.toBase64;",
-      "export const fromBase64 = MetaNum.fromBase64;",
-      "export const formatHierarchy = MetaNum.formatHierarchy;",
-      "export const parseHierarchy = MetaNum.parseHierarchy;",
-      "export const maximize = MetaNum.maximize;",
-      "export const hereditaryOrdinal = MetaNum.hereditaryOrdinal;",
-      "export const toRank = MetaNum.toRank;",
-      "export const megaLog = MetaNum.megaLog;",
-      "export const megaRoot = MetaNum.megaRoot;",
-      "export const megaLevel = MetaNum.megaLevel;"
-    ].join("\n")
-  );
+  const esmEntry = path.join(rootDir, "index.mjs");
+  await esbuild.build({
+    ...common,
+    entryPoints: [esmEntry],
+    format: "esm",
+    outfile: path.join(distDir, "metanum-plus.mjs")
+  });
 
-  try {
-    await esbuild.build({
-      ...common,
-      entryPoints: [esmEntry],
-      format: "esm",
-      outfile: path.join(distDir, "metanum-plus.mjs")
-    });
-
-    await esbuild.build({
-      ...common,
-      entryPoints: [esmEntry],
-      format: "esm",
-      minify: true,
-      outfile: path.join(distDir, "metanum-plus.min.mjs")
-    });
-  } finally {
-    fs.unlinkSync(esmEntry);
-  }
+  await esbuild.build({
+    ...common,
+    entryPoints: [esmEntry],
+    format: "esm",
+    minify: true,
+    outfile: path.join(distDir, "metanum-plus.min.mjs")
+  });
 
   // break_eternity.js compatibility layer: a separate <script> loaded after
   // metanum-plus.min.js (sets window.Decimal). Not bundled: it uses the MetaNum global.

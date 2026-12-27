@@ -241,7 +241,7 @@
   // thrown error). Anything else, or anything that would not come out in normal
   // form, returns null and goes the long way.
   var GAME_E_REPEAT = /^(-?)(e+)(-?\d+(?:\.\d*)?(?:e[-+]?\d+)?)$/;
-  var GAME_E_COUNT = /^(-?)\(e\^(\d+)\)(-?\d+(?:\.\d*)?(?:e[-+]?\d+)?)$/;
+  var GAME_E_COUNT = /^(-?)\(e\^(\d+(?:\.\d+)?(?:e\+?\d+)?)\)(-?\d+(?:\.\d*)?(?:e[-+]?\d+)?)$/;
   var GAME_SCI = /^(-?)(\d+(?:\.\d*)?|\.\d+)[eE]([-+]?\d+)$/;
   function readGameNumber(t) {
     var c = t.charCodeAt(0);
@@ -269,7 +269,7 @@
       if (m === null) return null;
       var k = Number(m[2]);
       mag = Number(m[3]);
-      if (!isFinite(mag) || !(k >= 1 && k <= MAX_SAFE_INTEGER)) return null;
+      if (!isFinite(mag) || !(k >= 1 && isFinite(k) && k === Math.floor(k))) return null; // k may pass 2^53: "(e^1e+21)5"
       if (mag < 0 && k > 1) { // "(e^7)-5" = 1/(e^7)5, as with the repeated E's
         var recip = normalizeFlat(1, k, -mag).rec();
         return neg ? recip.neg() : recip;
@@ -283,6 +283,12 @@
       if (m === null) return null;
       var e = Number(m[3]);
       if (e > -300 && e < 300) return null;
+      // Near the ends of the double range the text can still be a double; going through
+      // log10 there lost up to 13 digits (9.4e-306 came back 1e-14 off).
+      if (e > -340 && e < 310) {
+        var inRange = Math.abs(Number(t));
+        if (inRange >= 1e-308 && inRange < Infinity) return null;
+      }
       var mant = Number(m[2]);
       if (!(mant > 0) || !isFinite(mant) || !isFinite(e) || Math.abs(e) > MAX_SAFE_INTEGER) return null;
       return normalizeFlat(neg ? -1 : 1, 1, e + Math.log10(mant));
@@ -298,8 +304,16 @@
     return new MetaNum(0, sign, eLayer, mag, null, _INTERNAL);
   }
 
+  // A Tier-1 value lives in `inner`. sign, eLayer and mag are there for code that reads
+  // the fields (break_eternity's layout): a plain tower 10^…^m keeps its real layer, and
+  // its reciprocal has a negative mag; anything taller has eLayer Infinity.
   function makeTier1(core) {
-    return new MetaNum(1, core.sign, Infinity, 0, core, _INTERNAL);
+    var sign = core.sign < 0 ? -1 : 1, eLayer = Infinity, mag = 0;
+    if (core.layer === 0 && core.array.length === 1 && core.array[0].length === 2) {
+      eLayer = core.array[0][1];
+      mag = core.sign === 2 || core.sign === -2 ? -core.array[0][0] : core.array[0][0];
+    }
+    return new MetaNum(1, sign, eLayer, mag, core, _INTERNAL);
   }
 
   var _INTERNAL = {};
@@ -395,6 +409,13 @@
     return h;
   }
 
+  // |x| below 1e-308 is held by its exponent. The largest such doubles have
+  // log10 = -308 exactly after rounding; they are 1e-308, the smallest plain value.
+  function tinyFlat(sgn, mag) {
+    var l = Math.log10(mag);
+    return l >= -308 ? makeFlat(sgn, 0, 1e-308) : makeFlat(sgn, 1, l);
+  }
+
   function normalizeFlat(sign, eLayer, mag) {
     if (isNaN(sign) || isNaN(mag) || isNaN(eLayer)) return T_NAN;
     if (sign === 0 || (eLayer === 0 && mag === 0)) return T_ZERO;
@@ -409,9 +430,8 @@
         sgn = -sgn;
       }
       if (mag === 0) return T_ZERO;
-      if (mag > MAX_SAFE_INTEGER || mag < 1e-308) {
-        return makeFlat(sgn, 1, Math.log10(mag));
-      }
+      if (mag > MAX_SAFE_INTEGER) return makeFlat(sgn, 1, Math.log10(mag));
+      if (mag < 1e-308) return tinyFlat(sgn, mag);
       return makeFlat(sgn, 0, mag);
     }
     while (eLayer > 1 && mag < MAX_E) {
@@ -515,6 +535,17 @@
     return new CoreMetaNum([[t.mag, t.eLayer]], t.sign, 0);
   }
 
+  // An argument for a core method. Text is read here, because the core reads fewer
+  // spellings (it takes "(e^7)1234" as 0). A plain value below 1 goes as a number: some
+  // core methods read a MetaNum object below 1 as its stored reciprocal
+  // (expande(MetaNum(0.5)) was expande(2)). Options and other objects pass through.
+  function toCoreArg(a) {
+    if (typeof a === "string") a = MetaNum.fromString(a);
+    if (!(a instanceof MetaNum)) return a;
+    if (a.tier === 0 && a.eLayer === 0 && a.mag < 1 && a.sign !== 0) return a.sign * a.mag;
+    return toCore(a);
+  }
+
   function coerce(x) {
     if (x instanceof MetaNum) return x;
     if (typeof x === "number") {
@@ -525,7 +556,7 @@
         if (ax >= 1e-308 && ax <= MAX_SAFE_INTEGER) {
           return makeFlat(sgn, 0, ax);
         }
-        return makeFlat(sgn, 1, Math.log10(ax));
+        return ax < 1 ? tinyFlat(sgn, ax) : makeFlat(sgn, 1, Math.log10(ax));
       }
       if (isNaN(x)) return T_NAN;
       return x < 0 ? T_NEG_INF : T_POS_INF;
@@ -576,6 +607,11 @@
     return t.inner.sign === 2 || t.inner.sign === -2;
   }
 
+  // Nonzero and below 1e-308 in size, so not a plain double.
+  function isTiny(t) {
+    return isSubUnit(t) && !(t.tier === 0 && t.eLayer === 0);
+  }
+
   class MetaNum {
     constructor(input, input2, input3, input4, input5, tag) {
       if (tag === _INTERNAL) {
@@ -606,6 +642,7 @@
             this.eLayer = 0; this.mag = ax;
           } else {
             this.eLayer = 1; this.mag = Math.log10(ax);
+            if (this.mag === -308) { this.eLayer = 0; this.mag = 1e-308; } // see tinyFlat
           }
         } else if (isNaN(input)) {
           this.sign = NaN; this.eLayer = 0; this.mag = NaN;
@@ -680,7 +717,9 @@
     static fromBeaf(s) { return fromCore(Parse ? Parse.readBeaf(s) : CoreMetaNum.fromBeaf(s)); }
     static fromHyperE(s) { return fromCore(Parse ? Parse.readHyperE(s) : CoreMetaNum.fromHyperE(s)); }
 
+    // A negative mag from layer 2 up is break_eternity's reciprocal: (1, 3, -20) is 1/eee20.
     static fromComponents(sign, layer, mag) {
+      if (layer >= 2 && mag < 0 && isFinite(mag) && sign !== 0) return normalizeFlat(sign, layer, -mag).rec();
       return normalizeFlat(sign, layer, mag);
     }
 
@@ -1125,7 +1164,13 @@
       return this.log10().mul(LOG2_10);
     }
 
-    logBase(base) { return this.log10().div(coerce(base).log10()); }
+    // No real logarithm for base 0, base 1 or a missing base: NaN, as in the core.
+    logBase(base) {
+      if (base === undefined) return T_NAN;
+      var lb = coerce(base).log10();
+      if (lb.sign === 0 || (lb.sign === -1 && lb.mag === Infinity)) return T_NAN;
+      return this.log10().div(lb);
+    }
     log(base) { return this.logBase(base); }
     logarithm(base) { return this.logBase(base); }
 
@@ -1148,7 +1193,14 @@
       return fromCore(CoreMetaNum.TEN.pow(this.inner));
     }
 
-    exp() { return this.mul(LOG10_E).pow10(); }
+    exp() {
+      if (this.tier === 0 && this.eLayer === 0) {
+        // x·log10(e) rounds before the power, about 3 ulp on average
+        var ev = Math.exp(this.sign * this.mag);
+        if (ev >= 1e-308 && ev <= MAX_SAFE_INTEGER) return makeFlat(1, 0, ev);
+      }
+      return this.mul(LOG10_E).pow10();
+    }
     exponential() { return this.exp(); }
 
     pow(other) {
@@ -1162,7 +1214,8 @@
             var pv = Math.pow(this.mag, other);
             if (isFinite(pv) && pv >= 1e-308 && pv <= MAX_SAFE_INTEGER) return makeFlat(1, 0, pv);
           } else if (this.eLayer === 1) {
-            return normalizeFlat(1, 1, this.mag * other);
+            var pe = this.mag * other;
+            if (isFinite(pe)) return normalizeFlat(1, 1, pe); // otherwise the exponent itself needs an E
           }
         }
       }
@@ -1192,7 +1245,9 @@
     pow_base(base) { return coerce(base).pow(this); }
     sqr() { return this.mul(this); }
     square() { return this.mul(this); }
-    cube() { return this.pow(3); }
+    // x.cube() is x^3 (break_eternity). With an argument it is the core's short name for
+    // cuboiter, x{ω^ω·2}y.
+    cube(y) { return y === undefined ? this.pow(3) : this.cuboiter(y); }
     sqrt() { return this.pow(0.5); }
     squareRoot() { return this.sqrt(); }
     cbrt() { return this.sign < 0 ? this.abs().pow(1 / 3).neg() : this.pow(1 / 3); }
@@ -1245,7 +1300,7 @@
         if (this.eLayer === 1 && this.mag < 0) return T_ZERO;
         return this;
       }
-      return fromCore(this.inner.trunc());
+      return this.inner.sign < 0 ? this.ceil() : this.floor(); // the core has no trunc
     }
 
     mod(other) {
@@ -1261,30 +1316,37 @@
     modular(other) { return this.mod(other); }
 
     // ── BreakEternity Trig & Hyperbolic Parity ────────────────────────────
+    // Below 1e-308 (E-form or a reciprocal tower) x is its own sine, tangent, ... and
+    // the cosines are 1. Values past the double range are the other non-plain case.
     sin() {
       if (this.isNaN() || this.isInfinite()) return T_NAN;
+      if (isTiny(this)) return this;
       if (this.tier === 0 && this.eLayer === 0) return coerce(Math.sin(this.toNumber()));
       return T_ZERO;
     }
     cos() {
       if (this.isNaN() || this.isInfinite()) return T_NAN;
+      if (isTiny(this)) return T_ONE;
       if (this.tier === 0 && this.eLayer === 0) return coerce(Math.cos(this.toNumber()));
       return T_ZERO;
     }
     tan() {
       if (this.isNaN() || this.isInfinite()) return T_NAN;
+      if (isTiny(this)) return this;
       if (this.tier === 0 && this.eLayer === 0) return coerce(Math.tan(this.toNumber()));
       return T_ZERO;
     }
-    asin() { return coerce(Math.asin(this.toNumber())); }
+    asin() { return isTiny(this) ? this : coerce(Math.asin(this.toNumber())); }
     acos() { return coerce(Math.acos(this.toNumber())); }
     atan() {
       if (this.isNaN()) return T_NAN;
+      if (isTiny(this)) return this;
       if (this.tier === 0 && this.eLayer === 0) return coerce(Math.atan(this.toNumber()));
       return coerce(this.sgn() * (Math.PI / 2));
     }
     sinh() {
       if (this.isNaN()) return T_NAN;
+      if (isTiny(this)) return this;
       if (this.tier === 0 && this.eLayer === 0 && this.mag < 700) return coerce(Math.sinh(this.toNumber()));
       // Asymptotic: sinh(x) ≈ sgn(x) * 0.5 * e^|x|
       var res = this.abs().exp().mul(0.5);
@@ -1292,16 +1354,19 @@
     }
     cosh() {
       if (this.isNaN()) return T_NAN;
+      if (isTiny(this)) return T_ONE;
       if (this.tier === 0 && this.eLayer === 0 && this.mag < 700) return coerce(Math.cosh(this.toNumber()));
       return this.abs().exp().mul(0.5);
     }
     tanh() {
       if (this.isNaN()) return T_NAN;
+      if (isTiny(this)) return this;
       if (this.tier === 0 && this.eLayer === 0 && this.mag < 20) return coerce(Math.tanh(this.toNumber()));
       return coerce(this.sgn());
     }
     asinh() {
       if (this.isNaN()) return T_NAN;
+      if (isTiny(this)) return this;
       if (this.tier === 0 && this.eLayer === 0 && this.mag < 1e150) return coerce(Math.asinh(this.toNumber()));
       var res = this.abs().ln().add(LN2);
       return this.isNegative() ? res.neg() : res;
@@ -1311,7 +1376,7 @@
       if (this.tier === 0 && this.eLayer === 0 && this.mag < 1e150) return coerce(Math.acosh(this.toNumber()));
       return this.ln().add(LN2);
     }
-    atanh() { return coerce(Math.atanh(this.toNumber())); }
+    atanh() { return isTiny(this) ? this : coerce(Math.atanh(this.toNumber())); }
 
     // ── Conversions ───────────────────────────────────────────────────────
     toNumber() {
@@ -1422,20 +1487,20 @@
       }
       var fn = toCore(self).arrow(toCore(lev));
       return function (y) {
-        return fromCore(fn(toCore(coerce(y))));
+        return fromCore(fn(toCoreArg(coerce(y))));
       };
     }
 
     aperiote(y) {
       var oy = coerce(y);
       if (this.eq(1) && !oy.isNaN() && !oy.isNegative()) return T_ONE;
-      return fromCore(toCore(this).aperiote(toCore(oy)));
+      return fromCore(toCore(this).aperiote(toCoreArg(oy)));
     }
 
     expande(y) {
       var oy = coerce(y);
       if (this.eq(1) && !oy.isNaN() && !oy.isNegative()) return T_ONE;
-      var raw = fromCore(toCore(this).expande(toCore(oy)));
+      var raw = fromCore(toCore(this).expande(toCoreArg(oy)));
       // K01 guard: upstream expande(4, 2.5) collapses to 10; fall back to successor iteration
       if (this.gt(2) && oy.gt(1) && !oy.isInteger() && raw.lte(10)) {
         var m = Math.floor(oy.toNumber());
@@ -1451,10 +1516,10 @@
       var oy = coerce(y);
       if (this.eq(1) && !oy.isNaN() && !oy.isNegative()) return T_ONE;
       // K02 guard: fractional base in (2, 3) overflows call stack in upstream _hyperopFromOrdinalRaw
-      if (!this.isInteger() && this.gt(2) && this.lt(3)) {
-        return fromCore(toCore(this.ceil()).megote(toCore(oy)));
+      if (!this.isInteger() && this.gt(2) && this.lt(3) && !oy.eq(1)) {
+        return fromCore(toCore(this.ceil()).megote(toCoreArg(oy)));
       }
-      return fromCore(toCore(this).megote(toCore(oy)));
+      return fromCore(toCore(this).megote(toCoreArg(oy)));
     }
 
     epsilonate(y) {
@@ -1475,16 +1540,16 @@
         }
         return fromCore(new CoreMetaNum([[10 + t * 100], level.slice()], 1, 0));
       }
-      return fromCore(toCore(this).epsilonate(toCore(oy)));
+      return fromCore(toCore(this).epsilonate(toCoreArg(oy)));
     }
 
     // Same as the core hyper_log, except that a NaN from base 10 at a whole arrow level is
     // retried through the arrow coordinate (_arrowLogFallback). Diagnostics objects pass through.
     hyper_log(base) {
       var self = this;
-      var inner = toCore(self).hyper_log(base instanceof MetaNum ? toCore(base) : base);
+      var inner = toCore(self).hyper_log(toCoreArg(base));
       return function (arrows, options) {
-        var res = wrapResult(inner(arrows instanceof MetaNum ? toCore(arrows) : arrows, options));
+        var res = wrapResult(inner(toCoreArg(arrows), options));
         if (res instanceof MetaNum && res.isNaN()) {
           var alt = _arrowLogFallback(self, base, arrows);
           if (alt !== null) return alt;
@@ -1500,28 +1565,31 @@
     if (typeof val === "function") {
       return function () {
         var coreArgs = new Array(arguments.length);
-        for (var i = 0; i < arguments.length; i++) {
-          var a = arguments[i];
-          coreArgs[i] = a instanceof MetaNum ? toCore(a) : a;
-        }
+        for (var i = 0; i < arguments.length; i++) coreArgs[i] = toCoreArg(arguments[i]);
         return wrapResult(val.apply(this, coreArgs));
       };
     }
     return val;
   }
 
+  // Methods and statics whose arguments are text, digits or options, not numbers.
+  var TAKES_TEXT = /^(?:to(?:Exact)?String|toStringWithDecimalPlaces|toJSON|toHyperE|toBeaf|toExponential|toFixed|toPrecision|format|from[A-Z]\w*|config|set|clone|getCantorLevel|_\w*)$/;
+
   // Auto-forward all remaining ~420 prototype methods from CoreMetaNum
+  var forwardedMethods = Object.create(null);
   var coreProtoKeys = Object.keys(CoreMetaNum.prototype);
   for (var ki = 0; ki < coreProtoKeys.length; ki++) {
     var key = coreProtoKeys[ki];
     if (key === "constructor" || key in MetaNum.prototype) continue;
+    forwardedMethods[key] = true;
     (function (methodName) {
+      var raw = TAKES_TEXT.test(methodName);
       MetaNum.prototype[methodName] = function () {
         var coreSelf = toCore(this);
         var coreArgs = new Array(arguments.length);
         for (var j = 0; j < arguments.length; j++) {
           var a = arguments[j];
-          coreArgs[j] = a instanceof MetaNum ? toCore(a) : a;
+          coreArgs[j] = !raw ? toCoreArg(a) : a instanceof MetaNum ? toCore(a) : a;
         }
         return wrapResult(coreSelf[methodName].apply(coreSelf, coreArgs));
       };
@@ -1560,23 +1628,35 @@
     } else if (typeof sv === "function") {
       forwardedStatics[sk] = true;
       (function (staticName) {
+        var raw = TAKES_TEXT.test(staticName);
         MetaNum[staticName] = function () {
           var coreArgs = new Array(arguments.length);
           for (var j = 0; j < arguments.length; j++) {
             var a = arguments[j];
-            coreArgs[j] = a instanceof MetaNum ? toCore(a) : a;
+            coreArgs[j] = !raw ? toCoreArg(a) : a instanceof MetaNum ? toCore(a) : a;
           }
           return wrapResult(CoreMetaNum[staticName].apply(CoreMetaNum, coreArgs));
         };
       })(sk);
     } else {
-      MetaNum[sk] = sv;
+      // maxRows, maxCols, serializeMode, debug: the core reads its own copy, so setting
+      // MetaNum.maxRows has to reach it.
+      (function (name) {
+        Object.defineProperty(MetaNum, name, {
+          get: function () { return CoreMetaNum[name]; },
+          set: function (v) { CoreMetaNum[name] = v; },
+          enumerable: true, configurable: true
+        });
+      })(sk);
     }
   }
+  MetaNum.config = MetaNum.set = function (options) {
+    CoreMetaNum.config(options);
+    return MetaNum.prototype.constructor;
+  };
 
   MetaNum.hyper_log = function (x, base, arrows, options) {
-    var res = wrapResult(CoreMetaNum.hyper_log(x instanceof MetaNum ? toCore(x) : x,
-      base instanceof MetaNum ? toCore(base) : base, arrows instanceof MetaNum ? toCore(arrows) : arrows, options));
+    var res = wrapResult(CoreMetaNum.hyper_log(toCoreArg(x), toCoreArg(base), toCoreArg(arrows), options));
     if (res instanceof MetaNum && res.isNaN()) {
       var alt = _arrowLogFallback(coerce(x), base, arrows);
       if (alt !== null) return alt;
@@ -1628,7 +1708,7 @@
   function iteratedLog(x, base, times) {
     var n = plainNumber(times);
     if (isNaN(n) || x.isNaN()) return T_NAN;
-    if (n < 0) return fromCore(toCore(x).iteratedlog(toCore(coerce(times))));
+    if (n < 0) return T_POS_INF; // as in the core
     if (n === 0) return x;
     var ten = isBaseTen(base);
     var whole = Math.floor(n), rest = n - whole;
@@ -1641,12 +1721,13 @@
         whole -= drop;
       }
     }
-    if (whole > ITERATED_LOG_LOOP_MAX && !cur.isNaN() && cur.gt(T_ONE)) {
-      // A tower too tall to unwind one log at a time (Tier 1 only).
-      var b = ten ? T_TEN : coerce(base);
-      return towerAt(b, cur.slog(b).sub(whole + rest));
+    if (whole > ITERATED_LOG_LOOP_MAX) {
+      // Tier 1 (base 10) or another base: the core removes the E's together and stops
+      // at a base's fixed point.
+      cur = fromCore(toCore(cur).iteratedlog(ten ? 10 : toCoreArg(coerce(base)), whole));
+      whole = 0;
     }
-    var bLog = ten ? null : coerce(base).log10();
+    var bLog = ten || whole === 0 ? null : coerce(base).log10();
     while (whole > 0 && !cur.isNaN()) {
       cur = ten ? cur.log10() : cur.log10().div(bLog);
       whole--;
@@ -1719,7 +1800,7 @@
   var coreSlog = MetaNum.prototype.slog;
   MetaNum.prototype.slog = function (base) {
     if (this.tier === 0 && this.sign === 1 && isFinite(this.mag) && isBaseTen(base) &&
-        (this.eLayer > 0 || this.mag >= 1)) {
+        (this.eLayer > 0 ? this.mag >= 0 : this.mag >= 1)) { // a negative mag is a value below 1
       var r = this.eLayer;
       var v = this.mag;
       if (r === 0) {
@@ -1814,18 +1895,32 @@
     // "function (x, y) { return new MetaNum(x).name(y); }", or with
     // "(x instanceof MetaNum ? x : new MetaNum(x))" as the receiver.
     var forwardRe = /^function\s*\(([\w\s,]*)\)\s*\{\s*return (?:new MetaNum\((\w+)\)|\((\w+) instanceof MetaNum \? \w+ : new MetaNum\(\w+\)\))\.(\w+)\(([\w\s,]*)\);?\s*\}$/;
+    // The ordinal levels call the engine directly: megote, mego and h101 are one function
+    // "function (x, y) { return Q._hyperopFromOrdinal(x, y, [1,0,1]); }". The method they
+    // stand for is the longest of its names.
+    var ordinalRe = /^function\s*\(x, y\)\s*\{\s*return Q\._hyperopFromOrdinal\(x, y, \[[\d,\s]*\]\);?\s*\}$/;
     var keys = Object.keys(forwardedStatics);
     for (var i = 0; i < keys.length; i++) {
       var name = keys[i];
-      var m = forwardRe.exec(Function.prototype.toString.call(CoreMetaNum[name]));
+      var body = Function.prototype.toString.call(CoreMetaNum[name]);
+      var m = forwardRe.exec(body);
+      if (!m && ordinalRe.test(body)) {
+        var full = keys.filter(function (k) { return CoreMetaNum[k] === CoreMetaNum[name]; })
+          .sort(function (p, q) { return q.length - p.length; })[0];
+        m = [body, "x, y", "x", undefined, full, "y"];
+      }
       if (!m || !(m[4] in MetaNum.prototype)) continue;
+      // The body also says which method a short name stands for: mego → megote. The
+      // instance alias takes that method too, so it gets this class's version of it
+      // (x.mego(3) overflowed the stack where x.megote(3) does not).
+      if (name !== m[4] && forwardedMethods[name]) MetaNum.prototype[name] = MetaNum.prototype[m[4]];
       var params = m[1].split(",").map(function (s) { return s.trim(); }).filter(Boolean);
       var args = m[5].split(",").map(function (s) { return s.trim(); }).filter(Boolean);
       // The first parameter is the receiver and the rest are passed on in order.
       if (params.length === 0 || (m[2] || m[3]) !== params[0] || args.join(",") !== params.slice(1).join(",")) continue;
-      (function (methodName, arity) {
-        var method = MetaNum.prototype[methodName];
-        MetaNum[methodName] = arity === 1
+      (function (name, methodName, arity) {
+        var method = MetaNum.prototype[name in MetaNum.prototype ? name : methodName];
+        MetaNum[name] = arity === 1
           ? function (x) { return method.call(coerce(x)); }
           : arity === 2
             ? function (x, y) { return method.call(coerce(x), y); }
@@ -1834,7 +1929,7 @@
                 for (var j = 1; j < arguments.length; j++) rest[j - 1] = arguments[j];
                 return method.apply(coerce(x), rest);
               };
-      })(m[4], params.length);
+      })(name, m[4], params.length);
     }
   })();
 
@@ -2101,10 +2196,11 @@
   /**
    * R-space rank and mega-inverses (formerly metanum-inverse.js).
    *
-   * Maps any finite `MetaNum` into a continuous, strictly monotone Float64
-   * coordinate `toRank(x)` across all regimes (sub-unit -> plain -> E -> EE ->
-   * F -> G -> finite arrows -> ordinal rows -> layer >= 1), then uses a single
-   * bracketed secant/bisection solver in R-space for:
+   * Maps any finite `MetaNum` to a Float64 coordinate `toRank(x)` that grows with x
+   * across all regimes (sub-unit -> plain -> E -> EE -> F -> G -> finite arrows ->
+   * ordinal rows -> layer >= 1). From G up it is an estimate that can order close
+   * neighbours wrongly; compare with cmp(), not with ranks. A single
+   * bracketed secant/bisection solver uses it to choose steps for:
    *   - `megaLog(target, base, level)`   : solves base{level}y = target for y
    *   - `megaRoot(target, height, level)`: solves x{level}height = target for x
    *   - `megaLevel(target, base, height)`: solves base{L}height = target for L
@@ -2159,7 +2255,7 @@
     }
 
     /**
-     * Order-preserving continuous coordinate R(x) in (-Infinity, +Infinity).
+     * Coordinate R(x) in (-Infinity, +Infinity), increasing up to the estimate above.
      */
     function toRank(x) {
       var m = MetaNum.fromValue_noAlloc(x);
@@ -2192,7 +2288,7 @@
       var fHi = evalFn(hi);
       var cHi = fHi.cmp(target);
       var expand = 0;
-      while (cHi < 0 && expand < 40) {
+      while (cHi < 0 && expand < 60) {
         lo = hi;
         fLo = fHi;
         hi = hi * 2 + 1;
@@ -2226,7 +2322,7 @@
         var fMid = evalFn(mid);
         var cMid = fMid.cmp(target);
         if (cMid === 0) return MetaNum.from(mid);
-        if (cMid < 0) {
+        if (cMid < 0 || fMid.isNaN()) { // NaN: below the operation's domain
           lo = mid;
           rLo = toRank(fMid);
         } else {
@@ -2266,9 +2362,11 @@
         if (level === 1) return t.logBase(b);
       }
       var op = makeForwardOp(b, level);
+      // The named ordinal levels start at height 1 (b{α}1 = b); below it they are undefined.
+      var lowest = typeof level === "string" && isNaN(Number(level)) ? 1 : 0;
       var tol = (opts && opts.tol) || 1e-12;
       var maxIter = (opts && opts.maxIter) || 64;
-      return solveIncreasing(op, t, 0, 10, maxIter, tol);
+      return solveIncreasing(op, t, lowest, 10, maxIter, tol);
     }
 
     /**
@@ -2386,6 +2484,7 @@
     if (key === "length" || key === "name" || key === "prototype") return;
     Object.defineProperty(MetaNumExport, key, Object.getOwnPropertyDescriptor(MetaNumClass, key));
   });
+  MetaNumExport["default"] = MetaNumExport.MetaNum = MetaNumExport;
   MetaNumExport.TierNum = MetaNumExport; // backwards-compat alias
 
   if (typeof module !== "undefined" && module.exports) {
