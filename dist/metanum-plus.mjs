@@ -556,6 +556,18 @@ var require_format_metanum = __commonJS({
       return "!" + regularFormat(2, precision) + "Aa" + formatR0Arg(n, precision);
     }
     __name(formatAaCascade, "formatAaCascade");
+    function formatNegativeExponent(mag) {
+      let whole = Math.round(mag);
+      if (Math.abs(mag - whole) <= Math.max(1e-12, mag * 45e-17)) mag = whole;
+      let e = Math.ceil(mag);
+      let mantissa = regularFormat(Math.pow(10, e - mag), sciMantissaPrecision(e));
+      if (Number(mantissa) >= 10) {
+        e -= 1;
+        mantissa = regularFormat(1, sciMantissaPrecision(e));
+      }
+      return mantissa + "E-" + commaFormat(e);
+    }
+    __name(formatNegativeExponent, "formatNegativeExponent");
     function formatCore(num, precision = 3, small = false) {
       if (MetaNum2.isNaN(num)) return "NaN";
       let sciSigDigits = FORMAT_OPTIONS2.sciSignificantDigits;
@@ -585,23 +597,7 @@ var require_format_metanum = __commonJS({
             recipFmt.sign = recipFmt.sign === 2 ? 1 : -1;
             var prefix = num.sign === -2 ? "-" : "";
             var mag = recipFmt.log10();
-            if (mag.array.length === 1 && mag.array[0].length <= 2) {
-              var magNum = mag.toNumber();
-              if (isFinite(magNum) && magNum > 0) {
-                var frac = magNum - Math.floor(magNum);
-                var mant = Math.pow(10, frac);
-                var expPart = Math.floor(magNum);
-                if (mant < 1) {
-                  mant *= 10;
-                  expPart -= 1;
-                }
-                if (mant >= 9.999999999999998) {
-                  mant = 1;
-                  expPart += 1;
-                }
-                return prefix + regularFormat(mant, sciMantissaPrecision(expPart)) + "E-" + commaFormat(expPart);
-              }
-            }
+            if (mag.lte(MetaNum2.MAX_SAFE_INTEGER)) return prefix + formatNegativeExponent(mag.toNumber());
             var recipStr = format2(recipFmt, precision, small);
             var magStr = recipStr;
             var eRun = recipStr.match(/^(E+)(.*)$/);
@@ -611,8 +607,7 @@ var require_format_metanum = __commonJS({
               if (eRun[1].length >= 2) {
                 magStr = eRun[1].slice(0, -1) + restStr;
               } else if (eRun[1].length === 1) {
-                var betaPart = restStr.replace(/^\d(?:\.\d+)?(?=[A-Z])/, "");
-                if (/^[A-Z]/.test(betaPart) || /^[\d,]/.test(betaPart)) magStr = betaPart;
+                magStr = restStr;
               }
             } else if (rm) {
               var rAlpha = rm[1], rLetter = rm[2], rArg = rm[3];
@@ -626,18 +621,7 @@ var require_format_metanum = __commonJS({
           }
           let nVal = num.toNumber();
           if (nVal > 0 && isFinite(nVal)) {
-            let logVal = Math.log10(nVal);
-            let m = Math.pow(10, logVal - Math.floor(logVal));
-            let e = Math.abs(Math.floor(logVal));
-            if (m < 1) {
-              m *= 10;
-              e -= 1;
-            }
-            if (m >= 9.999999999999998) {
-              m = 1;
-              e += 1;
-            }
-            return regularFormat(m, sciMantissaPrecision(e)) + "E-" + commaFormat(e);
+            return formatNegativeExponent(-Math.log10(nVal));
           }
           if (num.layer === 0 && num.array.length === 1 && num.array[0].length === 1) {
             var val = num.array[0][0];
