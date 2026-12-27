@@ -6255,6 +6255,25 @@ console.log("\n=== G10.58: format() under Node without a global MetaNum ===");
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
+// G10.57 ordinal levels with a coefficient a rounding error off a whole number
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.57 near-whole ordinal coefficients ===");
+(function () {
+  // epsilonate(x, 2) = x{ω^x}x. For x = 2 + 1 ulp the level is ω²·1.0000000000000007:
+  // _resolveFracLevel skipped the sub-1e-9 fraction but kept it, the fundamental-sequence
+  // steps then took 1 from crumbs like 8.9e-16, and the coefficients ran negative without
+  // end (stack overflow).
+  function run(x) {
+    try { return MetaNum(x).epsilonate(2); } catch (e) { return e.message; }
+  }
+  var at2 = run(2), near = run(2.000000000000001), above = run(2.0000001);
+  checkBool("G10.57 epsilonate(2 + 1 ulp, 2) returns a number", near instanceof MetaNum && !near.isNaN(), true);
+  checkBool("G10.57 epsilonate(2, 2) <= epsilonate(2 + 1 ulp, 2) <= epsilonate(2.0000001, 2)",
+    near instanceof MetaNum && near.gte(at2) && near.lte(above), true);
+  checkBool("G10.57 epsilonate(2 + 1 ulp, 2) within 1e-12 of 4", near instanceof MetaNum && Math.abs(near.toNumber() - 4) < 1e-12, true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G10.59: 0 / y and 0 mod y for y above EE_MAX_SAFE_INTEGER
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G10.59: 0 / y and 0 mod y for huge y ===");
