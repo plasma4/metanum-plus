@@ -10120,21 +10120,26 @@ var require_metanum_plus = __commonJS({
             s = s.slice(1).trim();
           }
           if (s === "" || PLAIN_DECIMAL2.test(s)) return null;
-          var re = /\s*(?:([E-Z])(?:\^(\d+))?|(\d+(?:\.\d+)?(?:e[+-]?\d+)?))/y;
+          var re = /\s*(?:([eE-Z])(?:\^(\d+))?|(\d+(?:\.\d+)?(?:e[+-]?\d+)?))/y;
           var tokens = [], pos = 0, m;
           while (pos < s.length) {
             re.lastIndex = pos;
             m = re.exec(s);
             if (!m) return null;
             pos = re.lastIndex;
-            if (m[1]) tokens.push({ level: LETTERS.indexOf(m[1]) + 1, count: m[2] ? Number(m[2]) : 1 });
+            if (m[1]) tokens.push({ level: LETTERS.indexOf(m[1].toUpperCase()) + 1, count: m[2] ? Number(m[2]) : 1 });
             else tokens.push({ number: Number(m[3]), text: m[3] });
           }
           var n = tokens.length;
-          if (n < 2 || tokens[n - 1].number === void 0) return null;
+          if (n < 2 || tokens[n - 1].number === void 0 || !/[E-Z]/.test(s)) return null;
           var plain = tokens[n - 1].number;
           var hyperE = String(plain);
-          if (!isFinite(plain)) return null;
+          if (!isFinite(plain)) {
+            var big = /^([\d.]+)e\+?(\d+)$/.exec(tokens[n - 1].text);
+            if (!big || !(Number(big[1]) > 0) || !isFinite(Number(big[2]))) return null;
+            hyperE = "E(" + (Number(big[2]) + Math.log10(Number(big[1]))) + ")";
+            plain = null;
+          }
           var sawLetter = false;
           for (var i = n - 2; i >= 0; i--) {
             var t = tokens[i];
@@ -10144,8 +10149,25 @@ var require_metanum_plus = __commonJS({
             if (i > 0 && tokens[i - 1].number !== void 0) {
               mantissa = tokens[i - 1].number;
               i--;
+              if (/e/.test(tokens[i].text)) return null;
             }
             var arg;
+            if (plain !== null && mantissa !== null && t.level > 1 && !(mantissa >= 1 && mantissa < 10)) {
+              if (!(mantissa > 0) || plain !== Math.floor(plain)) return null;
+              var below = "";
+              for (var q = 1; q < t.level - 1; q++) below += "1#";
+              sawLetter = true;
+              if (plain > 0) {
+                hyperE = "E" + below + "(" + mantissa + ")#" + plain;
+                plain = null;
+              } else {
+                hyperE = String(mantissa);
+                plain = mantissa;
+              }
+              if (t.count === 1) continue;
+              t.count--;
+              mantissa = null;
+            }
             if (plain !== null) {
               var h = plain;
               if (mantissa !== null) {
@@ -10177,7 +10199,17 @@ var require_metanum_plus = __commonJS({
           return negative ? value.neg() : value;
         }
         __name(readLetters, "readLetters");
+        function needsWrittenOrder(text) {
+          var s = text.replace(/\^\d+/g, "").replace(/[\s,]/g, "");
+          if (!/^-?[\d.eE-Z+]+$/.test(s) || !/[F-Z]/.test(s)) return false;
+          var letters = s.replace(/\de[+-]?\d/g, "").replace(/[^eE-Z]/g, "").toUpperCase();
+          for (var i = 1; i < letters.length; i++) if (letters[i] > letters[i - 1]) return true;
+          var m = /(\d+(?:\.\d+)?)[F-Z]/.exec(s);
+          return m !== null && !(Number(m[1]) >= 1 && Number(m[1]) < 10);
+        }
+        __name(needsWrittenOrder, "needsWrittenOrder");
         var api = {
+          needsWrittenOrder,
           splitReciprocal,
           readHyperE,
           readBeaf,
@@ -10615,6 +10647,10 @@ var require_metanum_plus = __commonJS({
                 if (flat.tier === 0 && flat.eLayer === layers && flat.mag === magE) return flat;
               }
             }
+          }
+          if (typeof s === "string" && Parse.needsWrittenOrder(t)) {
+            var written = Parse.readLetters(t);
+            if (written !== null) return fromCore(written);
           }
           return fromCore(CoreMetaNum.fromString(s));
         }
@@ -12948,6 +12984,19 @@ var require_metanum_format = __commonJS({
           return formatTier1(c);
         }
         __name(format2, "format");
+        function orNaN(value, text) {
+          if (!value.isZero() || /^[-+]?(?:0[\d,]*(?:\.0*)?|\.0+)(?:e[-+]?\d+)?$/i.test(text) && !/^[^e]*[1-9]/i.test(text)) return value;
+          if (/^[[{]/.test(text)) {
+            try {
+              JSON.parse(text);
+              return value;
+            } catch (e) {
+              return MetaNum2.NaN;
+            }
+          }
+          return MetaNum2.NaN;
+        }
+        __name(orNaN, "orNaN");
         function parse(str, parseOpts) {
           if (typeof str !== "string") return MetaNum2.from(str);
           var s = str.trim();
@@ -12986,7 +13035,7 @@ var require_metanum_format = __commonJS({
                 return MetaNum2.fromMantissaExponent(Number(sm[1]), exp3);
               }
             }
-            return new MetaNum2(s);
+            return orNaN(new MetaNum2(s), s);
           }
           if (mode === "hypere" || mode === "auto" && /^-?E+[\d.]+#/.test(s)) {
             return MetaNum2.fromHyperE(s);
@@ -13046,7 +13095,7 @@ var require_metanum_format = __commonJS({
           }
           if (mode === "psi" || mode === "auto") {
             var lm = /^(-?)(\d+(?:\.\d+)?)?([EFGHIJKLMNOPQRSTUVWXYZ])(\d+(?:\.\d+)?)$/.exec(s.replace(/(\d),(?=\d)/g, "$1"));
-            if (lm && (lm[2] !== void 0 || lm[4].indexOf(".") !== -1) && lm[3] !== "E") {
+            if (lm && (lm[2] !== void 0 || lm[4].indexOf(".") !== -1) && lm[3] !== "E" && (lm[2] === void 0 || Number(lm[2]) >= 1 && Number(lm[2]) < 10)) {
               var lvlL = ARROW_LETTERS.indexOf(lm[3]) + 1;
               var argL = Number(lm[4]) + (lm[2] !== void 0 ? Math.log10(Number(lm[2])) : 0);
               var outL = lvlL === 2 ? MetaNum2.TEN.tetrate(argL) : MetaNum2.TEN.arrow(lvlL)(argL);
@@ -13057,7 +13106,7 @@ var require_metanum_format = __commonJS({
             var lettersValue = Parse.readLetters(s);
             if (lettersValue) return MetaNum2.fromCore(lettersValue);
           }
-          return new MetaNum2(s);
+          return orNaN(new MetaNum2(s), s);
         }
         __name(parse, "parse");
         return {

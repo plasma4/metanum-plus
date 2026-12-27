@@ -171,9 +171,12 @@ Next, in order:
    1,881 values from chains of E to H: its text gives the value back under the README's rule every time,
    MetaNum's 1,016 times. Of the 865 others, 295 are right with the last letter one higher
    (`H6.582G2` for `H6.582H2`), and 480 more when the copies of that letter in front are dropped too.
-8. **Core letter text.** `new MetaNum("FG10")` equals `GF10` and `"EF100"` equals `FE100`: the core
-   parser sorts letters by level. `MetaNum.parseNotation` reads them in written order and reads
-   `F1.000F10`; the core still returns the sorted value, or 0.
+8. **Core letter text (upstream, open; fixed in MetaNum+ 2026-12-26).** The core parser sorts letters by
+   level: `"FG10"` is read as `GF10`, `"EF100"` as `FE100`, `"eHGF10"` moves the `e` to the end. It also adds
+   log10 of any mantissa to the height, which is only right from 1 to 10: `"25F3"` is `F4.398`, not
+   EEE25 = `F4.146`. MetaNum+ reads both as written, in `fromString` and `parseNotation`.
+   `parseNotation` returns NaN for text it cannot read; `fromString` keeps the core's 0. Any word made
+   of notation letters still parses (finding 1). Parser change upstream, for the user to file.
 9. **The letter engine is slow where a height is fractional above tetration.** Measured on Node 26,
    per `format()` call: `GGFF10` 0.48 ms, `10{4}3.3` 0.09 ms, `10{15}3.3` 2.6 ms, Graham's number
    0.2 ms, against about 1 µs for plain numbers and whole heights. `format-metanum.js` recovers the

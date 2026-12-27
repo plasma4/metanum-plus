@@ -144,10 +144,13 @@
     // Letter text, evaluated in the order written.  The grammar is
     //   text := [-] term* number        term := [mantissa] LETTER [^count]
     // read from the right: each term applies its operation `count` times to what
-    // is on its right.  A mantissa m in front of a letter whose argument is a
-    // plain number h adds log10(m) to that height, so "3.3G5" = G(5 + log10 3.3)
-    // (the form format() prints); in front of a larger argument it changes
-    // nothing that can be represented and is dropped.
+    // is on its right.  A small "e" is the letter E ("eHGFee3e14").  A mantissa m in
+    // front of a letter whose argument is a plain number h is "the letter below, h
+    // times, on m": 5F3 = EEE5.  For 1 <= m < 10 that is F(h + log10 m), the form
+    // format() prints and the only one for a fractional h; 25F3 is EEE25, not F(4.4).
+    // In front of a larger argument a mantissa changes nothing that can be
+    // represented and is dropped.  A mantissa with its own exponent is refused:
+    // "3e14F3" could be EEE(3e14) or 3e(14F3).
     //
     // The value is built as Hyper-E text, since (10{L})^c (x) is exactly
     //   E x#c (L = 1)        E1#x#c (L = 2)        E1#1#x#c (L = 3)   …
@@ -161,29 +164,54 @@
       var negative = false;
       if (s.charAt(0) === "-") { negative = true; s = s.slice(1).trim(); }
       if (s === "" || PLAIN_DECIMAL.test(s)) return null;
-      var re = /\s*(?:([E-Z])(?:\^(\d+))?|(\d+(?:\.\d+)?(?:e[+-]?\d+)?))/y;
+      var re = /\s*(?:([eE-Z])(?:\^(\d+))?|(\d+(?:\.\d+)?(?:e[+-]?\d+)?))/y;
       var tokens = [], pos = 0, m;
       while (pos < s.length) {
         re.lastIndex = pos;
         m = re.exec(s);
         if (!m) return null;
         pos = re.lastIndex;
-        if (m[1]) tokens.push({ level: LETTERS.indexOf(m[1]) + 1, count: m[2] ? Number(m[2]) : 1 });
+        if (m[1]) tokens.push({ level: LETTERS.indexOf(m[1].toUpperCase()) + 1, count: m[2] ? Number(m[2]) : 1 });
         else tokens.push({ number: Number(m[3]), text: m[3] });
       }
       var n = tokens.length;
-      if (n < 2 || tokens[n - 1].number === undefined) return null;
+      if (n < 2 || tokens[n - 1].number === undefined || !/[E-Z]/.test(s)) return null;
       var plain = tokens[n - 1].number;      // the value while it is still a plain number
       var hyperE = String(plain);
-      if (!isFinite(plain)) return null;
+      if (!isFinite(plain)) { // "HGF1e1041": past a double, so already one E
+        var big = /^([\d.]+)e\+?(\d+)$/.exec(tokens[n - 1].text);
+        if (!big || !(Number(big[1]) > 0) || !isFinite(Number(big[2]))) return null;
+        hyperE = "E(" + (Number(big[2]) + Math.log10(Number(big[1]))) + ")";
+        plain = null;
+      }
       var sawLetter = false;
       for (var i = n - 2; i >= 0; i--) {
         var t = tokens[i];
         if (t.number !== undefined) return null;          // two numbers in a row
         if (!(t.count >= 1) || t.count !== Math.floor(t.count)) return null;
         var mantissa = null;
-        if (i > 0 && tokens[i - 1].number !== undefined) { mantissa = tokens[i - 1].number; i--; }
+        if (i > 0 && tokens[i - 1].number !== undefined) {
+          mantissa = tokens[i - 1].number;
+          i--;
+          if (/e/.test(tokens[i].text)) return null;
+        }
         var arg;
+        if (plain !== null && mantissa !== null && t.level > 1 && !(mantissa >= 1 && mantissa < 10)) {
+          if (!(mantissa > 0) || plain !== Math.floor(plain)) return null;
+          var below = "";
+          for (var q = 1; q < t.level - 1; q++) below += "1#";
+          sawLetter = true;
+          if (plain > 0) {
+            hyperE = "E" + below + "(" + mantissa + ")#" + plain;
+            plain = null;
+          } else {
+            hyperE = String(mantissa);
+            plain = mantissa;
+          }
+          if (t.count === 1) continue;
+          t.count--; // "X^c" with a mantissa: the last X carries it, the others follow
+          mantissa = null;
+        }
         if (plain !== null) {
           var h = plain;
           if (mantissa !== null) {
@@ -211,7 +239,19 @@
       return negative ? value.neg() : value;
     }
 
+    // The core sorts letters by level ("FG10" is read as GF10) and adds log10 of any
+    // mantissa to the height. True for text where that is not what is written.
+    function needsWrittenOrder(text) {
+      var s = text.replace(/\^\d+/g, "").replace(/[\s,]/g, "");
+      if (!/^-?[\d.eE-Z+]+$/.test(s) || !/[F-Z]/.test(s)) return false;
+      var letters = s.replace(/\de[+-]?\d/g, "").replace(/[^eE-Z]/g, "").toUpperCase();
+      for (var i = 1; i < letters.length; i++) if (letters[i] > letters[i - 1]) return true;
+      var m = /(\d+(?:\.\d+)?)[F-Z]/.exec(s);
+      return m !== null && !(Number(m[1]) >= 1 && Number(m[1]) < 10);
+    }
+
     var api = {
+      needsWrittenOrder: needsWrittenOrder,
       splitReciprocal: splitReciprocal,
       readHyperE: readHyperE,
       readBeaf: readBeaf,
@@ -695,6 +735,10 @@
             if (flat.tier === 0 && flat.eLayer === layers && flat.mag === magE) return flat;
           }
         }
+      }
+      if (typeof s === "string" && Parse.needsWrittenOrder(t)) {
+        var written = Parse.readLetters(t);
+        if (written !== null) return fromCore(written);
       }
       return fromCore(CoreMetaNum.fromString(s));
     }

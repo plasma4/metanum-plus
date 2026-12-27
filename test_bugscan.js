@@ -131,6 +131,30 @@ check("f_{ω}(10) is aperiote", M.parseHierarchy("f_{ω}(10)").eq(m(10).aperiote
 check("f_{ω+1}(10) is expande", M.parseHierarchy("f_{ω+1}(10)").eq(m(10).expande(10)), true);
 check("ascii powers read back", M.parseHierarchy("f_{w^(10)}(10)").isNaN(), false);
 
+console.log("=== letter text is read as written ===");
+{
+  // the letters' levels, outermost first, applied to x
+  const chain = (levels, x) => levels.slice().reverse().reduce((v, l) => M.TEN.arrow(l)(v), m(x));
+  const same = (a, b) => a.eq(b) || Math.abs(a.sub(b).div(b).toNumber()) < 1e-9 ||
+    Math.abs(m(1).sub(a.log10().div(b.log10())).toNumber()) < 1e-9;
+  for (const [text, want] of [
+    ["eHGGFee3e14", chain([1, 4, 3, 3, 2, 1, 1], 3e14)], ["eF100", chain([1, 2], 100)], ["FG10", chain([2, 3], 10)],
+    ["HGF1e1,041", chain([4, 3, 2, 1], 1041)], ["-eF100", chain([1, 2], 100).neg()],
+    // a mantissa outside [1, 10): the letter below, that many times, on it
+    ["25F3", chain([1, 1, 1], 25)], ["0.5F3", chain([1, 1, 1], 0.5)], ["25G2", chain([2, 2], 25)],
+    ["H25G2", chain([4, 2, 2], 25)], ["25F0", m(25)], ["5F3", chain([1, 1, 1], 5)], ["F100", chain([2], 100)]
+  ]) {
+    check("parseNotation " + text, same(M.parseNotation(text), want), true);
+    check("fromString " + text, same(M.fromString(text), want), true);
+  }
+  for (const text of ["3e14F3", "eHGGFee3e14F3", "hello!", "10^10", "2^3", "", "25F3.5x"]) {
+    check("parseNotation '" + text + "' is NaN", M.parseNotation(text).isNaN(), true);
+  }
+  for (const text of ["0", "-0.00", "0e5", "0.000", '{"sign":1,"array":[[0]],"layer":0}']) {
+    check("parseNotation '" + text + "' is 0", M.parseNotation(text).isZero(), true);
+  }
+}
+
 console.log("=== one class for import and require ===");
 {
   const src = 'import A, { createFormatter } from "./index.mjs"; import B from "./metanum-compat.js";' +

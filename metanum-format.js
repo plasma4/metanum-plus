@@ -304,6 +304,15 @@
       return formatTier1(c);
     }
 
+    // The core parser returns 0 for text it cannot read. 0 is only an answer for a zero.
+    function orNaN(value, text) {
+      if (!value.isZero() || /^[-+]?(?:0[\d,]*(?:\.0*)?|\.0+)(?:e[-+]?\d+)?$/i.test(text) && !/^[^e]*[1-9]/i.test(text)) return value;
+      if (/^[[{]/.test(text)) {
+        try { JSON.parse(text); return value; } catch (e) { return MetaNum.NaN; }
+      }
+      return MetaNum.NaN;
+    }
+
     // ── Disambiguated Parser ──────────────────────────────────────────────
     function parse(str, parseOpts) {
       if (typeof str !== "string") return MetaNum.from(str);
@@ -355,7 +364,7 @@
             return MetaNum.fromMantissaExponent(Number(sm[1]), exp3);
           }
         }
-        return new MetaNum(s);
+        return orNaN(new MetaNum(s), s);
       }
 
       // 3. Hyper-E mode (e.g. "E100#2", "E1#7.123", "E1#1#5", "E1#(E100)").
@@ -433,7 +442,8 @@
       //    count instead, which is a different (and unnormalised) value.
       if (mode === "psi" || mode === "auto") {
         var lm = /^(-?)(\d+(?:\.\d+)?)?([EFGHIJKLMNOPQRSTUVWXYZ])(\d+(?:\.\d+)?)$/.exec(s.replace(/(\d),(?=\d)/g, "$1"));
-        if (lm && (lm[2] !== undefined || lm[4].indexOf(".") !== -1) && lm[3] !== "E") {
+        if (lm && (lm[2] !== undefined || lm[4].indexOf(".") !== -1) && lm[3] !== "E" &&
+            (lm[2] === undefined || (Number(lm[2]) >= 1 && Number(lm[2]) < 10))) { // else step 8
           var lvlL = ARROW_LETTERS.indexOf(lm[3]) + 1;
           var argL = Number(lm[4]) + (lm[2] !== undefined ? Math.log10(Number(lm[2])) : 0);
           var outL = lvlL === 2 ? MetaNum.TEN.tetrate(argL) : MetaNum.TEN.arrow(lvlL)(argL);
@@ -451,7 +461,7 @@
       }
 
       // Fallback to core MetaNum parser
-      return new MetaNum(s);
+      return orNaN(new MetaNum(s), s);
     }
 
     return {
