@@ -33,6 +33,14 @@ New test blocks go in different places in `test_mixed.js`, so that open PRs do n
 `merge=union` for that file: two added blocks share their closing lines, and a union merge drops one of
 them, leaving a file that does not parse.
 
+### Queued for upstream, not filed (2026-12-26)
+
+Formatter fixes, already in MetaNum+ (`format-metanum.js`), for the user to file:
+
+- `fix/format-small-mantissa` (G10.68): `2e-20` was `5.000E-19`, `10^-(1.5e50)` was `1E-1`.
+- `fix/format-huge-arrow-level` (G10.69): `10{10^10}10` took 10 s to format.
+- Levels 20 to 22 with a height past 2^53 (G10.70): `10{20}10^16` was `X1.204E2`. No upstream branch yet.
+
 ### Filed 2026-12-17
 
 - #78 (issue): core `fromString("(e^7)1234")` is 0; also asks whether `"ee-5"` should follow

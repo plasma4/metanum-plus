@@ -1384,6 +1384,11 @@ var MetaNum = (() => {
         if (secondLv >= 1 && c2 <= effThreshold) {
           let restR0 = r0.slice(0, Math.min(secondLv + 1, r0.length));
           let restRows = finiteRows.filter((r) => r[1] <= secondLv);
+          if (restRows.length === 0) {
+            let arg = formatR0AsChain(restR0, precision);
+            let text = letterName(topLv).repeat(Math.min(c1, effThreshold)) + arg;
+            if (arg && distinctLetterTypes(text).length <= 2) return text;
+          }
           let pol = polarizeFiniteChain(restR0, restRows);
           if (pol && pol.arrows === secondLv && isFinite(pol.bottom) && pol.bottom >= 1) {
             let prefix = letterName(topLv).repeat(Math.min(c1, effThreshold)) + letterName(secondLv).repeat(Math.max(c2 - 1, 0));
