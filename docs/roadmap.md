@@ -23,6 +23,25 @@ committed). This page lists what is known and not yet done.
   `upstream/main` is ebbb5ac, CI is green, and it is merged into MetaNum+ (2026-12-26).
 - npm still has `metanum` 2.2.1 (2026-12-08), without any of the fixes merged since.
 
+### Open PRs, filed 2026-12-26
+
+One commit each on ebbb5ac, tested on Node 22 and 26. The test blocks sit in different places in
+`test_mixed.js`, so they merge in any order (checked: three orders give the same tree, and it passes).
+
+- #79 `fix/slog-subunit-overflow` (G10.61), also in MetaNum+.
+- #80 `fix/json-non-finite` (G10.64), also in MetaNum+, which reads an old `null` as NaN; upstream keeps 0.
+- #81 `fix/from-bigint` (G10.65), not in MetaNum+ yet.
+- #82 `fix/afford-geometric-estimate` (G10.63), also in MetaNum+.
+- #83 `fix/lambertw-negative-tiny` (G10.66), not in MetaNum+ yet.
+- #84 `fix/eq-tolerance-levels` (G10.67), not in MetaNum+ yet.
+- #85 `fix/iteratedlog-large-values` (G10.62), also in MetaNum+.
+
+G10.62 and G10.63 sit elsewhere in MetaNum+'s `test_mixed.js`, so merging upstream will add a second copy;
+keep upstream's. `perf/fromstring-json-guard` is ready but not filed.
+
+Do not set `merge=union` for `test_mixed.js`: two added blocks share their closing lines, and a union merge
+drops one of them, leaving a file that does not parse.
+
 ### Filed 2026-12-17
 
 - #78 (issue): core `fromString("(e^7)1234")` is 0; also asks whether `"ee-5"` should follow
@@ -33,20 +52,12 @@ committed). This page lists what is known and not yet done.
 - Not written yet: on `upstream/main`, `MetaNum(10).pow(Infinity)` and
   `MetaNum.pow(10, Infinity)` are `10`, not Infinity. MetaNum+ already returns Infinity.
 
-- Local branches in `../metanum-upstream`, not pushed, each one commit on `upstream/main` ebbb5ac. Each
-  passes `test_mixed.js` on Node 22 and 26 and, for the fixes, adds a block that fails before:
-  - `fix/slog-subunit-overflow`: `slog(x)` for 0 <= x < 1 overflowed the stack (G10.61).
-  - `fix/iteratedlog-large-values`: `iteratedlog` returned its input for anything but base 10, a simple
-    value and a count up to 4; also reads `iteratedlog(base, times)`, which `linear_sroot` already
-    called, so `linear_sroot(1e100, 2)` was 3.1e39 instead of 56.96 (G10.62). Corrected 2026-12-26:
-    values and counts below 1, negative values, and counts above 100 at bases up to e^(1/e).
-  - `fix/afford-geometric-estimate`: `affordGeometricSeries` searched from 0 and gave NaN for e1e6
-    resources; it now starts from the closed-form estimate (157 µs to ~10 µs) (G10.63). Extended
-    2026-12-26: counts past 2^53, and the same for `affordArithmeticSeries`.
-  - `perf/fromstring-json-guard`: `fromString` tried `JSON.parse` on every string, ~1.5 µs per
-    thrown error for "e1000" (speed only; no test change).
-- From the bug scan, one small PR each, in this order: `fromBigInt` (E1), `eq_tolerance` (E2),
-  `lambertw` (E3, E4), `choose` (E5, E6), then the rest of its sections 1, 3 and 4.
+- Not written yet, already fixed in MetaNum+'s core: `mod` (the exact remainder for plain doubles,
+  dividends past E-form) and reciprocals of ordinal-level values in `add`, `pow` and `log10`.
+- From the bug scan, one small PR each: `choose` (E5, E6), `10^m mod n` (E7), `toString` digits (T6),
+  `tetrate` payloads (W1), then the rest of its sections 1, 3 and 4. Ordinal levels and arrow levels from
+  20 up need an issue first: fixes there change stored values.
+- npm `metanum` needs a release; ask dlsdl once the open PRs are in.
 
 ### For the user to file (parser or formatter changes)
 
