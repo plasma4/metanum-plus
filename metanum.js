@@ -301,6 +301,8 @@
     var len = places + 1;
     var numDigits = Math.ceil(Math.log10(Math.abs(value)));
     if (numDigits < 100) numDigits = 0;
+    // no digits past the places asked for: rounding would only disturb the last bits
+    if (numDigits === 0 && Math.abs(value) * Math.pow(10, len) > MAX_SAFE_INTEGER) return value;
     var rounded = Math.round(value * Math.pow(10, len - numDigits)) * Math.pow(10, numDigits - len);
     return parseFloat(rounded.toFixed(Math.max(len - numDigits, 0)));
   };
@@ -790,14 +792,16 @@
   };
 
   P.minimum = P.min = function (other) {
-    return this.lt(other) ? this.clone() : new MetaNum(other);
+    other = new MetaNum(other);
+    return this.isNaN() || this.lt(other) ? this.clone() : other;
   };
   Q.minimum = Q.min = function (x, y) {
     return new MetaNum(x).min(y);
   };
 
   P.maximum = P.max = function (other) {
-    return this.gt(other) ? this.clone() : new MetaNum(other);
+    other = new MetaNum(other);
+    return this.isNaN() || this.gt(other) ? this.clone() : other;
   };
   Q.maximum = Q.max = function (x, y) {
     return new MetaNum(x).max(y);
@@ -1542,8 +1546,9 @@
             if (diffE === 0) return makeRaw([[1]], 1, 0);
             if (diffE > 0 && diffE < MAX_E) {
               var qv = Math.pow(10, diffE);
-              var qf = Math.floor(qv);
-              if (qv - qf < 1e-9) qv = qf;
+              // the exponents are doubles, which leaves this much doubt in the quotient
+              var qf = Math.round(qv);
+              if (Math.abs(qv - qf) < qv * (1 + eA) * 1e-15) qv = qf;
               return makeRaw([[qv]], 1, 0);
             }
             return makeFromPositiveExp(diffE, false);
@@ -1765,6 +1770,12 @@
     return new MetaNum(x).sqrt();
   };
 
+  // The whole number next to v where it is the exact answer (64^(1/3) is 3.9999999999999996)
+  function nearestExact(v, isExact) {
+    var whole = Math.round(v);
+    return Math.abs(v - whole) < 1e-12 * Math.abs(whole) && isExact(whole) ? whole : v;
+  }
+
   P.cubeRoot = P.cbrt = function () {
     return this.root(3);
   };
@@ -1778,7 +1789,7 @@
     if (x.isNaN() || other.isNaN()) return MetaNum.NaN.clone();
     if (other.eq(MetaNum.ZERO)) return MetaNum.POSITIVE_INFINITY.clone();
     if (x.sign === -1 || x.sign === -2) {
-      if (other.mod(2).eq(MetaNum.ONE)) return x.abs().root(other).neg();
+      if (other.abs().mod(2).eq(MetaNum.ONE)) return x.abs().root(other).neg();
       return MetaNum.NaN.clone();
     }
     // A negative degree is the reciprocal of the positive root: root(2, −1) =
@@ -1795,7 +1806,10 @@
       var plainRoot = Math.pow(magnitudeOf(x), 1 / magnitudeOf(other));
       // Outside the normal double range (1.5^(1/1e-300) overflows, 0.1^(1/(1/323))
       // is subnormal and has lost its digits): the pow path keeps the value.
-      if (isFinite(plainRoot) && plainRoot >= 2.2250738585072014e-308) return new MetaNum(plainRoot);
+      if (isFinite(plainRoot) && plainRoot >= 2.2250738585072014e-308) {
+        var radicand = magnitudeOf(x), degree = magnitudeOf(other);
+        return new MetaNum(nearestExact(plainRoot, function (w) { return Math.pow(w, degree) === radicand; }));
+      }
       return x.pow(other.rec());
     }
     // Sub-unit radicand beyond plain doubles: root(1/A) = 1/root(A). The
@@ -1919,11 +1933,12 @@
     var x = this.clone();
     if (x.isNaN() || x.sign === -1 || x.sign === -2) return MetaNum.NaN.clone();
     base = new MetaNum(base);
-    if (base.isNaN() || base.eq(MetaNum.ZERO) || base.eq(MetaNum.ONE)) return MetaNum.NaN.clone();
+    if (base.isNaN() || base.sign === -1 || base.sign === -2 || base.eq(MetaNum.ZERO) || base.eq(MetaNum.ONE)) return MetaNum.NaN.clone();
     if (x.eq(MetaNum.ZERO)) return MetaNum.NEGATIVE_INFINITY.clone();
     if (x.eq(MetaNum.ONE)) return MetaNum.ZERO.clone();
     if (isNumeric(x) && isNumeric(base)) {
-      var lv = Math.log(magnitudeOf(x)) / Math.log(magnitudeOf(base));
+      var antilog = magnitudeOf(x), logOf = magnitudeOf(base);
+      var lv = nearestExact(Math.log(antilog) / Math.log(logOf), function (w) { return Math.pow(logOf, w) === antilog; });
       if (Number.isFinite(lv)) return new MetaNum(lv);
     }
     return x.log10().div(base.log10());
@@ -1997,6 +2012,7 @@
   P.gamma = function () {
     if (this.sign === -1 || this.sign === -2) return MetaNum.NaN.clone();
     if (this.isNaN() || this.isInfinite()) return this.clone();
+    if (this.lt(1e-15) && !isZeroFast(this)) return this.rec();       // 1/x - 0.577...
     if (isSimple(this)) {
       var n = magnitudeOf(this);   // sub-unit r0 holds the reciprocal
       if (Number.isInteger(n) && n >= 0 && n <= 100) {
@@ -2227,6 +2243,19 @@
     var y = other.toNumber();
     var f = Math.floor(y);
     var r = x.pow(y - f);
+    // A base just above e^(1/e) needs hundreds of levels to leave the doubles; the
+    // loop below stops at 100 and took that for a tower that had settled.
+    if (isSimple(x) && isSimple(r) && f > 90) {
+      var xv = magnitudeOf(x), rv = magnitudeOf(r);
+      for (var pre = 0; pre < 1e6 && f > 0; pre++) {
+        var rn = Math.pow(xv, rv);
+        if (rn === rv) return new MetaNum(rv);
+        if (!(rn < 1e10)) break;
+        rv = rn;
+        f--;
+      }
+      r = new MetaNum(rv);
+    }
     for (var i = 0; f !== 0 && r.lt(MetaNum.E_MAX_SAFE_INTEGER) && i < 100; i++) {
       if (f > 0) {
         r = x.pow(r);
@@ -2346,7 +2375,8 @@
     if (this.eq(MetaNum.ONE)) return MetaNum.ONE.clone();
     if (isSimple(this)) {
       var v = magnitudeOf(this);
-      if (v > 0 && v < 1) return new MetaNum(v);
+      // t^t is never below e^(-1/e) = 0.6922; from there to 1 the answer is the t >= 1/e
+      if (v < 0.6922006275553463) return MetaNum.NaN.clone();
       try {
         var w = f_lambertw(Math.log(v));
         if (Number.isFinite(w)) return new MetaNum(Math.exp(w));
@@ -2380,12 +2410,14 @@
     if (x.eq(MetaNum.ONE)) return MetaNum.ONE.clone();
     if (x.lt(MetaNum.ZERO)) return MetaNum.NaN.clone();
     if (x.gt(MetaNum.ONE)) {
+      var solved = MetaNum.hyper_root(x, other, 2);
+      if (!solved.isNaN() && solved.isFinite()) return solved;
       // Find upper bound
       var upperBound;
       if (degreeNum <= 1) {
         upperBound = x.root(degreeNum);
       } else if (x.gte(MetaNum.tetr(10, other))) {
-        upperBound = x.iteratedlog(other, Math.floor(degreeNum) - 1);
+        upperBound = x.iteratedlog(10, Math.floor(degreeNum) - 1);
       } else {
         upperBound = new MetaNum(10);
       }
@@ -2474,7 +2506,7 @@
         x = MetaNum.pow(base, x);
         r--;
       } else if (x.lte(1)) {
-        return new MetaNum(r + x.array[0][0] - 1);
+        return new MetaNum(r + x.toNumber() - 1);
       } else {
         r++;
         x = x.logBase(base);
@@ -2959,6 +2991,12 @@
     var t = this.clone();
     arrows = new MetaNum(arrows);
     if (arrows.sign === -1 || arrows.sign === -2) return function () { return MetaNum.NaN.clone(); };
+    if (arrows.isInfinite()) return function (other) {
+      other = new MetaNum(other);
+      if (t.isNaN() || other.isNaN() || !t.gte(MetaNum.ONE) || other.sign < 0) return MetaNum.NaN.clone();
+      if (other.lte(MetaNum.ONE) || t.eq(MetaNum.ONE)) return t.pow(other);
+      return t.eq(2) && other.eq(2) ? new MetaNum(4) : MetaNum.POSITIVE_INFINITY.clone();
+    };
     if (!arrows.isint()) {
       // Fractional hyperoperation level — geometric interpolation (README
       // rule (i)): level n+f is the (n+1)-level op on the interpolated argument
@@ -3156,7 +3194,7 @@
         // and the top composition (x{L-1})^(y-1)(x) is recorded as one row:
         // aperiote(1.5e16,1187) = (1.5e16{1186})^1186 (10^16.176…)
         //   → [[16.176…,1],[1186,1186]].
-        if (isFinite(xBase) && xBase > MAX_SAFE_INTEGER) {
+        if (xBase > MAX_SAFE_INTEGER && !t.isInfinite()) {
           var bigRes = new MetaNum(0);
           bigRes.sign = 1;
           bigRes.layer = 0;
@@ -3170,7 +3208,11 @@
           var bigY = isFinite(yBase) ? yBase : MAX_SAFE_INTEGER;
           var bigTop = Math.max(bigY - 1, 1);
           if (bigTop > MAX_SAFE_INTEGER) bigTop = MAX_SAFE_INTEGER;
-          bigRes.array.push([bigTop, arrowsNum - 1]);
+          if (arrowsNum - 1 >= MetaNum.maxCols) bigRes.array.push([bigTop, arrowsNum - 1]);
+          else {
+            while (bigRes.array[0].length < arrowsNum) bigRes.array[0].push(0);
+            bigRes.array[0][arrowsNum - 1] += bigTop;
+          }
           bigRes.normalize();
           return bigRes;
         }
@@ -4141,6 +4183,16 @@
     return candidate;
   }
 
+  // Equal up to rounding, after as many log10 as it takes to reach a double
+  function nearlySame(a, b) {
+    for (var i = 0; i < 8; i++) {
+      var x = a.toNumber(), y = b.toNumber();
+      if (isFinite(x) && isFinite(y)) return Math.abs(x - y) <= 1e-9 * Math.max(Math.abs(x), Math.abs(y), 1);
+      a = a.log10(); b = b.log10();
+    }
+    return false;
+  }
+
   function solveRealBracket(ctx, evaluator, target, branch) {
     var built = buildInitialBracket(ctx, evaluator, target, branch);
     var expanded = expandBracket(ctx, evaluator, target, branch, built);
@@ -4171,6 +4223,15 @@
             status: "approximate", value: new MetaNum(stagnant.x), method: "real-bracket", residual: stagnant.residual,
             termination: "stagnated", message: "representation resolution reached with a reproducing endpoint",
             evidence: "representation-level", representationLevel: true
+          });
+        }
+        // Neighbouring doubles on both sides of the target, with values next to it:
+        // the answer to full precision. (At a jump the values are not close.)
+        if (bracket.coordinate === "number" && nearlySame(loEval.value, target) && nearlySame(hiEval.value, target)) {
+          return finalizeInverseResult(ctx, {
+            status: "approximate", value: new MetaNum(lo), method: "real-bracket", residual: loEval.residual,
+            termination: "converged", message: "neighbouring doubles bracket the target",
+            evidence: "numerical-experiment"
           });
         }
         return inverseFailure(ctx, "stagnated", "midpoint-not-interior", "the bracket midpoint reached representation resolution");
@@ -7036,28 +7097,37 @@
     return formatter(this, precision, small);
   };
 
+  // Up to the double range these are Number's own; toFixed there writes every digit.
+  // Above it a number 10^e still has an exponential form; larger ones have none.
+  function numberText(x, write, exponential) {
+    if (x.sign === -1 || x.sign === -2) return "-" + numberText(x.abs(), write, exponential);
+    if (x.isNaN()) return "NaN";
+    if (x.isInfinite()) return "Infinity";
+    var plain = x.toNumber();
+    if (isFinite(plain)) return write(plain);
+    var r0 = x.array[0];
+    if (!exponential || x.layer > 0 || x.array.length > 1 || r0.length !== 2 || r0[1] !== 1 || r0[0] >= 1e15) return x.toString();
+    var mantissa = Math.pow(10, r0[0] % 1), exponent = Math.floor(r0[0]);
+    var text = exponential(mantissa);
+    if (parseFloat(text) >= 10) { text = exponential(1); exponent++; }
+    return text.replace(/e.*$/, "") + "e+" + exponent;
+  }
+
   P.toExponential = function (places) {
-    if (this.sign === -1 || this.sign === -2) return "-" + this.abs().toExponential(places);
-    if (this.isNaN()) return "NaN";
-    if (this.isInfinite()) return "Infinity";
-    if (isSimple(this)) return this.toNumber().toExponential(places);
-    return this.toString();
+    return numberText(this, function (v) { return v.toExponential(places); }, function (m) { return m.toExponential(places); });
   };
 
   P.toFixed = function (places) {
-    if (this.sign === -1 || this.sign === -2) return "-" + this.abs().toFixed(places);
-    if (this.isNaN()) return "NaN";
-    if (this.isInfinite()) return "Infinity";
-    if (isSimple(this)) return this.toNumber().toFixed(places);
-    return this.toString();
+    return numberText(this, function (v) {
+      if (Math.abs(v) < 1e21) return v.toFixed(places);
+      return BigInt(v).toString() + (places > 0 ? "." + "0".repeat(places) : "");
+    });
   };
 
   P.toPrecision = function (places) {
-    if (this.sign === -1 || this.sign === -2) return "-" + this.abs().toPrecision(places);
-    if (this.isNaN()) return "NaN";
-    if (this.isInfinite()) return "Infinity";
-    if (isSimple(this)) return this.toNumber().toPrecision(places);
-    return this.toString();
+    return numberText(this, function (v) { return v.toPrecision(places); }, function (m) {
+      return places === undefined ? String(m) : m.toPrecision(places);
+    });
   };
 
   // Hyper-E text.  With E a = 10^a, E a#b = E applied b times to a, and
@@ -7189,6 +7259,8 @@
     } catch (e) {
       throw Error(invalidArgument + "Invalid JSON string");
     }
+    // serializeMode 1 writes toString() text
+    if (typeof parsedObject === "string") return MetaNum.fromString(parsedObject);
     return MetaNum.fromObject(parsedObject);
   };
 
