@@ -404,7 +404,7 @@ MetaNum(10).multiexpande(2.1); // (10{ω+1})²(10^0.1)
 **Limit levels** take the fundamental sequence at the full (fractional) `y`. The sequence can then carry fractional coefficients, which resolve against the operand y — the same number that indexes the fundamental sequence:
 
 - ω^(k)·(c+f) = ω^(k)·c + ω^(k-1)·(y·f), applied top-down (ω^0.1 = y^0.1), so only the constant term can still be fractional;
-- a leftover fractional constant γ+f is one level of interpolation: x{γ+f}y = x{γ+1}(2·(y/2)^f) — continuous at f=0 because x{γ+1}2 = x{γ}x, and monotone across the integer grid while y ≤ x (for y > x the value stays inside the interpolation band [x{γ+1}2, x{γ+1}y)).
+- a leftover fractional constant γ+f is interpolated like a finite level (above): x{γ+f}y = x{γ+1}θ with θ = θ0·(y/θ0)^f and θ0 = 1 + log_x(y). It starts at x{γ}y for f=0, because x{γ+1}(1+h) = x{γ}(x^h), and ends at x{γ+1}y. For y = x, θ0 is 2 and this is x{γ+1}(2·(y/2)^f).
 
 **Successor levels** keep `x{α}(m+f) = x{α-1}` applied m times to `x^f`, so the value grows with f inside the interval and converges to the next integer as f → 1:
 

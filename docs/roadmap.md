@@ -60,12 +60,20 @@ checked by the tests and against ExpantaNum (no pair ordered the other way round
 
 Issue #102 asks for required CI on `main` and offers `toExactString()`.
 
-Fixed in MetaNum+ after that, on the same day, and to be carried upstream: E10, E13–E17, E19, T4, T6–T8, T12, W2, W3,
+Fixed in MetaNum+ after that, on the same day, and carried upstream (next section): E10, E13–E17, E19, T4, T6–T8, T12, W2, W3,
 W8, W10, W12–W14, O1, O3–O10, O12, K01, K02, `(e^7)1234`, letters above Z in `format()`, letters read in the order
 they are written (`FG10` is F(G10); it was read as G(F10)), and names over 10 letters.
 
 Left open on purpose: `format(x, precision)` ignoring its precision (T9; the user put it on hold), `ee-5` (#78), and
 lossy core `toString()` for arrow levels past 20 (#102). Bases between 2 and 2.2 still have a few order errors at ordinal levels.
+
+### Second batch of 2026-12-30: #103–#108
+
+#103 letters in written order (`FG10`), `25F3`, `(e^N)x`; #104 exact roots and logs, gamma, ssqrt; #105 inverses past
+1e16, `arrow(Infinity)`; #106 `toString` digits, `toFixed`, serializeMode 1; #107 letters above Z in `format()`. All merged
+(G10.81–G10.85). `format-metanum.js` is the same file in both repositories again.
+**#108 ordinal levels is open** and waits for a decision on three points: which of two README rules fractional ordinal
+levels follow, whether `Ab5` is evaluated, and plain numbers up to 2^53 as one stored form. MetaNum+ has all three.
 
 ### Filed 2026-12-17
 
