@@ -4464,7 +4464,9 @@
   //   aperiote(3,0) = 3{0}3 = 9; aperiote(3,1) = 3{1}3 = 27;
   //   aperiote(3,2) = 3{2}3 = 3^^3 = 7625597484987; ...
   P.aperiote = P.aper = P.h10 = function (y) {
-    return this.arrow(y)(y);
+    // (the function the levels above this one are built on, so that they compose exactly)
+    var direct = Q._plainOrdinal(this, new MetaNum(y), [0, 1]);
+    return direct !== null ? direct : this.arrow(y)(y);
   };
   Q.aperiote = Q.aper = Q.h10 = function (x, y) {
     return new MetaNum(x).aperiote(y);
@@ -4898,6 +4900,17 @@
   // θ0 = 1 + log_x z, which is 2 for z = x. Like plainArrow it returns a double while the value is small and a MetaNum with
   // rows [count, level] after that; `rows` counts the rows that wait above this call.
   function plainOrdinal(t, x, level, z, rows) {
+    // Small values of small bases are asked for again and again on the way down
+    if (rows === 0) { smallResults = Object.create(null); ordinalSteps = 0; }
+    var key = x < 3 && rows > 0 ? level.join() + "|" + z : null;
+    if (key !== null && smallResults[key] !== undefined) return smallResults[key];
+    var result = plainOrdinalValue(t, x, level.slice(), z, rows);
+    if (key !== null && typeof result === "number") smallResults[key] = result;
+    return result;
+  }
+  var smallResults = {}, ordinalSteps = 0;
+  function plainOrdinalValue(t, x, level, z, rows) {
+    var atLimit = [];
     for (;;) {
       if (z <= 1) return Math.pow(x, z);
       if (coeffsHaveFraction(level)) {
@@ -4905,8 +4918,15 @@
         level = split.ord;
         if (split.frac > 0) {
           if (!coeffsHaveOmegaPart(level)) {
-            var between = t.arrow((level[0] || 0) + split.frac)(z);
-            return isNumeric(between) && between.toNumber() < 1e10 ? between.toNumber() : between;
+            var whole = level[0] || 0;
+            if (whole < 1) {
+              var product = t.arrow(whole + split.frac)(z);
+              return isNumeric(product) && product.toNumber() < 1e10 ? product.toNumber() : product;
+            }
+            var from = 1 + operandAt(t, x, whole + 1, z);
+            z = from * Math.pow(z / from, split.frac);
+            level = [whole + 1];
+            continue;
           }
           var above = level.slice();
           above[0] = (above[0] || 0) + 1;
@@ -4929,11 +4949,25 @@
       }
       if (!coeffsHaveOmegaPart(level)) {
         var finite = level[0] || 0;
-        var low = finite >= MetaNum.maxCols ? plainArrow(t, x, finite, z, rows) : t.arrow(finite)(z);
+        var low = finite > 0 && (finite >= MetaNum.maxCols || x < 3) ? plainArrow(t, x, finite, z, rows) : t.arrow(finite)(z);
         return typeof low !== "number" && isNumeric(low) && low.toNumber() < 1e10 ? low.toNumber() : low;
       }
       if (rows > MetaNum.maxRows + 1) return new MetaNum(10);
-      if (!(level[0] > 0)) { level = fsCoeffs(level, z); continue; }
+      // A base just above 2 with ω³ or more at a height in the thousands: it does get large, by steps too
+      // small to follow (this ran for minutes)
+      if (++ordinalSteps > 20000 && x > 2) return new MetaNum(10);
+      if (!(level[0] > 0)) {
+        // Near base 2 the operand can come back unchanged after a whole ω^p; then every ω^p below does the same
+        var p = 1;
+        while (!(level[p] > 0)) p++;
+        if (level[p] > 8 && z === atLimit[p]) level[p] = 8;
+        atLimit.length = Math.min(atLimit.length, p);              // (that says nothing about the lower powers)
+        for (var q = atLimit.length; q < p; q++) atLimit[q] = 0;
+        for (q = 1; q < p; q++) atLimit[q] = 0;
+        atLimit[p] = z;
+        level = fsCoeffs(level, z);
+        continue;
+      }
 
       var n = Math.max(Math.ceil(z) - 2, 0), first = z, at = level.slice(), settled = false, value;
       z = Number((z - n).toPrecision(15));
@@ -4964,9 +4998,24 @@
       level = below;
     }
   }
+  // w with x{level}w = z for a finite level and a plain z > 1
+  function operandAt(t, x, level, z) {
+    if (z <= x) return Math.log(z) / Math.log(x);
+    var lo = 1, hi = 2, v;
+    // a base below 2 may never get there; more height changes nothing then
+    while (hi < 1000 && typeof (v = plainArrow(t, x, level, hi, 0)) === "number" && v < z) { lo = hi; hi *= 2; }
+    for (var i = 0; i < 50 && hi - lo > 1e-15 * hi; i++) {
+      var mid = (lo + hi) / 2;
+      v = plainArrow(t, x, level, mid, 0);
+      if (typeof v === "number" && v < z) lo = mid; else hi = mid;
+    }
+    return hi;
+  }
+
   // x{α}y for a level α below ω^ω where x or y has a layer (is past 10{ω^ω}10): the larger of the two,
   // at this precision. Null for operands without one.
   function layeredOperand(x, y) {
+    if (x.sign < 0 && !x.isNaN() && !isZeroFast(x)) return MetaNum.NaN.clone();       // as arrow() from level 2 up
     if (x.layer === 0 && y.layer === 0 || x.isNaN() || y.isNaN() || x.sign < 0 || y.sign < 0) return null;
     if (y.lte(MetaNum.ONE)) return x.pow(y);
     if (x.lte(MetaNum.ONE)) return x.eq(MetaNum.ONE) ? MetaNum.ONE.clone() : null;
@@ -7757,6 +7806,19 @@
       return negateIt ? marked.neg() : marked;
     }
 
+    // break_eternity's "(e^N)x": N times 10^ on x
+    var repeated = s.match(/^\(e\^(\d+)\)(.+)$/i);
+    if (repeated) {
+      var wrapped = readInner(repeated[2]), times = Number(repeated[1]);
+      if (wrapped.isNaN() || !(times <= MAX_SAFE_INTEGER)) return MetaNum.NaN.clone();
+      for (; times > 0 && (!(wrapped.sign === 1) || isNumeric(wrapped)); times--) wrapped = MetaNum.TEN.pow(wrapped);
+      if (times > 0 && wrapped.layer === 0 && wrapped.array.length === 1) {
+        wrapped.array[0][1] = (wrapped.array[0][1] || 0) + times;
+        wrapped = wrapped.normalize();
+      }
+      return negateIt ? wrapped.neg() : wrapped;
+    }
+
     // "! [10,8] [1,2]": the layer symbol toString() puts before array notation
     var symbolRows = s.match(/^([!@#\$%&~<>?])\s+(\[.*)$/);
     if (symbolRows) {
@@ -8507,6 +8569,14 @@
         var alsLetter = alphaSingleSymMatch ? alphaSingleSymMatch[3] : alphaSingleMatch[2];
         var alsBeta = Number(alphaSingleSymMatch ? alphaSingleSymMatch[4] : alphaSingleMatch[3]);
         if (isFinite(alsAlpha) && alsAlpha > 0 && isFinite(alsBeta)) {
+          // αΓβ is the letter below Γ, β times, on α; the height β + log10 α says that only for α in [1, 10]
+          if (alsAlpha > 10 && alsBeta === Math.floor(alsBeta)) {
+            var alsRow = [alsAlpha];
+            while (alsRow.length < alsLetter.charCodeAt(0) - 68) alsRow.push(0);
+            alsRow[alsLetter.charCodeAt(0) - 69] = alsBeta;
+            var alsTall = MetaNum.fromArray([alsRow], 1, alsSym ? "!@#$%&~<>?".indexOf(alsSym) + 1 : 0);
+            return negateIt ? alsTall.neg() : alsTall;
+          }
           var alsVal = Q.fromString(alsLetter + String(alsBeta + Math.log10(alsAlpha)));
           if (alsSym) {
             alsVal.layer = (alsVal.layer || 0) +
@@ -8685,6 +8755,13 @@
         // Letters are E to Z (or a lowercase e) in front of a number, so that a
         // word such as "hello" or "undefined" is not a value.
         if (!/^(?:[E-Z]|e)+$/.test(prefixMatch[0]) || rem === "") return MetaNum.NaN.clone();
+        // Letters apply from the right: "FG10" is F(G(10)). The counts below hold one number
+        // per letter, which is the same thing only while no letter stands left of a higher one.
+        if (/[^Z]/.test(prefix) && prefix.split("").some(function (l, i) { return i > 0 && l > prefix[i - 1]; })) {
+          var inOrder = readInner(rem);
+          for (var oi = prefix.length - 1; oi >= 0; oi--) inOrder = MetaNum.TEN.arrow(prefix.charCodeAt(oi) - 68)(inOrder);
+          return negateIt ? inOrder.neg() : inOrder;
+        }
         var val = Number(rem);
         if (!isNaN(val) && isFinite(val)) {
           var counts = {};

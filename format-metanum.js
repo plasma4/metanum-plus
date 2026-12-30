@@ -634,7 +634,8 @@ function ordinalText(r0, finiteRows, ordinalRows, precision) {
     }
     let top = rows[0], rest = rows.slice(1), most = Math.max(2, FORMAT_OPTIONS.multiLetterRepeatThreshold)
     let plain = r0.length === 1 && finiteRows.length === 0
-    if (rest.length === 0 && plain && top.n === 1) return null
+    // (names of more than ten letters are past what letterName can count)
+    if (rest.length === 0 && plain && top.n === 1 && top.A.length <= 10) return null
     if (!levelHasLetter(top.A)) {
         if (top.A.length <= Math.max(2, FORMAT_OPTIONS.multiLetterLimit | 0)) return null
         // Too long for letters: "!" adds one ω^ to the level, so 10{ω^x}10 is "!" and 10{x}10
