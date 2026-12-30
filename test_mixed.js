@@ -5057,20 +5057,25 @@ console.log("\n=== G10.48 toString round-trip: spaced chains and array notation 
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
-// G10.87: ordinal letters on a number are the operation they name
+// G10.82: ordinal letters on a number are the operation they name
 // ───────────────────────────────────────────────────────────────────────────
-console.log("\n=== G10.87: fromString() of ordinal letters ===");
+console.log("\n=== G10.82: fromString() of ordinal letters ===");
 (function () {
   // "Ab5" was kept as the row [1,1,1] over 5, which compared above 10{ω+1}10
   [["Ab", "expande"], ["Ac", "multiexpande"], ["Bb", "explode"], ["Bc", "multiexplode"]].forEach(function (p) {
     [2, 5, 10, 400].forEach(function (x) {
-      checkBool("G10.87 " + p[0] + x, MetaNum(p[0] + x).eq(MetaNum(10)[p[1]](x)), true);
+      checkBool("G10.82 " + p[0] + x, MetaNum(p[0] + x).eq(MetaNum(10)[p[1]](x)), true);
     });
   });
-  checkBool("G10.87 AbAb5", MetaNum("AbAb5").eq(MetaNum(10).expande(MetaNum(10).expande(5))), true);
-  checkBool("G10.87 Baα = 10{ω+α}10", MetaNum("Ba7").eq(MetaNum._hyperopFromOrdinal(MetaNum.TEN, MetaNum.TEN, [7, 1])), true);
-  checkBool("G10.87 Ab5 < Ab10 < Ab30 < Ad7 < Ba10 < Aaa50", ["Ab5", "Ab10", "Ab30", "Ad7", "Ba10", "Aaa50", "Aaab3"].every(function (s, i, all) {
+  checkBool("G10.82 AbAb5", MetaNum("AbAb5").eq(MetaNum(10).expande(MetaNum(10).expande(5))), true);
+  checkBool("G10.82 Baα = 10{ω+α}10", MetaNum("Ba7").eq(MetaNum._hyperopFromOrdinal(MetaNum.TEN, MetaNum.TEN, [7, 1])), true);
+  checkBool("G10.82 Ab5 < Ab10 < Ab30 < Ad7 < Ba10 < Aaa50", ["Ab5", "Ab10", "Ab30", "Ad7", "Ba10", "Aaa50", "Aaab3"].every(function (s, i, all) {
     return i === 0 || MetaNum(all[i - 1]).lt(MetaNum(s)); }), true);
+  // letters apply in the order written
+  checkBool("G10.82 FG10 is F(G(10))", MetaNum("FG10").eq(MetaNum(10).tetr(MetaNum("G10"))), true);
+  checkBool("G10.82 25F3 is EEE25", MetaNum("25F3").eq(MetaNum("EEE25")), true);
+  checkBool("G10.82 (e^7)1234", MetaNum("(e^7)1234").eq(MetaNum("EEEEEEE1234")), true);
+  checkBool("G10.82 text of arrow levels past 99", MetaNum("8Aa999 8Aa998 5").eq(MetaNum.fromArray([[5], [8, 998], [8, 999]])), true);
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
@@ -5752,6 +5757,31 @@ console.log("\n=== G10.46 arrow(k)(h) above maxCols ===");
     a2125.array.length === 2 && a2125.array[1][0] === 1 && a2125.array[1][1] === 20 &&
     a2125.array[0].length === 20 && isFinite(a2125.array[0][0]), true);
   checkBool("G10.46 10{21}2.5 round-trips through JSON", MetaNum.fromString(JSON.stringify(a2125)).eq(a2125), true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
+// G10.81: letters above Z show the argument the README defines
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.81: format() of ordinal levels ===");
+(function () {
+  // 10{ω+1}x is x·Ab: the mantissa was a made-up formula, so it jumped about, and rows past level 20
+  // were left out of the count ("AaAaAaAaAa3.734Aa23").
+  [["expande", "Ab"], ["multiexpande", "Ac"], ["explode", "Bb"]].forEach(function (p) {
+    [5, 6, 10, 57, 1000].forEach(function (x) {
+      checkFormat("G10.81 10." + p[0] + "(" + x + ")", MetaNum(10)[p[0]](x), "1.000" + p[1] + x.toLocaleString("en-US"));
+    });
+  });
+  checkFormat("G10.81 AaAaAaAaAa50", "AaAaAaAaAa50", "1.000Ab6");   // Ab is flat from Aa1 to Aa1e10
+  // Aa^5(10{L}10) = Ab(6 + log10 L) for L from 1 to 10
+  [2, 3, 7.5].forEach(function (L) {
+    var v = MetaNum(10).arrow(Math.floor(L) + 1)(2 * Math.pow(5, L - Math.floor(L)));
+    for (var i = 0; i < 5; i++) v = MetaNum(10).aperiote(v);
+    checkFormat("G10.81 Aa^5(10{" + L + "}10)", v, L.toFixed(3) + "Ab6");
+  });
+  checkFormat("G10.81 Graham's number", MetaNum.GRAHAMS_NUMBER, "3.104Ab64");
+  // a level whose name is too long: "!" and 10{x}10 with x the exponent of the level
+  checkFormat("G10.81 10{ω^4}10", MetaNum("Aaaaa10"), "!2.000Aa4");
+  checkFormat("G10.81 hardy(10^158489), level ω^5+5ω^4+8ω^3+...", MetaNum.hardy(MetaNum("1e158489")), "!I5.587I5");
 })();
 
 // ───────────────────────────────────────────────────────────────────────────

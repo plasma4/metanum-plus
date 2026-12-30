@@ -67,13 +67,22 @@ they are written (`FG10` is F(G10); it was read as G(F10)), and names over 10 le
 Left open on purpose: `format(x, precision)` ignoring its precision (T9; the user put it on hold), `ee-5` (#78), and
 lossy core `toString()` for arrow levels past 20 (#102). Bases between 2 and 2.2 still have a few order errors at ordinal levels.
 
-### Second batch of 2026-12-30: #103–#108
+### Second batch of 2026-12-30: #103–#108 (all merged)
 
 #103 letters in written order (`FG10`), `25F3`, `(e^N)x`; #104 exact roots and logs, gamma, ssqrt; #105 inverses past
-1e16, `arrow(Infinity)`; #106 `toString` digits, `toFixed`, serializeMode 1; #107 letters above Z in `format()`. All merged
+1e16, `arrow(Infinity)`; #106 `toString` digits, `toFixed`, serializeMode 1; #107 letters above Z in `format()`
 (G10.81–G10.85). `format-metanum.js` is the same file in both repositories again.
-**#108 ordinal levels is open** and waits for a decision on three points: which of two README rules fractional ordinal
-levels follow, whether `Ab5` is evaluated, and plain numbers up to 2^53 as one stored form. MetaNum+ has all three.
+#108 ordinal levels: merged on the user's decision. Fractional ordinal levels start at x{γ}y for f = 0, `Ab5` is evaluated
+(so `Aaa10` = `!Aa2`), and plain numbers up to 2^53 have one stored form (G10.86).
+
+### ε and fractions, found 2026-12-30, not fixed (needs a definition)
+
+- `1.234ε5` is read as `1ε5`: the fraction is dropped without notice. `ε5` and `ε9.007E15` are NaN, although the README uses the latter.
+- The README gives `αεβ` and (β-th symbol)`Aaα` the same formula, but `2ε5` is one layer above `%Aa2`. `%Aa1.9` compares above `%Aa2`.
+- `format()` text with ε is never readable by `fromString()`; its front part is a whole letter text, not a number.
+- `iteraperiate(5.5)` equals `iteraperiate(5)`; `epsilonate(5.5)` keeps the fraction in the first entry.
+- `format()` shows counts after `Aa` and ε in full past 10^sciThreshold, where `F` and `G` switch to `F1.000E12`.
+- `toString()` is JSON for most values from layer 11 up.
 
 ### Filed 2026-12-17
 
