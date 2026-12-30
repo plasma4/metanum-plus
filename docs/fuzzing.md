@@ -19,6 +19,9 @@ node test_fuzz.js --impl=plus              # core | plus | both (default both, p
 node test_fuzz.js --only=sub               # properties whose id contains "sub"
 node test_fuzz.js --known=none             # ignore fuzz.known.json and show everything
 npm run fuzz:scorer                        # the default scorer: monotone, jumps, flat runs, inverse
+node test_fuzz.js --mode=order             # a larger score or height never gives a smaller value
+node test_fuzz.js --mode=format            # letter text reads back by the README's rule
+node test_fuzz.js --oracle --ms=20000      # order of arrow values against ExpantaNum
 ```
 
 **Values** are built through the API, never parsed from strings (the parser returns 0 for input it does
@@ -28,6 +31,12 @@ MetaNum+ tier switch at 10↑↑9e15, arrow levels 19–23 around `maxCols`, 10{
 ordinal levels, and reciprocals and negatives of large values. Random families: plain doubles, near
 2^53, E, EE, tetration, arrows (any level and around `maxCols`), `expande`, `aperiote`, `epsilonate`.
 About 12% of random values are reciprocals and 10% are negatives.
+
+**Added 2026-12-30.** The checks above were clean while the level-20+ arrow code was wrong, because they
+used base 10 almost everywhere and compared the library only with itself. New: values from a random score
+(`score(23.7)`, see [scorer.md](scorer.md)), bases in (1, 2), exactly 2 and with a fraction (`arrowBase`),
+`order.*` (which value is larger follows from how it was made), `format.reads-back`, and `--oracle`. On the
+code of that day a default run plus one oracle run reported 72 failures; the old fuzzer reported none.
 
 **Properties** (per implementation): `cmp.antisymmetric`, `add.commutes`, `mul.commutes`, `add.bound`,
 `sub.sign`, `mul.bound`, `div.undoes-mul`, `div.is-mul-rec`, `pow.log`, `binary.no-nan`,
@@ -69,6 +78,16 @@ speed up without losing accuracy.
    more seeds of the same families. Families still missing: `megote` and above, layers (`1ε` towers via
    the API), `hardy`, fractional arrow levels, non-integer bases, and values built by chains of
    operations (results of results).
+
+### When to use a group of agents
+
+Run the fuzzer for finding failures: it is free and repeatable. Use agents for what it cannot do, once
+before a release or after a change to arrows, the parser or `format()`:
+
+1. `node test_fuzz.js` with 3 new seeds and one `--oracle` run. If it fails, fix that first.
+2. Two to four agents, each with one area and about 40 generated cases from it, asked which results look
+   wrong and why, not to generate more cases.
+3. Every confirmed finding becomes a rule or a value family in the fuzzer, so it is found for free next time.
 
 ### Brief for a hunting agent
 

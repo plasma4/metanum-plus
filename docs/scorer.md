@@ -6,6 +6,44 @@ coordinate `func(x)`, and a score width (`weight`). `createDefaultScorer()` is o
 rewrite (planned for mid-December 2026). This page records what is wrong, what the new curve should
 do, and how to check it.
 
+## Status (2026-12-30): `createBandScorer`, for review
+
+`createBandScorer()` implements the target curve below and continues it to the largest value MetaNum can
+hold; `tools/score-demo/index.html` shows it. Tests: `test_scorer.js`. `createDefaultScorer()` is unchanged
+until the bands are agreed.
+
+```js
+const bands = MetaNum.createBandScorer();
+bands.score("1e100");         // 10.38
+bands.fromScore(23.7);        // a number: every score from 0 to 100 has one
+bands.fromScore(100);         // the largest layer
+```
+
+| Score | Values | Coordinate (steady progress) |
+|---|---|---|
+| 0–10 | 1 to 1e10 | digits: `log10 x` |
+| 10–20 | 1e10 to F10 | tower height: `slog x` |
+| 20–30 | F10 to F1e10 | digits of the height: `log10(slog x)` |
+| 30–40 | F1e10 to N10 = `10{10}10` | arrow level: `L(x)` below |
+| 40–50 | N10 to `10{1e10}10` | digits of the level: `log10 L(x)` |
+| 50–60 | to about `10{ω+1}10` | how often `10{ω}y` is nested: x = Aa(Aa(…y)), y from the bands before |
+| 60–70 | to about `10{ω²}10` | ordinal level: `log10 e` for x = `hardy(10^e)` |
+| 70–80 | to about `10{ω^ω}10` | ordinal level, as before |
+| 80–90 | to a tower of 9 ω | height of the ordinal tower: `slog n` for x = `hardy(n)` |
+| 90–100 | to `ε9.007e15` | digits of that height |
+
+- Above 60 the scale is Hardy-hierarchy style, not Hyper-E: `hardy(n)` reads the digits of `n` as an ordinal
+  (`10^k` is `ω^k`), so one ordinary number indexes every ordinal level, and `10^n` is one more layer. It never
+  decreased in the ranges scanned. Hyper-E past `#` needs a separate extension for each ordinal level.
+- Values up to 1 score 0. From 50 up `score()` searches, about 10 ms; below that it takes microseconds.
+- **Straight by default.** `{ curve: true }` makes the rate equal on both sides of the first four joins, but the
+  average rates differ by factors of 23 to 400, so each band then starts at three times its average rate and
+  ends at 0.9 to 12 percent of it. F1e6 scores 29.1 of 30 that way and 25.6 with straight bands. To a player
+  that reads as a pulse in every band; the straight version is steady with a change of pace at each ten.
+- The same scale is the fuzzer's value generator: a random score is a random value, and all sizes are equally
+  likely. About 80% of the values from scores 0 to 50 have a fraction in their first entry, and 96% above.
+  See [fuzzing.md](fuzzing.md).
+
 ## Measured defects of the default curve
 
 From `npm run fuzz:scorer` (`node test_fuzz.js --scorer --seed=7 --n=800`, 2026-12-14):

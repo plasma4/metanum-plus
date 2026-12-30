@@ -6,6 +6,7 @@
 //   node test_fuzz.js --impl=core        only one implementation (core | plus | both, default both)
 //   node test_fuzz.js --only=div         properties whose id contains "div"
 //   node test_fuzz.js --scorer           check the default scorer instead (monotone, no jumps, inverse)
+//   node test_fuzz.js --oracle           arrow values against ExpantaNum instead, --ms=20000 per run
 //   node test_fuzz.js --examples=5       examples printed per failure signature (default 2)
 //
 // test_properties.js walks ordered families; this file pairs values from different families and
@@ -58,6 +59,7 @@ function r4(x) { return Number(x.toPrecision(4)); }
 var T10 = function () { return new Core(10); };
 function V(desc, make) { return { desc: desc, make: make }; }
 
+var BANDS = require(path.join(__dirname, "metanum-scorer.js")).createBandScorer();
 var EDGE = [
   V("0", function () { return new Core(0); }),
   V("1", function () { return new Core(1); }),
@@ -108,8 +110,21 @@ var FAMILIES = [
   function () { var k = pick([19, 20, 21, 22, 23, 30]), h = uni(0.25, 12); return V("arrowEdge(" + k + "," + r4(h) + ")", function () { return T10().arrow(k)(h); }); },
   function () { var y = uni(1, 50); return V("expande(" + r4(y) + ")", function () { return T10().expande(y); }); },
   function () { var y = uni(1, 50); return V("aperiote(" + r4(y) + ")", function () { return T10().aperiote(y); }); },
-  function () { var y = uni(2, 1e3); return V("epsilonate(" + r4(y) + ")", function () { return T10().epsilonate(y); }); }
+  function () { var y = uni(2, 1e3); return V("epsilonate(" + r4(y) + ")", function () { return T10().epsilonate(y); }); },
+  // A random score is a random value: every size is equally likely, and nearly all heights are fractions
+  scoreValue, scoreValue, scoreValue,
+  function () { var a = randomArrow(); return V("arrowBase(" + a.join(",") + ")", function () { return arrowOf(Core, a); }); }
 ];
+function scoreValue() {
+  var s = r4(uni(0, BANDS.maxScore));
+  return V("score(" + s + ")", function () { return BANDS.fromScore(s).toCore(); });
+}
+// [base, level, height]: bases in (1, 2), whole bases, bases with a fraction, and exactly 2
+function randomArrow() {
+  var b = pick([uni(1.05, 2), Math.floor(uni(2, 13)), uni(2, 12), 2]);
+  return [r4(b), Math.floor(uni(2, 50)), rnd() < 0.3 ? Math.floor(uni(1, 7)) : r4(uni(0.2, 6))];
+}
+function arrowOf(Lib, a) { return new Lib(a[0]).arrow(a[1])(a[2]); }
 function randomValue() {
   var v = pick(FAMILIES)();
   var u = rnd();
@@ -324,6 +339,62 @@ function differential(A, B) {
   });
 }
 
+// ───────────────────────── order along one parameter ─────────────────────────
+// A higher score or a larger height never gives a smaller value. Unlike the pair rules above, this knows
+// which value should be larger from how it was made, not from cmp() alone.
+function order() {
+  for (var i = 0; i < N; i++) {
+    var s = uni(0, BANDS.maxScore), s2 = Math.min(BANDS.maxScore, s + logUni(1e-6, 5));
+    ordered("order.score", "score(" + r4(s) + ")", BANDS.fromScore(s).toCore(), "score(" + r4(s2) + ")", BANDS.fromScore(s2).toCore());
+    var a = randomArrow(), b = [a[0], a[1], r4(a[2] + logUni(1e-3, 3))];
+    if (b[2] > a[2]) ordered("order.height", "arrowBase(" + a.join(",") + ")", arrowOf(Core, a), "arrowBase(" + b.join(",") + ")", arrowOf(Core, b));
+  }
+}
+function ordered(prop, d1, lo, d2, hi) {
+  check(prop, "core", V(d1, function () { return lo; }), V(d2, function () { return hi; }), function () { return lo.lte(hi) || "the larger input gives the smaller value"; });
+}
+
+// ───────────────────────── format() text ─────────────────────────
+// Reads letter text E to Z by the README's rule αΓβ = Γ(β + log α), and compares arrow coordinates.
+function readLetters(text) {
+  var m = /^([E-Z]*)([\d,]+(?:\.\d+)?)(?:([E-Z])([\d,]+))?$/.exec(text);
+  if (!m) return null;
+  var num = function (t) { return Number(t.replace(/,/g, "")); }, level = function (c) { return c.charCodeAt(0) - 68; };
+  var x = m[3] ? T10().arrow(level(m[3]))(num(m[4]) + Math.log10(num(m[2]))) : new Core(num(m[2]));
+  return m[1].split("").reverse().reduce(function (v, c) { return T10().arrow(level(c))(v); }, x);
+}
+function display() {
+  for (var i = 0; i < N; i++) {
+    var s = uni(4, 43), A = scoreAt(s), x = A.make(), text = x.format(), back = readLetters(text);
+    if (back === null) continue;                        // Aa and above
+    check("format.reads-back", "core", A, null, function () {
+      var d = Math.abs(BANDS.score(Plus.from(back)) - s);
+      return d < 0.02 || text + " reads as score " + BANDS.score(Plus.from(back)).toFixed(3) + ", not " + s.toFixed(3);
+    });
+  }
+}
+function scoreAt(s) { return V("score(" + r4(s) + ")", function () { return BANDS.fromScore(s).toCore(); }); }
+
+// ───────────────────────── ExpantaNum ─────────────────────────
+// The order of two arrow values, by a library with its own arrow code. ExpantaNum keeps more rows than
+// MetaNum, so a tie here is not an error. It is slow (15 to 60 ms a pair), hence the time limit.
+function oracle() {
+  var X = require(path.join(__dirname, "tools/letter-notation/vendor/ExpantaNum.js")); X = X.ExpantaNum || X;
+  var until = Date.now() + Number(ARGS.ms || 20000), ties = 0;
+  while (Date.now() < until) {
+    var a = randomArrow(), b = a.slice();
+    if (rnd() < 0.6) b[2] = r4(b[2] + uni(0.05, 1.2)); else b[1] += Math.floor(uni(1, 4));
+    var want;
+    try { want = arrowOf(X, a).cmp(arrowOf(X, b)); } catch (e) { continue; }
+    if (!want) continue;
+    var got = arrowOf(Core, a).cmp(arrowOf(Core, b));
+    if (got === 0) ties++;
+    check("oracle.order", "core vs ExpantaNum", V("arrowBase(" + a.join(",") + ")", function () { return arrowOf(Core, a); }), V("arrowBase(" + b.join(",") + ")", function () { return arrowOf(Core, b); }),
+      function () { return got === 0 || got === want || "cmp " + got + ", ExpantaNum " + want; });
+  }
+  console.log("ORACLE | pairs=" + COUNTS.checks + " ties=" + ties);
+}
+
 // ───────────────────────── scorer mode ─────────────────────────
 function scorerMode() {
   var def = require(path.join(__dirname, "metanum-scorer.js")).createDefaultScorer();
@@ -380,9 +451,12 @@ function segmentOf(def, s) {
 }
 
 // ───────────────────────── run ─────────────────────────
-console.log("FUZZ | seed=" + SEED + " n=" + N + " impl=" + IMPLS.join("+") + (ARGS.scorer ? " mode=scorer" : " mode=" + (ARGS.mode || "all")) + " | node " + process.version);
+console.log("FUZZ | seed=" + SEED + " n=" + N + " impl=" + IMPLS.join("+") + (ARGS.scorer ? " mode=scorer" : ARGS.oracle ? " mode=oracle" : " mode=" + (ARGS.mode || "all")) + " | node " + process.version);
 if (ARGS.scorer) scorerMode();
+else if (ARGS.oracle) oracle();
 else {
+  if (!ARGS.mode || ARGS.mode === "order") order();
+  if (!ARGS.mode || ARGS.mode === "format") display();
   var mode = ARGS.mode || "all";
   var pairs = [];
   if (mode === "all" || mode === "edge") EDGE.forEach(function (A) { EDGE.forEach(function (B) { pairs.push([A, B]); }); });
