@@ -33,9 +33,11 @@ New test blocks go in different places in `test_mixed.js`, so that open PRs do n
 `merge=union` for that file: two added blocks share their closing lines, and a union merge drops one of
 them, leaving a file that does not parse.
 
-### Filed 2026-12-30, all already in MetaNum+
+### Merged 2026-12-30: #86–#101
 
-Reviewed by two agents (Opus 5.6 and Gemini Neon) before filing.
+`upstream/main` is a5050d1, merged into MetaNum+ the same day; npm still has 2.2.2, without these. Reviewed by
+two agents (Opus 5.6 and Gemini Neon). The final `plainArrow` in #97 was rewritten after the last review: it was
+checked by the tests and against ExpantaNum (no pair ordered the other way round), not by a second reader.
 
 | PR | Branch | What | Tests |
 |---|---|---|---|
@@ -58,12 +60,15 @@ Reviewed by two agents (Opus 5.6 and Gemini Neon) before filing.
 
 Issue #102 asks for required CI on `main` and offers `toExactString()`.
 
+Re-run on this code, still wrong in both libraries: E10, E15–E17, E19, T4, T7–T9, T12, W2, W3, W8, W10, W12–W14,
+O1, O3–O5, O7–O9, O12. Core only: E13, E14, T6, K02 (2.5.megote(3) overflows the stack), `ee-5`, finding 8.
+
 Left open on purpose: `format(x, precision)` ignoring its precision (T9; the user put it on hold), and `18ε3`
 printing garbled letters (T12; it needs a notation decision).
 
 ### Filed 2026-12-17
 
-- #78 (issue): core `fromString("(e^7)1234")` is 0; also asks whether `"ee-5"` should follow
+- #78 (issue): core `fromString("(e^7)1234")` is NaN (0 before #101); also asks whether `"ee-5"` should follow
   break_eternity (1/ee5, what MetaNum+ does) or stay literal (10^(10^-5), what core does).
 
 ### Agent-filable, not yet filed
