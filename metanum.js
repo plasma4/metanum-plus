@@ -2899,7 +2899,7 @@
       for (; n > 1 && typeof value === "number"; n--) {
         value = nearWhole(value);
         var up = plainArrow(t, x, level - 1, value, rows + 1);
-        if (up === value) return value;
+        if (typeof up === "number" && up <= value) return value;       // settled
         value = up;
       }
       if (typeof value !== "number") {
@@ -3018,7 +3018,10 @@
           // 大于 target），会错误收敛到 0 附近。此时锚点应为 1（self{lev1}1
           // = self），直接返回 1 而非进入二分。
           var theta0;
-          if (target.eq(self)) {
+          if (nLev.gte(MetaNum.ONE) && isNumeric(self) && isNumeric(other) && self.gt(MetaNum.ONE) && other.gt(MetaNum.ONE) && other.lte(self)) {
+            // x{n+1}(1+h) = x{n}(x^h), so x{n+1}θ0 = x{n}y at θ0 = 1 + log_x(y)
+            theta0 = MetaNum.ONE.add(Math.log(other.toNumber()) / Math.log(self.toNumber()));
+          } else if (target.eq(self)) {
             theta0 = MetaNum.ONE.clone();
           } else {
             theta0 = hyperAnchorReal(self, lev1, target);
@@ -4770,6 +4773,7 @@
   // and the first (smallest kept) ordinal row's count increments by 1 —
   // marking that the exact expansion was truncated to its largest ordinals.
   Q._applyExpansionTruncation = function (x) {
+    if (x._counted) return x;
     x = x.normalize();
     var maxOrdinalRows = MetaNum.maxRows - 1;
     if (x.array.length >= 2 && x.array.length - 1 >= maxOrdinalRows) {
@@ -4884,7 +4888,102 @@
     return Q._applyOrdinalRows(v, bt, k).normalize();
   };
 
+  // x{α}z for a plain base 1 < x < 1e10, a plain operand z > 0 and a level α with an ω-part, from the
+  // definition (README, "extended arrow operation"):
+  //   x{α}h = x^h for h <= 1,   x{α+1}(n+h) = (x{α})^n (x^h),   x{λ}z = x{λ[z]}z for a limit λ
+  // and between whole levels, as in arrow(), x{γ+f}z = x{γ+1}θ with θ = θ0 (z/θ0)^f and x{γ+1}θ0 = x{γ}z:
+  // θ0 = 1 + log_x z, which is 2 for z = x. Like plainArrow it returns a double while the value is small and a MetaNum with
+  // rows [count, level] after that; `rows` counts the rows that wait above this call.
+  function plainOrdinal(t, x, level, z, rows) {
+    for (;;) {
+      if (z <= 1) return Math.pow(x, z);
+      if (coeffsHaveFraction(level)) {
+        var split = Q._resolveFracLevel(level, z);
+        level = split.ord;
+        if (split.frac > 0) {
+          if (!coeffsHaveOmegaPart(level)) {
+            var between = t.arrow((level[0] || 0) + split.frac)(z);
+            return isNumeric(between) && between.toNumber() < 1e10 ? between.toNumber() : between;
+          }
+          var above = level.slice();
+          above[0] = (above[0] || 0) + 1;
+          if (z <= x) {
+            var start = 1 + Math.log(z) / Math.log(x);
+            z = start * Math.pow(z / start, split.frac);
+            level = above;
+            continue;
+          }
+          // Past x, θ0 is just above 2. With one application taken off, x{γ+1}θ = x{γ}(x{γ+1}(θ-1)),
+          // what is inside has to be at least z.
+          var inside = plainOrdinal(t, x, above, 2 * Math.pow(z / 2, split.frac) - 1, rows + 1);
+          if (typeof inside !== "number") {
+            inside.array.push([1].concat(level));
+            return inside;
+          }
+          z = Math.max(z, inside);
+          continue;
+        }
+      }
+      if (!coeffsHaveOmegaPart(level)) {
+        var finite = level[0] || 0;
+        var low = finite >= MetaNum.maxCols ? plainArrow(t, x, finite, z, rows) : t.arrow(finite)(z);
+        return typeof low !== "number" && isNumeric(low) && low.toNumber() < 1e10 ? low.toNumber() : low;
+      }
+      if (rows > MetaNum.maxRows + 1) return new MetaNum(10);
+      if (!(level[0] > 0)) { level = fsCoeffs(level, z); continue; }
+
+      var n = Math.max(Math.ceil(z) - 2, 0), first = z, at = level.slice(), settled = false, value;
+      z = Number((z - n).toPrecision(15));
+      while (at[0] > 0 && z > 1 && z <= 2 && !settled) {
+        var next = Math.pow(x, Number((z - 1).toPrecision(15)));
+        if (next === z || next === 1) settled = true;            // the same at every level below
+        else at[0]--;
+        z = next;
+      }
+      if (settled || z <= 1) value = Math.pow(x, z);
+      else if (n > 0) value = plainOrdinal(t, x, at, z, rows + 1);
+      else { level = at; continue; }
+      if (n === 0) return value;
+      var below = succCoeffs(level);
+      for (; n > 1 && typeof value === "number"; n--) {
+        value = nearWhole(value);
+        var up = plainOrdinal(t, x, below, value, rows + 1);
+        if (typeof up === "number" && up <= value) return value;       // settled
+        value = up;
+      }
+      if (typeof value !== "number") {
+        value.array.push([Math.min(n, MAX_SAFE_INTEGER)].concat(below));
+        return value;
+      }
+      z = nearWhole(value);
+      // x{α}2 = x{α-1}x repeats itself down to the last few levels above the limit
+      if (settled && z === first) below[0] = Math.min(below[0] || 0, level[0] - at[0] + 2);
+      level = below;
+    }
+  }
+  // The same as a MetaNum, or null for operands the function above does not cover
+  Q._plainOrdinal = function (x, y, coeffs) {
+    if (!isNumeric(x) || x.sign !== 1 || !isNumeric(y) || (y.sign !== 1 && y.sign !== 2)) return null;
+    var xv = x.toNumber(), yv = y.toNumber(), level = trimCoeffs(coeffs.slice());
+    if (!(xv > 1 && xv < 1e10 && yv > 0) || !coeffsHaveOmegaPart(level)) return null;
+    var v = plainOrdinal(x, xv, level, yv, 0);
+    if (typeof v === "number") return new MetaNum(v);
+    // Too many rows: the largest are kept over [10], the lowest of them counting one more for the rest
+    var most = MetaNum.maxRows - 1, r = v.clone();
+    if (r.array.length - 1 >= most) {
+      r.array = [[10]].concat(r.array.slice(r.array.length - most));
+      r.array[1][0] = Math.min(r.array[1][0] + 1, MAX_SAFE_INTEGER);
+    }
+    r = r.normalize();
+    r._counted = true;                          // the lowest row already stands for the dropped ones
+    return r;
+  };
+
   Q._ordinalHyperop = function (x, y, coeffs, depth) {
+    if (depth === undefined) {
+      var direct = Q._plainOrdinal(new MetaNum(x), new MetaNum(y), coeffs || []);
+      if (direct !== null) return direct;
+    }
     x = new MetaNum(x);
     y = new MetaNum(y);
     if (depth === undefined) depth = 0;
@@ -5092,6 +5191,8 @@
   // ordinal rows sorted ascending, array[1][0] += 1 as the truncation marker,
   // array[0] = [10]) — the same convention arrow() and BEAF already use.
   Q._hyperopFromOrdinal = function (x, y, coeffs) {
+    var direct = Q._plainOrdinal(new MetaNum(x), new MetaNum(y), coeffs);
+    if (direct !== null) return direct;
     var r = Q._hyperopFromOrdinalRaw(x, y, coeffs);
     if (r && r._ordTrunc) {
       delete r._ordTrunc;

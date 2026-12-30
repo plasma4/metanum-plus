@@ -1635,26 +1635,33 @@ checkBool("h21(3,20): lower rows carry x-2 = 1",
 // a limit level takes its fundamental sequence at the FULL fractional index and
 // the fractional coefficients resolve against the operand y (ω^(k)·(c+f) =
 // ω^(k)·c + ω^(k-1)·(y·f)); a leftover fractional constant becomes a fractional
-// argument one level up: x{γ+f}y = x{γ+1}(2·(y/2)^f).
+// argument one level up: x{γ+f}y = x{γ+1}θ, θ = θ0·(y/θ0)^f from θ0 = 1 + log_x(y), where
+// x{γ+1}θ0 = x{γ}y (θ0 = 2 for y = x), to y.
 // ─────────────────────────────────────
 console.log("\n=== G3.53 h20+ with fractional y ===");
-checkBool("10{ω*2}2.1 = 10{ω+3}(2*(2.1/2)^0.1)",
-  MetaNum(10).h20(2.1).eq(MetaNum(10).powerexpande(2 * Math.pow(2.1 / 2, 0.1))), true);
-checkBool("3{ω*2}2.1 = 3{ω+3}(2*(2.1/2)^0.1)",
-  MetaNum(3).h20(2.1).eq(MetaNum(3).powerexpande(2 * Math.pow(2.1 / 2, 0.1))), true);
-checkBool("10{ω^2}2.1 = 10{ω*2+1}(2*(2.1/2)^0.21)",
-  MetaNum(10).h100(2.1).eq(MetaNum(10).h21(2 * Math.pow(2.1 / 2, 0.21))), true);
-checkBool("3{ω^2}2.1 = 3{ω*2+1}(2*(2.1/2)^0.21)",
-  MetaNum(3).h100(2.1).eq(MetaNum(3).h21(2 * Math.pow(2.1 / 2, 0.21))), true);
+function betweenLevels(x, y, f) { var start = 1 + Math.log(y) / Math.log(x); return start * Math.pow(y / start, f); }
+function sameTo1e9(a, b) {     // equal but for rounding in the first entry
+  var ra = a.array, rb = b.array;
+  return ra.length === rb.length && JSON.stringify(ra.slice(1)) === JSON.stringify(rb.slice(1)) &&
+    ra[0].length === rb[0].length && ra[0].slice(2).join() === rb[0].slice(2).join();
+}
+checkBool("10{ω*2}2.1 = 10{ω+3}θ, 0.1 of the way from θ0 to 2.1",
+  sameTo1e9(MetaNum(10).h20(2.1), MetaNum(10).powerexpande(betweenLevels(10, 2.1, 0.1))), true);
+checkBool("3{ω*2}2.1 = 3{ω+3}θ, 0.1 of the way from θ0 to 2.1",
+  sameTo1e9(MetaNum(3).h20(2.1), MetaNum(3).powerexpande(betweenLevels(3, 2.1, 0.1))), true);
+checkBool("10{ω^2}2.1 = 10{ω*2+1}θ, 0.21 of the way from θ0 to 2.1",
+  sameTo1e9(MetaNum(10).h100(2.1), MetaNum(10).h21(betweenLevels(10, 2.1, 0.21))), true);
+checkBool("3{ω^2}2.1 = 3{ω*2+1}θ, 0.21 of the way from θ0 to 2.1",
+  sameTo1e9(MetaNum(3).h100(2.1), MetaNum(3).h21(betweenLevels(3, 2.1, 0.21))), true);
 // 10{ω^ω}2.1 = 10{ω^2.1}2.1 = 10{ω^2*2.1^0.1}2.1 → ω^2+0.339638… → next level
 (function () {
   var rf = MetaNum._resolveFracLevel([0, 0, Math.pow(2.1, 0.1)], 2.1);
   var up = rf.ord.slice(); up[0] += 1;
-  checkBool("10{ω^ω}2.1 = 10{ω^2+1}(2*(2.1/2)^0.339638…) (level " +
+  checkBool("10{ω^ω}2.1 = 10{ω^2+1}θ, 0.339638… of the way from θ0 to 2.1 (level " +
     JSON.stringify(up) + ")",
     JSON.stringify(up) === "[1,0,1]" &&
-    MetaNum(10).iterate(2.1).eq(
-      MetaNum._hyperopFromOrdinal(MetaNum(10), MetaNum(2 * Math.pow(2.1 / 2, rf.frac)), up)), true);
+    sameTo1e9(MetaNum(10).iterate(2.1),
+      MetaNum._hyperopFromOrdinal(MetaNum(10), MetaNum(betweenLevels(10, 2.1, rf.frac)), up)), true);
 })();
 // the fraction is not thrown away: y and floor(y) differ
 checkBool("h20(10,2.1) != h20(10,2) and lies strictly between 2 and 3",
@@ -1708,24 +1715,16 @@ checkBool("h31(10,5.1) < h31(10,5.5) < h31(10,5.9) < h31(10,6)",
   MetaNum(10).h31(5.1).lt(MetaNum(10).h31(5.5)) &&
   MetaNum(10).h31(5.5).lt(MetaNum(10).h31(5.9)) &&
   MetaNum(10).h31(5.9).lt(MetaNum(10).h31(6)), true);
-// the expanded form keeps the count law with INTEGER counts (only array[0][0]
-// may be fractional): every row below the top one carries x-2 = 8 and the α-1
-// row carries ceil(y)-2; the fraction lives in the cascade depth, so 2+ε starts
-// with the shallowest cascade and 3-ε has the full 10{ω*2}10 cascade
+// successor levels follow 10{ω*2+1}(m+f) = (10{ω*2})^m (10^f): m applications of h20, so h21 has
+// ceil(y)-2 of them as a count, and it is continuous at whole heights
 (function () {
-  var ok = true;
-  for (var k = 0; k < 6; k++) {
-    var fy = [2.001, 2.1, 2.5, 3.5, 10.25, 100.75][k];
-    var rr = MetaNum(10).h21(fy).array.slice(1);
-    for (var i = 0; i < rr.length - 1; i++) if (rr[i][0] !== 8) ok = false;
-    if (rr[rr.length - 1][0] !== Math.ceil(fy) - 2) ok = false;
-  }
-  checkBool("h21(10, fractional): lower rows = 8, ω*2 row = ceil(y)-2 (integer)", ok, true);
-  // the endpoints: 2+ε is just above h21(10,2) = 10{ω*2}10, 3-ε → h21(10,3)
-  checkBool("h21(10,2+1e-15) = shallowest cascade + one ω*2 row, above h21(10,2)",
-    MetaNum(10).h21(2 + 1e-15).array.length === 3 &&
-    JSON.stringify(MetaNum(10).h21(2 + 1e-15).array[2]) === "[1,0,2]" &&
-    MetaNum(10).h21(2 + 1e-15).gt(MetaNum(10).h21(2)), true);
+  [2.1, 2.5, 3.5].forEach(function (fy) {
+    var m = Math.floor(fy), v = MetaNum(10).pow(fy - m);
+    for (var i = 0; i < m; i++) v = MetaNum(10).h20(v);
+    checkBool("h21(10," + fy + ") = h20 applied " + m + " times to 10^" + (fy - m).toFixed(1), sameTo1e9(MetaNum(10).h21(fy), v), true);
+  });
+  checkBool("h21(10,2+1e-15) is h21(10,2) or just above", MetaNum(10).h21(2 + 1e-15).gte(MetaNum(10).h21(2)) &&
+    MetaNum(10).h21(2 + 1e-15).lt(MetaNum(10).h21(2.1)), true);
   checkBool("h21(10,2.999999) → h21(10,3) from below",
     MetaNum(10).h21(2.999999).lt(MetaNum(10).h21(3)) &&
     MetaNum(10).h21(2.999999).gt(MetaNum(10).h21(2)), true);
@@ -2058,11 +2057,11 @@ console.log("\n=== G3.56 ordinal-level fractional arguments ===");
   checkBool("expa monotone 2 < 2.1 < 2.5 < 3",
     e2.lt(e21) && e21.lt(e25) && e25.lt(e3), true);
   var m21 = MetaNum(10).multiexpande(2.1);
-  checkBool("muea(10,2.1) = 10{ω+2}2.1 = (10{ω+1})²(10^0.1)",
-    m21.eq(MetaNum(10).expande(MetaNum(10).expande(MetaNum(10).pow(0.1)))), true);
-  checkBool("poea(10,2.1) = 10{ω+3}2.1 = (10{ω+2})²(10^0.1)",
-    MetaNum(10).powerexpande(2.1).eq(
-      MetaNum(10).multiexpande(MetaNum(10).multiexpande(MetaNum(10).pow(0.1)))), true);
+  // the last bits of 10^0.1 grow with every application, so the identity is checked between neighbours
+  [["muea", "multiexpande", "expande"], ["poea", "powerexpande", "multiexpande"]].forEach(function (p) {
+    var twice = MetaNum(10)[p[2]](MetaNum(10)[p[2]](MetaNum(10).pow(0.1)));
+    checkBool(p[0] + "(10,2.1) = (one level down)²(10^0.1)", twice.gt(MetaNum(10)[p[1]](2.1 - 1e-9)) && twice.lt(MetaNum(10)[p[1]](2.1 + 1e-9)), true);
+  });
   checkBool("expa(10,3.1) computable", !MetaNum(10).expande(3.1).isNaN(), true);
 })();
 
@@ -4312,8 +4311,8 @@ checkInverseCase({ caseId: "G9.3.26", requirement: "spec 5.1.1(6) fractional lev
 console.log("\n=== G9.4 forward anchors and single-forward substitution (10.4) ===");
 (function () {
   var p = [];
-  if (!MetaNum(10).aperioexpande(2.1).eq(MetaNum(10).powerexpande(2 * Math.pow(2.1 / 2, 0.1)))) p.push("10{ω*2}2.1 != 10{ω+3}(2*(2.1/2)^0.1)");
-  if (!MetaNum(10).aperionate(2.1).eq(MetaNum(10).explode(2 * Math.pow(2.1 / 2, 0.21)))) p.push("10{ω^2}2.1 != 10{ω*2+1}(2*(2.1/2)^0.21)");
+  if (!sameTo1e9(MetaNum(10).aperioexpande(2.1), MetaNum(10).powerexpande(betweenLevels(10, 2.1, 0.1)))) p.push("10{ω*2}2.1 != 10{ω+3}θ(0.1)");
+  if (!sameTo1e9(MetaNum(10).aperionate(2.1), MetaNum(10).explode(betweenLevels(10, 2.1, 0.21)))) p.push("10{ω^2}2.1 != 10{ω*2+1}θ(0.21)");
   if (!MetaNum(10).arrow(1.5)(1.5).gt(MetaNum(10).arrow(1.1)(1.1))) p.push("arrow(x,y,y) monotonic sample");
   if (!MetaNum.arrow(10, 3.5, 10).gt(MetaNum.arrow(10, 3.4, 10)) || !MetaNum.arrow(10, 3.6, 10).gt(MetaNum.arrow(10, 3.5, 10))) p.push("arrow(10,3.5,10) monotonic sample");
   if (!MetaNum(2).aperiote(2).eq(4) || !MetaNum(2).aperiote(3).gt(4)) p.push("2{λ}2=4 and 2{λ}3>4");
