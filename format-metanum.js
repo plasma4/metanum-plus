@@ -35,15 +35,26 @@ const FORMAT_OPTIONS = {
   decimalThreshold: 3,          //0~15
   useCommas: true,              //true/false
   sciThreshold: 9,              //0~15
-  sciSignificantDigits: 3,      //0~9
+  sciDecimalPlaces: 3,          //0~9
   sciDecimalThreshold: 3,       //0~15
   singleLetterDigits: 3,        //0~9
   repeatLetterThreshold: 3,     //2~9
   multiLetterDigits: 3,         //0~9
   multiLetterRepeatThreshold: 3,//2~9
   multiLetterLimit: 4,          //2~9
-  epsilonSignificantDigits: 6   //0~9
+  epsilonDecimalPlaces: 6,      //0~9
+  rounding: "default",          //"floor", "round" or "ceil", of the value: the floor of -1.5 is -2.
+                                //"default" is "round", but numbers shown without decimals are cut (1,234 for 1234.9)
+  significantDigits: 0,         //0~15: above 0, this many digits in all replace the decimal places above
+  layerStyle: "symbols"         //"symbols" (!2.000Aa4) or "epsilon" (4.000ε1) for levels past the letters
 }
+// The names before 2026-12-30: both options always counted decimals, not significant digits.
+;[["sciSignificantDigits", "sciDecimalPlaces"], ["epsilonSignificantDigits", "epsilonDecimalPlaces"]].forEach(function (names) {
+    Object.defineProperty(FORMAT_OPTIONS, names[0], {
+        get: function () { return FORMAT_OPTIONS[names[1]] },
+        set: function (value) { FORMAT_OPTIONS[names[1]] = value }
+    })
+})
 
 // ─── Utility Functions ───────────────────────────────────────────
 
@@ -63,25 +74,58 @@ function commaFormat(num) {
     return portions[0]
 }
 
+// n >= 0 with `places` decimals, or with `digits` significant digits where that is above 0 (the digits before
+// the point are never cut). `noise` is the relative error n may carry: a value that close to a round number is
+// that number, so that floor does not show 1.1999999999999997 as 1.199.
+function roundDecimals(n, places, mode, digits, noise) {
+    let size = function (x) { return x > 0 ? Math.floor(Math.log10(x) + 1e-15) : 0 }
+    if (digits > 0) places = Math.min(100, Math.max(0, digits - 1 - size(n)))
+    let text = n.toFixed(places), unit = Math.pow(10, places), scaled = n * unit
+    if ((mode === "floor" || mode === "ceil") && scaled < Number.MAX_SAFE_INTEGER) {
+        let whole = Math.round(scaled)
+        if (Math.abs(scaled - whole) > (noise || 3e-14) * scaled) whole = mode === "floor" ? Math.floor(scaled) : Math.ceil(scaled)
+        text = (whole / unit).toFixed(places)
+    }
+    if (digits > 0 && places > 0 && size(Number(text)) > size(n)) text = Number(text).toFixed(places - 1) // 9.996 is 10.0
+    return text
+}
+// The error of the number being formatted, and whether a larger number in the text means a smaller value (after
+// a minus sign, or below 1 in reciprocal form)
+let roundingNoise = 3e-14, roundingFlipped = false
+function roundingMode() {
+    let mode = FORMAT_OPTIONS.rounding
+    if (mode !== "floor" && mode !== "ceil") return "round"
+    return (mode === "floor") !== roundingFlipped ? "floor" : "ceil"
+}
+function flipped(write) {
+    roundingFlipped = !roundingFlipped
+    try { return write() } finally { roundingFlipped = !roundingFlipped }
+}
+
 function regularFormat(num, precision) {
     if (num === null || num === undefined) return "NaN"
     let n = typeof num === 'number' ? num : (num.toNumber ? num.toNumber() : Number(num))
     if (isNaN(n) || !isFinite(n)) return "NaN"
-    if (n < 0.001) return (0).toFixed(precision)
-    if (precision === 0) return commaFormat(Math.floor(n))
-    let fmt
-    if (Number.isInteger(n) && precision > 0) {
-        fmt = n + "." + "0".repeat(precision)
-    } else {
-        fmt = n.toFixed(precision)
-    }
+    let mode = roundingMode()
+    if (n < 0.001 && mode === "round") return (0).toFixed(precision)
+    if (precision === 0 && FORMAT_OPTIONS.rounding === "default") mode = "floor"
+    let fmt = roundDecimals(n, precision, mode, precision > 0 ? FORMAT_OPTIONS.significantDigits : 0, roundingNoise)
     // Add commas to integer part if useCommas is enabled
-    if (FORMAT_OPTIONS.useCommas && precision > 0) {
+    if (FORMAT_OPTIONS.useCommas) {
         let parts = fmt.split(".")
         parts[0] = parts[0].replace(/(\d)(?=(\d\d\d)+(?!\d))/g, "$1,")
         fmt = parts.join(".")
     }
     return fmt
+}
+
+// A number below 10^sciThreshold. Rounding can take it over a limit, and then it reads as the numbers there do:
+// 999.9996 is "1,000" and not "1,000.000", 999,999,999.9 is "1.000E9".
+function plainText(n, more) {
+    let whole = FORMAT_OPTIONS.decimalThreshold > 0 ? Math.pow(10, Math.max(3, FORMAT_OPTIONS.decimalThreshold)) : Infinity
+    let text = regularFormat(n, n >= whole ? 0 : FORMAT_OPTIONS.decimalPlaces + more), shown = Number(text.replace(/,/g, ""))
+    if (shown >= Math.pow(10, Math.max(3, FORMAT_OPTIONS.sciThreshold))) return formatR0Arg(shown, 3)
+    return n < whole && shown >= whole ? regularFormat(shown, 0) : text
 }
 
 // ─── MetaNum-Specific Polarize ───────────────────────────────────
@@ -617,7 +661,9 @@ function ordinalPosition(num) {
     let rows = num.array.slice(1).filter(r => r.length > 2).map(r => ({ n: r[0], A: r.slice(1) })).reverse()
     if (rows.length > 0) return { layer: num.layer, index: levelIndex(rows, num.array[0], finiteRows, Infinity) }
     if (num.layer === 0) return null
-    return { layer: num.layer, index: finiteLevel(num.array[0], finiteRows) }
+    // 10{n}10 for a whole n past 10 is still below 10{ω+1}10 (levelIndex() does the same one power up)
+    let level = finiteLevel(num.array[0], finiteRows)
+    return { layer: num.layer, index: level <= 10 ? level : 10 + 0.01 * (level - 10) / (level + 90) }
 }
 
 function levelLetter(A) {
@@ -645,6 +691,20 @@ function nextLetterText(A, rows, r0, finiteRows, precision) {
         : regularFormat(2, precision) + levelLetter(limit) + commaFormat(A[0] + 1)
 }
 
+// A level with a coefficient past z has no letter, but it is a step on the way to the next letter that ends in "a":
+// ω+198.3 is Ba at 198.3, ω²+ω·30+4 is Baa at 30.4. Null where that letter is past Z too.
+function pastAlphabet(A, rows, r0, finiteRows, precision) {
+    let i = A.length - 1
+    while (i >= 0 && A[i] <= (i === A.length - 1 ? 26 : 25)) i--
+    if (i < 0) return null
+    let h = letterArgument([(A[0] || 0) + 1].concat(A.slice(1)), rows, r0, finiteRows)
+    let x = Math.min(1 - 1e-9, Math.log(Math.max(h, 2) / 2) / Math.log(5))
+    for (let k = 0; k <= i; k++) x = A[k] + (k ? Math.min(9.999999, x) / 10 : x)
+    let limit = A.map((c, k) => k > i ? c : 0)
+    limit[i + 1] = (limit[i + 1] || 0) + 1
+    return levelHasLetter(limit) ? letterText(limit, x, precision) : null
+}
+
 // Text for a value with ordinal rows, or null where the forms below formatOrdinal apply: a letter on a plain
 // number, repeated up to the threshold, already is its own definition.
 function ordinalText(r0, finiteRows, ordinalRows, precision) {
@@ -658,7 +718,7 @@ function ordinalText(r0, finiteRows, ordinalRows, precision) {
     // (names of more than ten letters are past what letterName can count)
     if (rest.length === 0 && plain && top.n === 1 && top.A.length <= 10) return null
     if (!levelHasLetter(top.A)) {
-        if (top.A.length <= Math.max(2, FORMAT_OPTIONS.multiLetterLimit | 0)) return null
+        if (top.A.length <= Math.max(2, FORMAT_OPTIONS.multiLetterLimit | 0)) return pastAlphabet(top.A, rows, r0, finiteRows, precision)
         // Too long for letters: "!" adds one ω^ to the level, so 10{ω^x}10 is "!" and 10{x}10
         let x = Math.log10(levelIndex(rows, r0, finiteRows, Infinity)), n = Math.floor(x + 1e-12)
         return "!" + ensureBinaryForm(format(MetaNum(10).arrow(n + 1)(2 * Math.pow(5, Math.max(0, x - n))), precision), precision)
@@ -676,7 +736,10 @@ function ordinalText(r0, finiteRows, ordinalRows, precision) {
     }
     // the rest in one kind of letter
     let next = rest[0]
-    if (!levelHasLetter(next.A)) return null
+    if (!levelHasLetter(next.A)) {
+        let tail = pastAlphabet(next.A, rest, r0, finiteRows, precision)
+        return tail && prefix + tail
+    }
     if (rest.length === 1 && plain && !above(next.A, rest)) {
         return prefix + levelLetter(next.A).repeat(next.n - 1) + letterText(next.A, r0[0], precision)
     }
@@ -754,9 +817,11 @@ function formatNegativeExponent(mag) {
     let whole = Math.round(mag)
     if (Math.abs(mag - whole) <= Math.max(1e-12, mag * 4.5e-16)) mag = whole
     let e = Math.ceil(mag)
+    if (e >= Math.pow(10, FORMAT_OPTIONS.sciThreshold)) return "E-" + flipped(function () { return formatR0Arg(mag, 3) })
     let mantissa = regularFormat(Math.pow(10, e - mag), sciMantissaPrecision(e))
     if (Number(mantissa) >= 10) { // 9.9999E-20 rounds up to 1.000E-19
         e -= 1
+        if (e <= FORMAT_OPTIONS.smallNotationThreshold) return regularFormat(Math.pow(10, -e), FORMAT_OPTIONS.decimalPlaces)
         mantissa = regularFormat(1, sciMantissaPrecision(e))
     }
     return mantissa + "E-" + commaFormat(e)
@@ -764,7 +829,7 @@ function formatNegativeExponent(mag) {
 
 function formatCore(num, precision=3, small=false) {
     if (MetaNum.isNaN(num)) return "NaN"
-    let sciSigDigits = FORMAT_OPTIONS.sciSignificantDigits // for E notation
+    let sciSigDigits = FORMAT_OPTIONS.sciDecimalPlaces // for E notation
     let sciPrecision = Math.max(sciSigDigits, precision)
     let singlePrecision = FORMAT_OPTIONS.singleLetterDigits // for F, G, H, ...
     let multiPrecision = FORMAT_OPTIONS.multiLetterDigits // for Aa and beyond
@@ -774,7 +839,7 @@ function formatCore(num, precision=3, small=false) {
 
     // Basic edge cases
     if (num.sign !== 2 && num.sign !== -2 && num.abs().lt(1e-308)) return (0).toFixed(precision)
-    if (num.sign < 0) return "-" + format(num.neg(), precision, small)
+    if (num.sign < 0) return flipped(function () { return "-" + format(num.neg(), precision, small) })
     if (num.isInfinite()) return "Infinity"
 
     // Sub-unit values (sign 2 / -2, 0 < |v| < 1): a plain finite r0 stores the RECIPROCAL, so the real value is 1/r0.
@@ -804,7 +869,7 @@ function formatCore(num, precision=3, small=false) {
                 // Tier 1: mag is a plain number → αE-β
                 if (mag.lte(MetaNum.MAX_SAFE_INTEGER)) return prefix + formatNegativeExponent(mag.toNumber())
                 // Tier 2: mag is large → "E-" + the letter-law form of mag, log10 shifts only the OUTERMOST letter.
-                var recipStr = format(recipFmt, precision, small)
+                var recipStr = flipped(function () { return format(recipFmt, precision, small) })
                 var magStr = recipStr
                 // leading run of E letters (e.g. "EE1.000E1,000"): strip one E
                 var eRun = recipStr.match(/^(E+)(.*)$/)
@@ -842,18 +907,18 @@ function formatCore(num, precision=3, small=false) {
                 if (val > 0) {
                     var recipVal = 1 / val
                     if (isFinite(recipVal)) {
-                        return format(new MetaNum(recipVal), precision, small) + "⁻¹"
+                        return flipped(function () { return format(new MetaNum(recipVal), precision, small) }) + "⁻¹"
                     }
                 }
             }
-            return format(num.rec(), precision, small) + "⁻¹"
+            return flipped(function () { return format(num.rec(), precision, small) }) + "⁻¹"
         } else {
             // Traditional ⁻¹ notation
             if (num.sign === 2 || num.sign === -2) {
                 // Already in small representation (sign=2), toggle sign to get reciprocal
                 var recipSmall = num.clone()
                 recipSmall.sign = recipSmall.sign === 2 ? 1 : -1
-                return format(recipSmall, precision, small) + "⁻¹"
+                return flipped(function () { return format(recipSmall, precision, small) }) + "⁻¹"
             }
             // Normal representation but value < 1 (e.g., 0.0000000001 stored as [[1e-10]]), Compute reciprocal properly: 1/val
             if (num.layer === 0 && num.array.length === 1 && num.array[0].length === 1) {
@@ -861,29 +926,16 @@ function formatCore(num, precision=3, small=false) {
                 if (val > 0) {
                     var recipVal = 1 / val
                     if (isFinite(recipVal)) {
-                        return format(new MetaNum(recipVal), precision, small) + "⁻¹"
+                        return flipped(function () { return format(new MetaNum(recipVal), precision, small) }) + "⁻¹"
                     }
                 }
             }
             // Fallback
-            return format(num.rec(), precision, small) + "⁻¹"
+            return flipped(function () { return format(num.rec(), precision, small) }) + "⁻¹"
         }
     }
 
-    if (num.lt(1)) return regularFormat(num, FORMAT_OPTIONS.decimalPlaces + (small ? 2 : 0))
-    if (num.lt(1000)) return regularFormat(num, FORMAT_OPTIONS.decimalPlaces)
-
-    // Check decimal threshold: if value >= 10^decimalThreshold, don't show decimals
-    let useDecimals = true
-    if (FORMAT_OPTIONS.decimalThreshold > 0) {
-        let thresholdVal = Math.pow(10, FORMAT_OPTIONS.decimalThreshold)
-        if (num.gte(thresholdVal)) useDecimals = false
-    }
-
-    if (num.lt(Math.pow(10, FORMAT_OPTIONS.sciThreshold))) {
-        if (useDecimals) return regularFormat(num, FORMAT_OPTIONS.decimalPlaces)
-        else return commaFormat(num)
-    }
+    if (num.lt(Math.pow(10, Math.max(3, FORMAT_OPTIONS.sciThreshold)))) return plainText(num.toNumber(), small && num.lt(1) ? 2 : 0)
 
     // ── Handle layer > 0 (symbol notation: !, @, #, ..., ε) ──
     if (num.layer > 0) {
@@ -941,6 +993,14 @@ function formatCore(num, precision=3, small=false) {
     return formatR0AsChain(r0.slice(0), sciPrecision)
 }
 
+// αεβ (README): the level is a tower of β ω's topped by α, 10{ω^ω^...^ω^α}10 with β ω's, so 2ε5 is %Aa2.
+// By αεβ = ε(β + log10 α), as for F with tens, εx is 10{ω^^x}10 for a real height x.
+function epsilonText(num) {
+    let at = ordinalPosition(num), alpha = Math.max(1, at.index), beta = at.layer
+    while (alpha >= 10) { alpha = Math.log10(alpha); beta++ }
+    return regularFormat(alpha, FORMAT_OPTIONS.epsilonDecimalPlaces | 0) + "ε" + commaFormat(beta)
+}
+
 // ─── Format with Layer (symbol notation) ─────────────────────────
 
 function formatLayer(num, precision, precision2, precision3, precision4) {
@@ -968,19 +1028,9 @@ function formatLayer(num, precision, precision2, precision3, precision4) {
         }
     }
 
-    // For layers beyond the explicit symbols, use the ε format: αεβ, ε represents exponent tower layers of ω: αεβ ~ f_ω^ω^...^ω(β ω's)_(α)
-    // This check must come before the compact !Aa form, otherwise ε layers get mis-rendered as "Aa..." (e.g. 1ε500 → "1.000Aa10")
+    // Beyond the explicit symbols: αεβ
     if (num.layer > SYMBOLS.length) {
-        let epsPrecision = FORMAT_OPTIONS.epsilonSignificantDigits | 0
-        if (canCompact && compactBase >= 2 && Math.floor(compactBase) === compactBase) {
-            // Compact Aa form at ε layers folds into one more ε level: layer n + Aa-form ≡ ε(n+1) with mantissa 10^frac(compactBase)
-            let bottom = Math.pow(10, compactBase - Math.floor(compactBase))
-            return regularFormat(bottom, epsPrecision) + "ε" + commaFormat(num.layer + 1)
-        }
-        let innerStr = format(inner, epsPrecision, false)
-        // an inner "!" is one more layer
-        if (innerStr[0] === "!") return innerStr.slice(1) + "ε" + commaFormat(num.layer + 1)
-        return innerStr + "ε" + commaFormat(num.layer)
+        return epsilonText(num)
     }
 
     // ω^ω-family tail-CNF markers (a single Aa row [1,0,1] at a symbol layer):
@@ -1019,7 +1069,7 @@ function formatLayer(num, precision, precision2, precision3, precision4) {
     if (cascadeStr !== null) {
         let body = cascadeStr.slice(1)   // strip the layer-0 "!"
         if (num.layer < SYMBOLS.length) return SYMBOLS[num.layer] + body
-        return body + "ε" + commaFormat(num.layer + 1)
+        return epsilonText(num)
     }
 
     // Compact diagonal: the symbol row [1,0…0,1] with m=compactBase zeros is 10{ω^m}10 — a DIAGONAL letter (A + m a's) at argument 10, with the pure dlsdl α=2·5^f ∈ [2,10) convention.
@@ -1039,7 +1089,7 @@ function formatLayer(num, precision, precision2, precision3, precision4) {
         let body = regularFormat(1, precision4) + letterName(mInt) +
                    formatR0Arg(10, precision4)
         if (total <= SYMBOLS.length) return SYMBOLS[total - 1] + body
-        return body + "ε" + commaFormat(total)
+        return epsilonText(num)
     }
 
     // For !, @, #, $, %, &, ~, <, >, ? symbols: prefix the symbol.
@@ -1048,34 +1098,41 @@ function formatLayer(num, precision, precision2, precision3, precision4) {
     if (innerStr.length > 1 && SYMBOLS.indexOf(innerStr[0]) >= 0) {
         let total = num.layer + 1
         if (total <= SYMBOLS.length) return SYMBOLS[total - 1] + innerStr.slice(1)
-        return innerStr.slice(1) + "ε" + commaFormat(total)
+        return epsilonText(num)
     }
     return sym + innerStr
 }
 
 // ─── Option-driven mantissa precisions ───────────────────────────
-// Decimal places of the mantissa α in an αEβ form = sciSignificantDigits
+// Decimal places of the mantissa α in an αEβ form = sciDecimalPlaces
 // When β reaches 10^sciDecimalThreshold only the integer part of α is shown (the low digits carry no information at that height).
 function sciMantissaPrecision(exponent) {
     let t = FORMAT_OPTIONS.sciDecimalThreshold | 0
     if (t > 0 && isFinite(exponent) && exponent >= Math.pow(10, t)) return 0
-    return FORMAT_OPTIONS.sciSignificantDigits | 0
+    return FORMAT_OPTIONS.sciDecimalPlaces | 0
 }
-// Decimal places of the mantissa α in αΓβ: E → sciSignificantDigits, F..Z → singleLetterDigits, Aa and beyond → multiLetterDigits.
+// Decimal places of the mantissa α in αΓβ: E → sciDecimalPlaces, F..Z → singleLetterDigits, Aa and beyond → multiLetterDigits.
 function letterMantissaPrecision(level) {
-    if (level <= 1) return FORMAT_OPTIONS.sciSignificantDigits | 0
+    if (level <= 1) return FORMAT_OPTIONS.sciDecimalPlaces | 0
     if (level <= 22) return FORMAT_OPTIONS.singleLetterDigits | 0
     return FORMAT_OPTIONS.multiLetterDigits | 0
 }
 
-// A mantissa that rounds up to 10 belongs to the next β: 9.99996E11 is "1.000E12", not "10.000E11".
-// Letters ending in "a" have mantissas in [2, 10), so there the next β starts at 2.
-function carryMantissa(text) {
-    return text.replace(/(^|[^\d.,])10(\.0+)?([A-Z][a-z]*)([\d,]+)$/, function (all, before, zeros, letter, beta) {
-        let next = Number(beta.replace(/,/g, "")) + 1
-        if (!Number.isSafeInteger(next)) return all
-        return before + (/a$/.test(letter) ? "2" : "1") + (zeros || "") + letter + commaFormat(next)
+// The αΓβ at the end of a text, brought to the form its β asks for:
+// - a mantissa that rounds up to 10 belongs to the next β: 9.99996E11 is "1.000E12", not "10.000E11"
+//   (letters ending in "a" have mantissas in [2, 10), so there the next β starts at 2);
+// - from β = 10^sciThreshold the mantissa goes and β has its own E, for every letter: F2.000E9, Aa2.000E9.
+function tidyTail(text) {
+    text = text.replace(/(^|[^\d.,])(\d+(?:\.(\d+))?)([A-Z][a-z]*|ε)([\d,]+)$/, function (all, before, alpha, decimals, letter, beta) {
+        let next = Number(beta.replace(/,/g, "")), carried = Number(alpha) === 10
+        if (carried) next++
+        if (carried && !Number.isSafeInteger(next)) return all
+        if (next >= Math.pow(10, FORMAT_OPTIONS.sciThreshold)) return before + letter + formatR0Arg(next, 3)
+        if (!carried) return all
+        let places = letter === "E" ? sciMantissaPrecision(next) : decimals ? decimals.length : 0
+        return before + regularFormat(/a$/.test(letter) ? 2 : 1, places) + letter + commaFormat(next)
     })
+    return text.replace(/\d[\d,]*(?:\.\d+)?([A-Z][a-z]+|[F-Z]|ε)(\d+(?:\.\d+)?E[\d,]+)$/, "$1$2")
 }
 
 // ─── Format r0 Argument (plain number) ───────────────────────────
@@ -1109,8 +1166,8 @@ function gammaArgOf(v, level, iters) {
         hi *= 2
         if (++guard > 200) return null
     }
-    // bisect the fractional part
-    for (let i = 0; i < iters; i++) {
+    // bisect the fractional part (40 halvings leave 0.001 at F999,999,999)
+    for (let i = 0; i < Math.max(iters, 60) && hi - lo > 2e-16 * hi; i++) {
         let mid = (lo + hi) / 2
         if (G(mid).lt(v)) lo = mid; else hi = mid
         if (hi - lo < 1e-12) break
@@ -1483,7 +1540,7 @@ function formatSingleLetterType(num, precision) {
         return "-" + formatSingleLetterType(pos, precision)
     }
     if (v.lte(MetaNum.ONE)) return regularFormat(v.toNumber(), precision)
-    return carryMantissa(ensureBinaryForm(singleLetterBody(v, precision, 0), precision))
+    return tidyTail(ensureBinaryForm(singleLetterBody(v, precision, 0), precision))
 }
 
 // The binary-letter-canonical shape is αΓβ.
@@ -1622,7 +1679,7 @@ function formatFull(num, precision, small) {
     const saved = fullChainMode
     fullChainMode = true
     try {
-        return carryMantissa(formatCore(num, precision === undefined ? 3 : precision, !!small))
+        return tidyTail(formatCore(num, precision === undefined ? 3 : precision, !!small))
     } finally {
         fullChainMode = saved
     }
@@ -1635,13 +1692,30 @@ function format(num, precision, small) {
     let p = (precision === undefined) ? 3 : precision
     let v = (num instanceof MetaNum) ? num.clone() : MetaNum(num)
     if (v.isNaN()) return "NaN"
+    // Digits of a mantissa come from the fraction of a larger number; what they lost there is not a reason to round
+    let noise = roundingNoise, largest = 0
+    v.array.forEach(function (row) { row.forEach(function (x) { largest = Math.max(largest, x) }) })
+    if (v.layer > 0 || v.array.length > 1) roundingNoise = 3e-6
+    else roundingNoise = v.array[0].length > 1 ? Math.min(3e-6, 3e-11 + 1e-12 * largest) : 3e-14
+    try {
+        let text = formatCanonical(v, p, small)
+        if (FORMAT_OPTIONS.layerStyle !== "epsilon" || v.sign !== 1 || !/[!@#$%&~<>?]/.test(text)) return text
+        // 10{ω^n}10 has a name of its own while that is short enough: !Aa2 is Aaa10
+        let name = formatAaCascade(v, p) !== null && v.array[v.array.length - 1].length - 1
+        if (name && name < Math.max(2, FORMAT_OPTIONS.multiLetterLimit)) return regularFormat(2, FORMAT_OPTIONS.multiLetterDigits) + "A" + "a".repeat(name) + "10"
+        return tidyTail(epsilonText(v))
+    } finally {
+        roundingNoise = noise
+    }
+}
+function formatCanonical(v, p, small) {
     if (v.sign === 1 && v.layer === 0 && v.array.length > 1) {
         let finiteRows = v.array.slice(1).filter(r => r.length === 2), ordinalRows = v.array.slice(1).filter(r => r.length > 2)
         let text = ordinalRows.length > 0 && formatAaCascade(v, p) === null ? ordinalText(v.array[0], finiteRows, ordinalRows, FORMAT_OPTIONS.multiLetterDigits) : null
-        if (text !== null) return carryMantissa(text)
+        if (text !== null) return tidyTail(text)
     }
     let raw = formatFull(v, p, small)
-    return carryMantissa(binaryLetterCanonical(v, p, raw))
+    return tidyTail(binaryLetterCanonical(v, p, raw))
 }
 
 // Post-processor: keep the first letter run, re-spell the remainder with a single letter type via formatSingleLetterType.
@@ -2324,5 +2398,5 @@ function formatSmall(num, precision=2) {
 // ─── Exports ─────────────────────────────────────────────────────
 
 if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { format, formatFull, formatWhole, formatSmall, formatSingleLetterType, metaPolarize, letterName, symbolName, getOrdinalLetter, formatR0AsChain, FORMAT_OPTIONS, polarizeFiniteChain, gammaArgOf, formatGammaBinary, ordinalPosition }
+    module.exports = { format, formatFull, formatWhole, formatSmall, formatSingleLetterType, metaPolarize, letterName, symbolName, getOrdinalLetter, formatR0AsChain, FORMAT_OPTIONS, polarizeFiniteChain, gammaArgOf, formatGammaBinary, ordinalPosition, roundDecimals }
 }

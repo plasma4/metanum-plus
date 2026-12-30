@@ -1,12 +1,13 @@
 # Stress testing and oddity hunting
 
-Five test layers, from fixed examples to random exploration:
+Six test layers, from fixed examples to random exploration:
 
 | Tool | What it checks | Gate? |
 |---|---|---|
 | `test_mixed.js` (`npm test`) | chosen inputs against chosen outputs (core) | yes, CI |
 | `test_plus.js`, `test_subunit.js`, `test_exact.js`, … (`npm run test:plus`) | MetaNum+ behaviour; sub-unit truth tables for both classes | yes, CI |
 | `test_display.js` (in `npm run test:plus`) | what `format()` prints for every score from 0 to 100, read back by the README's rules: no step down | yes, CI |
+| `test_rounding.js` (in `npm run test:plus`) | `rounding: "floor"` never reads above the value and `"ceil"` never below, at every score; the borders between notations | yes, CI |
 | `test_properties.js` (`npm run test:properties`) | rules over ordered families (monotone, inverses, identities, round trips); see [property-tests.md](property-tests.md) | yes, with known-failure lists |
 | `test_fuzz.js` (`npm run fuzz`) | rules over *pairs* of values from different families, edge cases, core vs MetaNum+, slow calls | no, exploratory |
 

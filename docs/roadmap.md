@@ -75,14 +75,19 @@ lossy core `toString()` for arrow levels past 20 (#102). Bases between 2 and 2.2
 #108 ordinal levels: merged on the user's decision. Fractional ordinal levels start at x{γ}y for f = 0, `Ab5` is evaluated
 (so `Aaa10` = `!Aa2`), and plain numbers up to 2^53 have one stored form (G10.86).
 
-### ε and fractions, found 2026-12-30, not fixed (needs a definition)
+### ε, rounding and notation borders, 2026-12-30 (MetaNum+ only so far)
 
-- `1.234ε5` is read as `1ε5`: the fraction is dropped without notice. `ε5` and `ε9.007E15` are NaN, although the README uses the latter.
-- The README gives `αεβ` and (β-th symbol)`Aaα` the same formula, but `2ε5` is one layer above `%Aa2`. `%Aa1.9` compares above `%Aa2`.
-- `format()` text with ε is never readable by `fromString()`; its front part is a whole letter text, not a number.
-- `iteraperiate(5.5)` equals `iteraperiate(5)`; `epsilonate(5.5)` keeps the fraction in the first entry.
-- `format()` shows counts after `Aa` and ε in full past 10^sciThreshold, where `F` and `G` switch to `F1.000E12`.
-- `toString()` is JSON for most values from layer 11 up.
+Done here, not proposed upstream: `αεβ` and `εx` as the README defines them ([notation-semantics.md](notation-semantics.md)), three rounding
+modes, `significantDigits`, `layerStyle: "epsilon"`, counts in scientific form from 10^9 after every letter, texts that round up
+to a border read as the border does, and `9.99996F999999999` (was `9.989F999,999,999`). Tests: `test_rounding.js`.
+
+Open:
+
+- `%Aa1.9` compares above `%Aa2`: a symbol with a fraction is the letter token (`!Aa2.5` = `Aaa2.5`, decision 1B). `1.9ε5` does not have this.
+- `iteraperiate(5.5)` equals `iteraperiate(5)`; `epsilonate(5.5)` keeps the fraction in the first entry only (#40).
+- Borders that are a matter of taste: `1.500E999` to `1E1,000` drops all decimals at once; `x.format()` writes F5 as `EEE1.000E10` and
+  `createFormatter()` as `1.000F5`; `5` but `5.000` for 5.0001 in `createFormatter()`; `1.000e-999999999` to `1 / e1.000B`.
+- The rounding tolerance is 3e-14 for plain numbers, up to 3e-6 for letters: the letter engine itself is not more exact there.
 
 ### Filed 2026-12-17
 

@@ -239,15 +239,7 @@
     ? require("./format-metanum.js").ordinalPosition : globalScope.ordinalPosition;
 
   // 10{a}10 for a level given as a number, with 10 read as w: 234.5 is w^2*2 + w*3 + 4.5
-  function atLevel(index, layer) {
-    var whole = Math.floor(index), digits = String(whole).split("").map(Number).reverse();
-    digits[0]++;                                       // 10{a+f}10 = 10{a+1}(2 * 5^f)
-    var y = 2 * Math.pow(5, index - whole);
-    var x = digits.length > 1 ? MetaNum.Core._hyperopFromOrdinal(MetaNum.Core(10), MetaNum.Core(y), digits)
-      : MetaNum.Core(10).arrow(digits[0])(y);
-    x.layer += layer || 0;
-    return x;
-  }
+  function atLevel(index, layer) { return MetaNum.Core._atLevel(index, layer || 0); }
   // The height of the tower of w's: a layer is one more 10^ on the index, so it is layer + slog(index)
   function towerOf(x) {
     var at = ordinalPosition(x.toCore());

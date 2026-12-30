@@ -974,6 +974,8 @@ Then we can define (the β-th symbol or symbol combination)Aaα = 10{ω^ω^...^(
 
 - αεβ \~ 10{ω^ω^...^(ω^int(α)\*frac(α))(β ω's)}10
 
+So αεβ = (the β-th symbol)Aaα for a whole α: 3ε1 = !Aa3, 2ε5 = %Aa2. As with the other letters, αεβ = ε(β + log10 α), and εx = 10{ω^^x}10 for a real x.
+
 ### Using dlsdl's letter notation, the biggest number we can define in Metanum is about ε9.007E15
 
 # format-metanum
@@ -993,14 +995,17 @@ the letter notations follow **diagonal letters**: names ending in `a` (`Aa` = ω
   decimalThreshold          // 4. =n then value >= 10^n only show integer part
   useCommas                 // 5. whether to show commas in normal numbers (true/false)
   sciThreshold              // 6. =n then value >= 10^n use scientific notation, same for β in αEβ
-  sciSignificantDigits      // 7. =n then α has n decimal places in αEβ
+  sciDecimalPlaces          // 7. =n then α has n decimal places in αEβ (old name: sciSignificantDigits)
   sciDecimalThreshold       // 8. =n then β >= 10^n in αEβ only show integer part of α
   singleLetterDigits        // 9. α's decimal places in αFβ,αGβ...αZβ
   repeatLetterThreshold     // 10. =n then n repeated single letters use next letter notation
   multiLetterDigits         // 11. α's decimal places in αAaβ,αAbβ...αAaaβ and above
   multiLetterRepeatThreshold// 12. =n then n repeated multi letter combinations use next letter notation
   multiLetterLimit          // 13. Ordinary multi-letter combinations of length <=n are kept; longer ordinary combinations switch to the next notation. Exact diagonal tokens required for parse/format round-trips (for example Aaaaa10 when n=4) are exempt. The existing 64-token safety cap still applies.
-  epsilonSignificantDigits  // 14. α's decimal places in αεβ
+  epsilonDecimalPlaces      // 14. α's decimal places in αεβ (old name: epsilonSignificantDigits)
+  rounding                  // 15. "floor", "round" or "ceil" of the value; "default" is "round", but numbers shown without decimals are cut
+  significantDigits         // 16. =n above 0 then n digits in all replace the decimal places above
+  layerStyle                // 17. "symbols" (!2.000Aa4) or "epsilon" (4.000ε1)
 ```
 
 ## Cases

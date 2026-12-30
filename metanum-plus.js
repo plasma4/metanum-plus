@@ -164,6 +164,7 @@
       var negative = false;
       if (s.charAt(0) === "-") { negative = true; s = s.slice(1).trim(); }
       if (s === "" || PLAIN_DECIMAL.test(s)) return null;
+      if (/\d[A-Z][a-z]+\d/.test(s)) return null; // "2.712Fe3" is the letter Fe as format() prints it, not F(e3)
       var re = /\s*(?:([eE-Z])(?:\^(\d+))?|(\d+(?:\.\d+)?(?:e[+-]?\d+)?))/y;
       var tokens = [], pos = 0, m;
       while (pos < s.length) {

@@ -6014,7 +6014,7 @@ console.log("\n=== G10.40 Issue #40: ordinal-level fractional-y evaluation ===")
   var intCases = [
     [2, "FFE8.072E153"], [3, "3.340G5"], [15, "1.000S15"],
     [101, "2.000Aa101"], [1e4, "2.000Aa10,000"],
-    [1e6, "2.000Aa1,000,000"], [1e9, "2.000Aa1,000,000,000"]
+    [1e6, "2.000Aa1,000,000"], [1e9, "Aa1.000E9"]
   ];
   for (var i = 0; i < intCases.length; i++) {
     checkBool("G10.40 A-40-d aperiote(" + intCases[i][0] + ") format",
@@ -6769,21 +6769,8 @@ console.log("\n=== G10.69: format() of arrow levels in the billions ===");
 (function () {
   // The display climbed one arrow level at a time: 10{10^10}10 took 10 seconds.
   var t0 = Date.now();
-  checkFormat("G10.69 10{10^10}10", MetaNum(10).aperiote(1e10), "2.000Aa10,000,000,000");
-  checkFormat("G10.69 10{10^15}10", MetaNum(10).aperiote(1e15), "2.000Aa1,000,000,000,000,000");
-  checkFormat("G10.69 10{50}10 (unchanged)", MetaNum(10).aperiote(50), "2.000Aa50");
-  checkBool("G10.69 takes less than a second", Date.now() - t0 < 1000, true);
-})();
-
-// ───────────────────────────────────────────────────────────────────────────
-// G10.69: format() of arrow levels in the billions
-// ───────────────────────────────────────────────────────────────────────────
-console.log("\n=== G10.69: format() of arrow levels in the billions ===");
-(function () {
-  // The display climbed one arrow level at a time: 10{10^10}10 took 10 seconds.
-  var t0 = Date.now();
-  checkFormat("G10.69 10{10^10}10", MetaNum(10).aperiote(1e10), "2.000Aa10,000,000,000");
-  checkFormat("G10.69 10{10^15}10", MetaNum(10).aperiote(1e15), "2.000Aa1,000,000,000,000,000");
+  checkFormat("G10.69 10{10^10}10", MetaNum(10).aperiote(1e10), "Aa1.000E10");
+  checkFormat("G10.69 10{10^15}10", MetaNum(10).aperiote(1e15), "Aa1.000E15");
   checkFormat("G10.69 10{50}10 (unchanged)", MetaNum(10).aperiote(50), "2.000Aa50");
   checkBool("G10.69 takes less than a second", Date.now() - t0 < 1000, true);
 })();
@@ -6929,25 +6916,6 @@ console.log("\n=== G10.58: format() under Node without a global MetaNum ===");
     got = "threw: " + String(e.stderr || e.message).split("\n").filter(function (l) { return /Error/.test(l); })[0];
   }
   checkBool("G10.58 require('./metanum.js') then x.format(): " + got, got === "undefined|5.000|1.000G600|2.397G5|1,234,567", true);
-})();
-
-// ───────────────────────────────────────────────────────────────────────────
-// G10.57 ordinal levels with a coefficient a rounding error off a whole number
-// ───────────────────────────────────────────────────────────────────────────
-console.log("\n=== G10.57 near-whole ordinal coefficients ===");
-(function () {
-  // epsilonate(x, 2) = x{ω^x}x. For x = 2 + 1 ulp the level is ω²·1.0000000000000007:
-  // _resolveFracLevel skipped the sub-1e-9 fraction but kept it, the fundamental-sequence
-  // steps then took 1 from crumbs like 8.9e-16, and the coefficients ran negative without
-  // end (stack overflow).
-  function run(x) {
-    try { return MetaNum(x).epsilonate(2); } catch (e) { return e.message; }
-  }
-  var at2 = run(2), near = run(2.000000000000001), above = run(2.0000001);
-  checkBool("G10.57 epsilonate(2 + 1 ulp, 2) returns a number", near instanceof MetaNum && !near.isNaN(), true);
-  checkBool("G10.57 epsilonate(2, 2) <= epsilonate(2 + 1 ulp, 2) <= epsilonate(2.0000001, 2)",
-    near instanceof MetaNum && near.gte(at2) && near.lte(above), true);
-  checkBool("G10.57 epsilonate(2 + 1 ulp, 2) within 1e-12 of 4", near instanceof MetaNum && Math.abs(near.toNumber() - 4) < 1e-12, true);
 })();
 
 // ───────────────────────────────────────────────────────────────────────────

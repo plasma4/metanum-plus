@@ -35,9 +35,9 @@
   }
   function letterEngine() {
     if (Letter) return Letter;
-    /* global format, FORMAT_OPTIONS */
+    /* global format, FORMAT_OPTIONS, roundDecimals */
     if (typeof format === "function" && typeof FORMAT_OPTIONS !== "undefined") {
-      Letter = { format: format, FORMAT_OPTIONS: FORMAT_OPTIONS };
+      Letter = { format: format, FORMAT_OPTIONS: FORMAT_OPTIONS, roundDecimals: roundDecimals };
     }
     return Letter;
   }
@@ -56,15 +56,11 @@
     return sym + "{" + count + "}";           // n >= 4 -> G{n}
   }
 
-  function trimFixed(num, prec) {
-    return num.toFixed(prec);
-  }
-
-  // mantissa and exponent as text, with the carry that rounding can cause:
-  // 9.9996 and 5 at 3 digits are "1.000" and 6, not "10.000" and 5.
-  function roundMantissa(mant, exp, prec) {
-    if (mant >= 9.4 && Number(trimFixed(mant, prec)) >= 10) return { mant: trimFixed(1, prec), exp: exp + 1 };
-    return { mant: trimFixed(mant, prec), exp: exp };
+  // One of the listed names, or an error: a misspelled option used to do nothing.
+  function choice(cfg, key, names, fallback) {
+    if (cfg[key] === undefined) return fallback;
+    if (names.indexOf(cfg[key]) < 0) throw new Error("[MetaNumFormat] " + key + " must be one of " + names.join(", ") + ", not " + cfg[key]);
+    return cfg[key];
   }
 
   function createFormatter(userConfig) {
@@ -78,15 +74,38 @@
     var psiVariant = cfg.psiVariant || "prefixed"; // 'prefixed' | 'lazy' | 'rle'
     var notation = cfg.notation || "auto";         // 'auto' | 'suffix' | 'scientific' | 'psi' | 'hypere' | 'beaf' | 'arrow' | 'letter' | 'full'
     var fullPrecision = cfg.fullPrecision === true || notation === "full";
+    var rounding = choice(cfg, "rounding", ["floor", "round", "ceil"], "round");
+    var significantDigits = cfg.significantDigits > 0 ? cfg.significantDigits : 0;
+    var layers = choice(cfg, "layers", ["symbols", "epsilon"], "symbols");
+    // The direction for the number being written: format() turns it around after a minus sign and in reciprocals.
+    var direction = rounding;
+    function turned(write) {
+      var before = direction;
+      direction = before === "floor" ? "ceil" : before === "ceil" ? "floor" : before;
+      try { return write(); } finally { direction = before; }
+    }
+
+    // num >= 0 as text. A number from the fraction of an exponent `from` carries that one's error.
+    function trimFixed(num, prec, from) {
+      if (direction === "round" && !significantDigits) return num.toFixed(prec);
+      var eng = letterEngine();
+      return eng ? eng.roundDecimals(num, prec, direction, significantDigits, from ? Math.min(3e-6, 3e-11 + 1e-12 * from) : 3e-14) : num.toFixed(prec);
+    }
+    // mantissa and exponent as text, with the carry that rounding can cause:
+    // 9.9996 and 5 at 3 digits are "1.000" and 6, not "10.000" and 5.
+    function roundMantissa(mant, exp, prec) {
+      var text = trimFixed(mant, prec, Math.abs(exp));
+      return (mant >= 9.4 || direction === "ceil") && Number(text) >= 10 ? { mant: trimFixed(1, prec), exp: exp + 1 } : { mant: text, exp: exp };
+    }
 
     // Options for the letter engine: `precision` sets its digit counts, and
     // `cfg.letter` overrides any FORMAT_OPTIONS key (useCommas, sciThreshold, …).
     // They are applied around each call and restored, so formatters with
     // different settings do not disturb each other or the global defaults.
-    var letterOpts = {};
+    var letterOpts = { epsilonDecimalPlaces: precision, layerStyle: layers, significantDigits: significantDigits };
     if (cfg.precision !== undefined) {
       letterOpts.decimalPlaces = precision;
-      letterOpts.sciSignificantDigits = precision;
+      letterOpts.sciDecimalPlaces = precision;
       letterOpts.singleLetterDigits = precision;
       letterOpts.multiLetterDigits = precision;
     }
@@ -97,6 +116,7 @@
       var eng = letterEngine();
       if (!eng) return core.toString();
       var opts = eng.FORMAT_OPTIONS, saved = {}, k;
+      letterOpts.rounding = direction;
       for (k in letterOpts) { saved[k] = opts[k]; opts[k] = letterOpts[k]; }
       try {
         return eng.format(core, precision);
@@ -120,7 +140,7 @@
       if (val < suffixCutoff) {
         if (Number.isInteger(val)) return String(val);
         var fixed = trimFixed(val, precision);
-        if (val < suffixCutoff - 1 || Number(fixed) < suffixCutoff) return fixed;
+        if (val < suffixCutoff - 1 && direction !== "ceil" || Number(fixed) < suffixCutoff) return fixed;
         val = suffixCutoff; // 999.9999 rounds up to the first suffix
       }
       var exp = Math.floor(Math.log10(val));
@@ -138,21 +158,21 @@
       var idx = Math.floor(exp / 3);
       if (idx < 1 || idx >= suffixes.length) return null;
       var scaled = val === null ? Math.pow(10, exp - idx * 3) : val / Math.pow(10, idx * 3);
-      var text = trimFixed(scaled, precision);
-      if (scaled < 999 || Number(text) < 1000) return text + suffixes[idx];
+      var text = trimFixed(scaled, precision, val === null ? exp : 0);
+      if (scaled < 999 && direction !== "ceil" || Number(text) < 1000) return text + suffixes[idx];
       if (idx + 1 < suffixes.length && (idx + 1) * 3 < sciCutoffExp) return trimFixed(1, precision) + suffixes[idx + 1];
       return trimFixed(1, precision) + "e" + (idx + 1) * 3;
     }
 
     function formatELevel(eVal) {
       if (notation === "beaf") {
-        if (eVal < 0) return "{10, " + trimFixed(-eVal, precision) + "}⁻¹";
+        if (eVal < 0) return "{10, " + turned(function () { return trimFixed(-eVal, precision); }) + "}⁻¹";
         return "{10, " + trimFixed(eVal, precision) + "}";
       }
       if (eVal < 0) {
         // Sub-unit 10^(-|eVal|)
         var pe = -eVal;
-        if (pe < 1e6) {
+        if (pe < 1e9) {
           var fl = Math.floor(pe);
           var frac = fl - pe; // in (-1, 0]
           var mant = Math.pow(10, frac + 1);
@@ -160,7 +180,7 @@
           var rs = roundMantissa(mant, -expOut, precision);
           return rs.mant + "e" + rs.exp;
         }
-        return "1 / 1e" + trimFixed(pe, precision);
+        return "1 / " + turned(function () { return formatELevel(pe); });
       }
       var suffixed = formatSuffix(eVal, null);
       if (suffixed !== null) return suffixed;
@@ -194,6 +214,8 @@
       if (notation === "arrow") {
         return "10{2}" + trimFixed(towerH, precision);
       }
+      // From 10^9 on an exponent is written by its own exponent, as after one "e"
+      while (mag >= 1e9) { mag = Math.log10(mag); eLayer++; }
       if (eLayer < eChainCutoff) {
         // e.g. eLayer=2 -> "ee500", eLayer=3 -> "eee500"
         var prefix = psiVariant === "rle" ? formatRepeat("e", eLayer) : "e".repeat(eLayer);
@@ -213,6 +235,7 @@
       if (psiVariant === "rle") {
         return formatRepeat("e", eLayer) + trimFixed(mag, precision);
       }
+      if (height >= 1e9) return "F" + formatPlain(height);
       // 'prefixed': mantissa * F(intHeight) where mantissa = 10^frac
       var hInt = Math.floor(height);
       var hFrac = height - hInt;
@@ -284,24 +307,21 @@
       if (m.isZero()) return "0";
       if (m.isInfinite()) return m.isNegative() ? "-Infinity" : "Infinity";
 
-      var negPrefix = m.isNegative() ? "-" : "";
+      if (m.isNegative() && rounding === "round") return "-" + formatPositive(m.neg());
+      if (m.isNegative()) return turned(function () { return "-" + formatPositive(m.neg()); });
+      return formatPositive(m);
+    }
+    function formatPositive(m) {
       if (m.tier === 0) {
-        if (m.eLayer === 0) return negPrefix + formatPlain(m.mag);
-        if (m.eLayer === 1) return negPrefix + formatELevel(m.mag);
-        return negPrefix + formatTowerTier0(m.eLayer, m.mag);
+        if (m.eLayer === 0) return formatPlain(m.mag);
+        if (m.eLayer === 1) return formatELevel(m.mag);
+        return formatTowerTier0(m.eLayer, m.mag);
       }
       var c = m.inner;
-      if (c.sign === 2 || c.sign === -2) {
-        var posClone = c.clone();
-        posClone.sign = 1;
-        return (c.sign === -2 ? "-1 / (" : "1 / (") + formatTier1(posClone) + ")";
-      }
-      if (c.sign === -1) {
-        var absClone = c.clone();
-        absClone.sign = 1;
-        return "-" + formatTier1(absClone);
-      }
-      return formatTier1(c);
+      if (c.sign !== 2) return formatTier1(c);
+      var whole = c.clone();
+      whole.sign = 1;
+      return "1 / (" + turned(function () { return formatTier1(whole); }) + ")";
     }
 
     // The core parser returns 0 for text it cannot read. 0 is only an answer for a zero.
@@ -352,6 +372,14 @@
         var autoSuffix = /^(-?\d+(?:\.\d+)?)([A-Za-z]+)$/.exec(s);
         if (autoSuffix && suffixMap[autoSuffix[2].toLowerCase()] !== undefined) {
           return MetaNum.fromMantissaExponent(Number(autoSuffix[1]), suffixMap[autoSuffix[2].toLowerCase()]);
+        }
+        // "e1.000B" is 10^(1.000B), "F1.000B" is 10^^(1.000B)
+        var countSuffix = /^(-?)(e+|F)(\d+(?:\.\d+)?)([A-Za-z]+)$/.exec(s);
+        if (countSuffix && suffixMap[countSuffix[4].toLowerCase()] !== undefined) {
+          var inside = MetaNum.fromMantissaExponent(Number(countSuffix[3]), suffixMap[countSuffix[4].toLowerCase()]);
+          if (countSuffix[2] === "F") inside = MetaNum.TEN.tetrate(inside);
+          else for (var es = countSuffix[2].length; es > 0; es--) inside = MetaNum.TEN.pow(inside);
+          return countSuffix[1] ? inside.neg() : inside;
         }
       }
 

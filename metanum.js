@@ -6901,43 +6901,19 @@
       var LAYER_SYMBOLS = {1: '!', 2: '@', 3: '#', 4: '$', 5: '%', 6: '&', 7: '~', 8: '<', 9: '>', 10: '?'};
       var sym = this.layer <= 10 ? LAYER_SYMBOLS[this.layer] : null;
       
-      // Layer >= 11: use {m}ε{n} format
+      // Layer >= 11: a whole αεβ, or the stored marker as {m}ε{n}; anything else has no exact text but JSON
       if (this.layer >= 11) {
-        var epsVal;
-        var epsIsSpecial = false;
-        
-        // Check for special case: r0 stores ordinal level directly [coeff, m] with 99 <= m <= MAX_SAFE_INTEGER
-        if (this.array.length === 1 && this.array[0].length === 2 &&
-            this.array[0][1] >= 99 && this.array[0][1] <= MAX_SAFE_INTEGER) {
-          epsVal = this.array[0][1];
-          epsIsSpecial = true;
-        } else if (this.array.length >= 2) {
-          // Normal case: ordinal level from last row structure
-          // The ε value is the ordinal exponent (number of ordinal params = lastRow.length - 2)
-          var lastRow = this.array[this.array.length - 1];
-          epsVal = lastRow.length - 2;
-        } else {
-          epsVal = this.array[0][0] || 1;
+        var topRow = this.array[this.array.length - 1];
+        if (this.array.length === 1 && topRow.length === 2 && topRow[1] >= 99 && topRow[1] <= MAX_SAFE_INTEGER) {
+          return "{" + topRow[1] + "}\u03B5{" + this.layer + "}";
         }
-        
-        if (epsIsSpecial) {
-          return "{" + epsVal + "}\u03B5{" + this.layer + "}";
+        if (this.array.length === 2 && this.array[0].length === 1 && this.array[0][0] === 10 && topRow.length > 2 &&
+            topRow[0] === 1 && topRow[topRow.length - 1] === 1 && topRow.slice(1, -1).every(function (c) { return c === 0; })) {
+          return "{" + (topRow.length - 2) + "}\u03B5{" + this.layer + "}";
         }
-        // Normal case: bare format mεn for simple values
-        var epsStr;
-        if (Number.isInteger(epsVal) && epsVal >= 1 && epsVal <= 1e15) {
-          epsStr = String(epsVal);
-        } else {
-          epsStr = "{" + epsVal + "}";
-        }
-        // If there's more structure beyond the simple ε format, include array notation
-        if (this.array.length > 2 || (this.array.length === 2 && this.array[0].length > 1)) {
-          epsStr += " [" + this.array[0].join(",") + "]";
-          for (var i = 1; i < this.array.length - 1; i++) {
-            epsStr += " [" + this.array[i].join(",") + "]";
-          }
-        }
-        return epsStr + "\u03B5" + this.layer;
+        var topped = this.array.length === 1 ? 1 : topRow.length - 1;
+        if (topped < 10 && Q._atLevel(topped, this.layer + 1).eq(this)) return topped + "\u03B5" + (this.layer + 1);
+        return JSON.stringify({ sign: 1, array: this.array, layer: this.layer });
       }
       
       // Layers 1-10: check for special ε compact format first
@@ -6958,7 +6934,7 @@
           }
           if (allZeros) {
             var m = lastRow.length - 2; // number of zeros
-            return m + "\u03B5" + this.layer;
+            return "{" + m + "}\u03B5{" + this.layer + "}";
           }
         }
       }
@@ -7037,7 +7013,8 @@
           }
           var bodyL = ordTokens.join(hasPowL ? " " : "");
           if (hasPowL && (finOps || baseStr)) bodyL += " ";
-          return sym + bodyL + (finOps ? finOps : "") + baseStr;
+          // ("#Ab^8 Aa^8 M^8 ... 10" is not read; the array form below is)
+          if (!hasPowL && finOps.indexOf("^") === -1) return sym + bodyL + (finOps ? finOps : "") + baseStr;
         }
       }
       
@@ -7762,6 +7739,51 @@
     }
     return value;
   }
+  // The letter of `level` at a real x. Letters ending in "a" are 10{λ[x]}10, and the next one is Γ(n + h) = P^n(10^h)
+  // for the letter P before it. (Between whole numbers 10{ω+1}x is not that: there 10{ω}y is 10{y}y.)
+  function letterValue(level, x) {
+    if (!isNumeric(x)) return Q._hyperopFromOrdinal(MetaNum.TEN, x, level);
+    if (level[0] === 0) return atLimitLevel(level, x);
+    var height = x.toNumber(), n = Math.floor(height + 1e-12), before = level.slice();
+    if (n < 1 || height - n < 1e-12) return Q._hyperopFromOrdinal(MetaNum.TEN, n < 1 ? x : new MetaNum(n), level);
+    before[0]--;
+    var value = letterValue(before, new MetaNum(Math.pow(10, height - n)));
+    for (n--; n > 0 && isNumeric(value); n--) value = letterValue(before, value);
+    if (n > 0) { value = letterValue(before, value); n--; }
+    return n > 0 ? Q._applyOrdinalRows(value, before, n) : value;
+  }
+
+  // What format() writes above Z and after a symbol: [symbol][letters]αΓβ, "3.000Ad98", "BaBa1.020J2", "!1.791J5".
+  // αΓβ is Γ(β + log10 α), with log5(α/2) for the letters that end in "a"; the letters in front are applied to it
+  // from the right. Null for text of another form.
+  function readDisplayText(text) {
+    var m = text.match(/^([!@#$%&~<>?]?)((?:[A-Z][a-z]*)*)(\d[\d,]*(?:\.\d+)?)([A-Z][a-z]*)(\d[\d,]*)$/);
+    if (!m || !m[1] && !m[2] && m[4].length === 1) return null;
+    if (/^Aa+$/.test(m[4]) && !m[2]) return null;                                  // read below, exactly for whole values
+    var alpha = Number(m[3].replace(/,/g, "")), beta = Number(m[5].replace(/,/g, "")), layers = "!@#$%&~<>?".indexOf(m[1]) + 1;
+    if (!m[1]) layers = 0;
+    if (!(alpha > 0)) return null;
+    function apply(name, x) {
+      if (name.length === 1) return name < "E" ? null : MetaNum.TEN.arrow(name.charCodeAt(0) - 68)(x);
+      var level = [name.charCodeAt(0) - 64];
+      for (var j = 1; j < name.length; j++) level.unshift(name.charCodeAt(j) - 97);
+      return level.length + 1 > MetaNum.maxCols ? null : letterValue(level, x);
+    }
+    var limit = m[4].length > 1 && m[4].slice(-1) === "a";
+    var value = m[4] === "E" ? readInner(alpha + "e" + beta)
+      : m[4].length === 1 && alpha >= 10 ? readInner(m[3] + m[4] + m[5]) : apply(m[4], new MetaNum(Math.max(0, beta + (limit ? Math.log(alpha / 2) / Math.log(5) : Math.log10(alpha)))));
+    var names = m[2].match(/[A-Z][a-z]*/g) || [];
+    for (var i = names.length - 1; i >= 0 && value !== null; i--) value = apply(names[i], value);
+    if (value === null || value.isNaN() || layers === 0) return value;
+    // "!" puts one ω^ on the level x of 10{x}10
+    var at = value.layer === 0 ? Q._arrowCoordinate(value) : null;
+    var level = at === null ? Infinity : at.level - 1 + Math.log(at.height / 2) / Math.log(5);
+    if (level < 10 - 1e-9) return level >= 0 ? Q._atLevel(level, layers) : null;
+    value = value.clone();
+    value.layer += layers;
+    return value;
+  }
+
   // 10{λ[x]}10
   function atLimitLevel(level, x) {
     var at = fsCoeffs(level, x.toNumber());
@@ -7773,6 +7795,22 @@
     }
     return coeffsHaveOmegaPart(at) ? Q._hyperopFromOrdinal(MetaNum.TEN, MetaNum.TEN, at) : MetaNum.TEN.arrow(at[0] || 0)(10);
   }
+
+  // 10{λ}10 where λ is `layer` ω's in a tower topped by the level `index`, read with ω = 10 (23.5 is ω·2 + 3.5).
+  // Below ω the tower is one ω shorter: ω^2.5 is the level 10^2.5 = 316.2.
+  Q._atLevel = function (index, layer) {
+    for (; index < 10 && layer > 0; layer--) index = Number(Math.pow(10, index).toPrecision(14));
+    for (; index >= 1e15; layer++) index = Math.log10(index);
+    if (!(index >= 0) || !(layer <= MAX_SAFE_INTEGER)) return layer > 0 && index >= 0 ? MetaNum.POSITIVE_INFINITY.clone() : MetaNum.NaN.clone();
+    // 10{α+f}10 = 10{α+1}(2 * 5^f)
+    var whole = Math.floor(index), y = 2 * Math.pow(5, index - whole);
+    var digits = String(whole).split("").reverse().map(Number);
+    digits[0]++;
+    var v = digits.length > 1 ? Q._hyperopFromOrdinal(MetaNum.TEN, new MetaNum(y), digits) : MetaNum.TEN.arrow(digits[0])(y);
+    v = v.clone();
+    v.layer += layer;
+    return v;
+  };
 
   // Text inside text ("10^10^10", "1e1e10", "F5⁻¹"); NaN for a chain so long that
   // reading it would overflow the stack.
@@ -7839,6 +7877,9 @@
       var marked = readInner(s.slice(0, -2)).rec();
       return negateIt ? marked.neg() : marked;
     }
+
+    var displayed = readDisplayText(s);
+    if (displayed !== null) return negateIt ? displayed.neg() : displayed;
 
     // break_eternity's "(e^N)x": N times 10^ on x
     var repeated = s.match(/^\(e\^(\d+)\)(.+)$/i);
@@ -7942,59 +7983,19 @@
       return x.normalize();
     }
 
-    // Parse mεn format without braces - same rule: layer = n, ordinal = [1, 0_repeated_m, 1], r0 defaults to 10
-    // If m >= maxCols-1, row would exceed maxCols, so lift: array=[[10],[1,m]], layer=n
-    var epsBareMatch = s.match(/^(\d+(?:\.\d+)?)\u03B5(\d+)\s*/);
-    if (epsBareMatch) {
-      var epsBareN = parseInt(epsBareMatch[2], 10);
-      var epsBareM = Math.floor(Number(epsBareMatch[1]));
-      s = s.substring(epsBareMatch[0].length).trim();
-      if (s !== "") return MetaNum.NaN.clone();
-      if (epsBareM < 1 || epsBareN < 1) {
-        x.array = [[0]];
-        if (negateIt) x.sign = -1;
-        return x;
+    // αεβ (README): a tower of β ω's topped by α, 10{ω^...^ω^α}10. With αεβ = ε(β + log10 α), as αFβ is F(β + log10 α)
+    // for tens, εx is 10{ω^^x}10 for a real x. ({m}ε{n} above is the stored form [1, 0.., 1] at layer n, one ω higher.)
+    var epsilonText = s.match(/^(\d[\d,]*(?:\.\d+)?)?\u03B5(\d[\d,]*(?:\.\d+)?)(?:e(\d[\d,]*))?$/i);
+    if (epsilonText) {
+      var epsPlain = function (text) { return text === undefined ? "" : text.replace(/,/g, ""); };
+      var epsBeta = Number(epsPlain(epsilonText[2]) + (epsilonText[3] ? "e" + epsPlain(epsilonText[3]) : ""));
+      var epsAlpha = epsilonText[1] === undefined ? 1 : Number(epsPlain(epsilonText[1])), epsWhole = Math.floor(epsBeta);
+      if (epsBeta > epsWhole) {
+        epsAlpha *= Math.pow(10, epsBeta - epsWhole);
+        if (epsAlpha >= 10 && Number(epsPlain(epsilonText[1] || "1")) < 10) { epsAlpha /= 10; epsWhole++; }
       }
-      if (epsBareM >= MetaNum.maxCols - 1) {
-        // m >= 99: row [1, 0_m, 1] exceeds maxCols, lift one layer
-        x.layer = epsBareN + 1;
-        x.array[0] = [10];
-        x.array.push([1, epsBareM]);
-      } else {
-        x.layer = epsBareN;
-        x.array[0] = [10];
-        // Build row [1, 0_repeated_epsBareM, 1]
-        var epsBareRow = [1];
-        for (var ebi = 0; ebi < epsBareM; ebi++) epsBareRow.push(0);
-        epsBareRow.push(1);
-        x.array.push(epsBareRow);
-      }
-      if (negateIt) x.sign = -1;
-      // De-layer: Aa form ([*,0,1]) with small r0, reduce layer by 1
-      if (x.layer > 0 && x.array.length >= 2) {
-        var lastRow = x.array[x.array.length - 1];
-        if (lastRow.length === 3 && lastRow[1] === 0 && lastRow[lastRow.length - 1] === 1 &&
-            x.array[0].length === 1 && x.array[0][0] >= 0 && x.array[0][0] <= MetaNum.maxCols - 2) {
-          var baseVal = x.array[0][0];
-          lastRow = [lastRow[0]];
-          for (var di = 0; di < baseVal; di++) lastRow.push(0);
-          lastRow.push(1);
-          x.array[x.array.length - 1] = lastRow;
-          x.layer--;
-        }
-      }
-      // Expand compact [1,m] form to full [1,0,...,0,1] form for display
-      if (x.array.length >= 2) {
-        var lastRow = x.array[x.array.length - 1];
-        if (lastRow.length === 2 && lastRow[0] === 1 && lastRow[1] < MetaNum.maxCols - 1) {
-          var m = lastRow[1];
-          var expandedRow = [1];
-          for (var exi = 0; exi < m; exi++) expandedRow.push(0);
-          expandedRow.push(1);
-          x.array[x.array.length - 1] = expandedRow;
-        }
-      }
-      return x.normalize();
+      var epsValue = Q._atLevel(epsAlpha, epsWhole);
+      return negateIt ? epsValue.neg() : epsValue;
     }
 
     // Parse ε{n} format (layer with no count)

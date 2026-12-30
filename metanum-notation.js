@@ -676,7 +676,7 @@
     encode: function (c, band) {
       if (!Letter) return c.toString();
       var opts = Letter.FORMAT_OPTIONS, saved = {}, k, p = band.digits.fixed !== undefined ? band.digits.fixed : Math.max(0, band.digits.sig - 1);
-      var over = { decimalPlaces: p, sciSignificantDigits: p, singleLetterDigits: p, multiLetterDigits: p };
+      var over = { decimalPlaces: p, sciDecimalPlaces: p, singleLetterDigits: p, multiLetterDigits: p };
       for (k in over) { saved[k] = opts[k]; opts[k] = over[k]; }
       try { return Letter.format(c, p); } finally { for (k in saved) opts[k] = saved[k]; }
     },

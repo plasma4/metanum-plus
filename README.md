@@ -36,7 +36,7 @@ So MetaNum+ runs about 1.5–8 times faster than MetaNum (the gap grows with the
 
 ## Text
 
-`toString()` is exact, `format()` is for display.
+`toString()` is exact, `format()` is for display. `fromString()` reads both: letter text such as `3.000Ad98` or `BaBa1.020J2` gives the value back to the digits shown.
 
 ```js
 const x = MetaNum.from(10).tetrate(7.123456789);
@@ -66,13 +66,37 @@ The formatter takes one options object, either through `createFormatter(config)`
   - `letter` uses base MetaNum's letter notation for every value
   - `full` prints the exact canonical string (`M0:1:98:10000000000` for `F100`)
 - `precision` (default `3`) is the number of decimals shown.
+- `significantDigits` (off by default) shows that many digits in all instead: with 4, `1.234K`, `12.35K` and `123.5K`. Digits before the point are never cut.
+- `rounding` (default `"round"`) is `"floor"`, `"round"` or `"ceil"`, of the value, like `Math.floor`: the floor of -1.234 at two decimals is `-1.24`. See [Rounding](#rounding).
+- `layers` (default `"symbols"`) is how levels past the letters are written: `"symbols"` gives `!1.791J5` and `#1.000N10`, `"epsilon"` gives `5.253ε1` and `1.000ε4`. See [Above the letters](#above-the-letters).
 - `suffixes` (default `["", "K", "M", "B", "T", "Qa", ...]`) names each power of 1000, and `suffixCutoff` (default `1000`) is where they start; anything below prints plainly.
 - `sciCutoffExp` (default `suffixes.length * 3`) is the exponent where suffixes give way to `e` notation.
 - `eChainCutoff` (default `4`) is how many `e`s (`e`, `ee`, `eee`) to write before switching to `F`.
 - `psiVariant` (default `"prefixed"`) picks the PsiCubed style: `prefixed` (`3.162F100`), `lazy` (`F100.500`), or run-length `rle` (`G{4}FFe{5}20`).
 - `letter` overrides the letter engine's `FORMAT_OPTIONS` (`useCommas`, `sciThreshold`, ...) for this formatter only.
 
+A misspelled `rounding` or `layers` is an error. The letter options `sciSignificantDigits` and `epsilonSignificantDigits` are now `sciDecimalPlaces` and `epsilonDecimalPlaces`, since they count decimals; the old names still work.
+
 Values past tetration (pentation and up, ordinal levels) fall back to the base letter-notation engine whenever a notation has no way to write them, so they always show at their real size.
+
+### Rounding
+
+```js
+const have = MetaNum.createFormatter({ precision: 2, rounding: "floor" });
+const cost = MetaNum.createFormatter({ precision: 2, rounding: "ceil" });
+have.format(999999);  // "999.99K", never "1.00M" before it is a million
+cost.format(1000001); // "1.01M"
+```
+
+With this pair, something that looks affordable is. The other way round it can look 0.01 short when it is not, so compare the values in the code and not the texts. A value within the last few bits of a round number counts as that number (`1.1999999999999997` is `1.200` with `"floor"`).
+
+`x.format()` without options keeps base MetaNum's way: the nearest value, but numbers shown without decimals are cut (`1,234` for 1234.9).
+
+### Above the letters
+
+`αεβ` is `10{ω^ω^...^ω^α}10` with β ω's, as base MetaNum's README defines it, and `εx` is `10{ω^^x}10` for any real x: `1.234ε5` is `ε5.0913`, and the symbols are the same thing with the count written out (`!Aa3` = `3ε1`, `%Aa2` = `2ε5`). `fromString()` reads all of these. With `layers: "epsilon"` one number rises steadily from there to MetaNum's limit; add `letter: { multiLetterLimit: 2 }` to start at ω² instead of ω⁴.
+
+Up to 2026-12-30 `2ε5` was read one ω higher, and a fraction in it was dropped. Text saved with `toString()` before that and containing ε reads one ω lower now; JSON is not affected.
 
 ## Minimum JavaScript Version
 
