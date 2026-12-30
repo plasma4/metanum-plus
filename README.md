@@ -67,6 +67,7 @@ The formatter takes one options object, either through `createFormatter(config)`
   - `full` prints the exact canonical string (`M0:1:98:10000000000` for `F100`)
 - `precision` (default `3`) is the number of decimals shown.
 - `significantDigits` (off by default) shows that many digits in all instead: with 4, `1.234K`, `12.35K` and `123.5K`. Digits before the point are never cut.
+- `gradualDecimals` (default `true`) drops one decimal per digit of the exponent past the fourth, so the text stays about equally long: `1.568e9999`, `1.57e10000`, `1.6e100000`, `2e1000000`. `false` keeps them all. It doesn't apply with `significantDigits`.
 - `rounding` (default `"round"`) is `"floor"`, `"round"` or `"ceil"`, of the value, like `Math.floor`: the floor of -1.234 at two decimals is `-1.24`. See [Rounding](#rounding).
 - `layers` (default `"symbols"`) is how levels past the letters are written: `"symbols"` gives `!1.791J5` and `#1.000N10`, `"epsilon"` gives `5.253ε1` and `1.000ε4`. See [Above the letters](#above-the-letters).
 - `suffixes` (default `["", "K", "M", "B", "T", "Qa", ...]`) names each power of 1000, and `suffixCutoff` (default `1000`) is where they start; anything below prints plainly.
@@ -90,7 +91,7 @@ cost.format(1000001); // "1.01M"
 
 With this pair, something that looks affordable is. The other way round it can look 0.01 short when it is not, so compare the values in the code and not the texts. A value within the last few bits of a round number counts as that number (`1.1999999999999997` is `1.200` with `"floor"`).
 
-`x.format()` without options keeps base MetaNum's way: the nearest value, but numbers shown without decimals are cut (`1,234` for 1234.9).
+`x.format()` without options keeps base MetaNum's way: the nearest value, but numbers shown without decimals are cut (`1,234` for 1234.9). It also drops the decimals of `αEβ` gradually (`1.568E9,999`, `1.57E10,000`), where base MetaNum drops them all from `E1,000`; `sciDecimalThreshold: 3` with `gradualDecimals: false` in the letter engine's `FORMAT_OPTIONS` is the old way.
 
 ### Above the letters
 

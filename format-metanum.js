@@ -36,7 +36,8 @@ const FORMAT_OPTIONS = {
   useCommas: true,              //true/false
   sciThreshold: 9,              //0~15
   sciDecimalPlaces: 3,          //0~9
-  sciDecimalThreshold: 3,       //0~15
+  sciDecimalThreshold: 4,       //0~15
+  gradualDecimals: true,        //true/false
   singleLetterDigits: 3,        //0~9
   repeatLetterThreshold: 3,     //2~9
   multiLetterDigits: 3,         //0~9
@@ -1105,11 +1106,16 @@ function formatLayer(num, precision, precision2, precision3, precision4) {
 
 // ─── Option-driven mantissa precisions ───────────────────────────
 // Decimal places of the mantissa α in an αEβ form = sciDecimalPlaces
-// When β reaches 10^sciDecimalThreshold only the integer part of α is shown (the low digits carry no information at that height).
+// From β = 10^sciDecimalThreshold on, α loses one of them per further digit of β, which keeps the text about equally long:
+// 1.568E9,999, 1.57E10,000, 1.6E100,000, 1E1,000,000. With gradualDecimals false it loses all of them there.
 function sciMantissaPrecision(exponent) {
     let t = FORMAT_OPTIONS.sciDecimalThreshold | 0
-    if (t > 0 && isFinite(exponent) && exponent >= Math.pow(10, t)) return 0
-    return FORMAT_OPTIONS.sciDecimalPlaces | 0
+    let places = FORMAT_OPTIONS.sciDecimalPlaces | 0
+    if (!(t > 0 && isFinite(exponent) && exponent >= Math.pow(10, t))) return places
+    if (!FORMAT_OPTIONS.gradualDecimals) return 0
+    let bound = Math.pow(10, t)
+    while (places > 0 && exponent >= bound) { places--; bound *= 10 }
+    return places
 }
 // Decimal places of the mantissa α in αΓβ: E → sciDecimalPlaces, F..Z → singleLetterDigits, Aa and beyond → multiLetterDigits.
 function letterMantissaPrecision(level) {
@@ -1310,7 +1316,7 @@ function formatR0AsChainRaw(r0, precision, used) {
                 let base = r0[0]
                 let alpha = Math.pow(10, base - Math.floor(base))
                 if (alpha < 1) alpha *= 10
-                // an E letter's αEβ obeys sciDecimalThreshold: β ≥ 10^n → α keeps only its integer part
+                // an E letter's αEβ has fewer decimals the longer β is
                 let mantPrec = (maxLevel === 1)
                     ? sciMantissaPrecision(Number(String(innerStr).replace(/,/g, '')))
                     : letterMantissaPrecision(maxLevel)

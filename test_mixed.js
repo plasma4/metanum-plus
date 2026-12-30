@@ -2946,7 +2946,7 @@ function checkFormat(name, input, expected) {
 }
 
 // Small values & regular numbers
-// β = 1e6 ≥ 10^sciDecimalThreshold(3) → α keeps only its integer part
+// β = 1e6: α keeps only its integer part (gradualDecimals)
 checkFormat("1E-1000000", "1E-1000000", "1E-1,000,000"); // sign=2 reciprocal
 checkFormat("1E-100",     "1E-100",     "1.000E-100");
 checkFormat("0.123",      "0.123",       "0.123");
@@ -3006,7 +3006,7 @@ check("1/F10 parse",     "1/F10",    [[10000000000, 8]]);
 //   1/F500   = 10^(-log10(F500))   = 10^(-F499)   → "E-1.000F499"
 //   1/G200   = 10^(-log10(G200))   ≈ 10^(-G200)    → "E-1.000G200" (TMSI: G200>TMSI)
 //   1/F10    = 10^(-log10(F10))    = 10^(-F9)      → "E-1.000F9"
-checkFormat("E-EE1000 (useE=true)", "E-EE1000", "E-E1E1,000"); // β=1e6 ≥ 10^sciDecimalThreshold → integer α
+checkFormat("E-EE1000 (useE=true)", "E-EE1000", "E-E1.000E1,000");
 checkFormat("1/F500   (useE=true)", "1/F500",   "E-1.000F499");
 checkFormat("1/G200   (useE=true)", "1/G200",   "E-1.000G200");
 checkFormat("1/F10    (useE=true)", "1/F10",    "E-1.000F9");
@@ -3019,7 +3019,7 @@ checkFormat("1/F10    (useE=true)", "1/F10",    "E-1.000F9");
 var _FMT = (typeof FORMAT_OPTIONS !== "undefined" && FORMAT_OPTIONS) ? FORMAT_OPTIONS : require("./format-metanum.js").FORMAT_OPTIONS;
 var _savedUseE = _FMT.smallNotationUseE;
 _FMT.smallNotationUseE = false;
-checkFormat("E-EE1000 (useE=false)", "E-EE1000", "EE1E1,000⁻¹"); // integer α (sciDecimalThreshold)
+checkFormat("E-EE1000 (useE=false)", "E-EE1000", "EE1.000E1,000⁻¹");
 checkFormat("1/F500   (useE=false)", "1/F500",   "1.000F500⁻¹");
 checkFormat("1/G200   (useE=false)", "1/G200",   "1.000G200⁻¹");
 checkFormat("1/F10    (useE=false)", "1/F10",    "1.000F10⁻¹");
@@ -6457,7 +6457,7 @@ console.log("\n=== G10.68: format() of values below 1e-16 ===");
   }
   checkBool("G10.68 2000 displays are within half a digit of the value (" + worst.toExponential(1) + ")", worst < 2.3e-4, true);
   // Large exponents print without decimals, so compare the exponent only
-  checkFormat("G10.68 2^-100000 = 1.0010e-30103", MetaNum(2).pow(-100000), "1E-30,103");
+  checkFormat("G10.68 2^-100000 = 1.0010e-30103", MetaNum(2).pow(-100000), "1.00E-30,103");
   checkFormat("G10.68 10^-1000000", MetaNum(10).pow(-1000000), "1E-1,000,000");
 })();
 

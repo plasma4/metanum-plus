@@ -996,7 +996,7 @@ the letter notations follow **diagonal letters**: names ending in `a` (`Aa` = ω
   useCommas                 // 5. whether to show commas in normal numbers (true/false)
   sciThreshold              // 6. =n then value >= 10^n use scientific notation, same for β in αEβ
   sciDecimalPlaces          // 7. =n then α has n decimal places in αEβ (old name: sciSignificantDigits)
-  sciDecimalThreshold       // 8. =n then β >= 10^n in αEβ only show integer part of α
+  sciDecimalThreshold       // 8. =n then β >= 10^n in αEβ shows α with fewer decimals, see 18 (base MetaNum: 3; MetaNum+: 4)
   singleLetterDigits        // 9. α's decimal places in αFβ,αGβ...αZβ
   repeatLetterThreshold     // 10. =n then n repeated single letters use next letter notation
   multiLetterDigits         // 11. α's decimal places in αAaβ,αAbβ...αAaaβ and above
@@ -1006,6 +1006,7 @@ the letter notations follow **diagonal letters**: names ending in `a` (`Aa` = ω
   rounding                  // 15. "floor", "round" or "ceil" of the value; "default" is "round", but numbers shown without decimals are cut
   significantDigits         // 16. =n above 0 then n digits in all replace the decimal places above
   layerStyle                // 17. "symbols" (!2.000Aa4) or "epsilon" (4.000ε1)
+  gradualDecimals           // 18. (MetaNum+) true: α loses one decimal at β >= 10^sciDecimalThreshold and one per further digit of β; false: all of them there
 ```
 
 ## Cases

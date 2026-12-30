@@ -46,8 +46,10 @@ var MetaNum = (() => {
         //0~15
         sciDecimalPlaces: 3,
         //0~9
-        sciDecimalThreshold: 3,
+        sciDecimalThreshold: 4,
         //0~15
+        gradualDecimals: true,
+        //true/false
         singleLetterDigits: 3,
         //0~9
         repeatLetterThreshold: 3,
@@ -968,8 +970,15 @@ var MetaNum = (() => {
       __name(formatLayer, "formatLayer");
       function sciMantissaPrecision(exponent) {
         let t = FORMAT_OPTIONS2.sciDecimalThreshold | 0;
-        if (t > 0 && isFinite(exponent) && exponent >= Math.pow(10, t)) return 0;
-        return FORMAT_OPTIONS2.sciDecimalPlaces | 0;
+        let places = FORMAT_OPTIONS2.sciDecimalPlaces | 0;
+        if (!(t > 0 && isFinite(exponent) && exponent >= Math.pow(10, t))) return places;
+        if (!FORMAT_OPTIONS2.gradualDecimals) return 0;
+        let bound = Math.pow(10, t);
+        while (places > 0 && exponent >= bound) {
+          places--;
+          bound *= 10;
+        }
+        return places;
       }
       __name(sciMantissaPrecision, "sciMantissaPrecision");
       function letterMantissaPrecision(level) {
@@ -13582,6 +13591,7 @@ var MetaNum = (() => {
           var rounding = choice(cfg, "rounding", ["floor", "round", "ceil"], "round");
           var significantDigits = cfg.significantDigits > 0 ? cfg.significantDigits : 0;
           var layers = choice(cfg, "layers", ["symbols", "epsilon"], "symbols");
+          var gradual = cfg.gradualDecimals !== false;
           var direction = rounding;
           function turned(write) {
             var before = direction;
@@ -13600,10 +13610,17 @@ var MetaNum = (() => {
           }
           __name(trimFixed, "trimFixed");
           function roundMantissa(mant, exp, prec) {
-            var text = trimFixed(mant, prec, Math.abs(exp));
-            return (mant >= 9.4 || direction === "ceil") && Number(text) >= 10 ? { mant: trimFixed(1, prec), exp: exp + 1 } : { mant: text, exp };
+            var text = trimFixed(mant, mantissaPlaces(prec, exp), Math.abs(exp));
+            return (mant >= 9.4 || direction === "ceil") && Number(text) >= 10 ? { mant: trimFixed(1, mantissaPlaces(prec, exp + 1)), exp: exp + 1 } : { mant: text, exp };
           }
           __name(roundMantissa, "roundMantissa");
+          function mantissaPlaces(prec, exp) {
+            if (!gradual) return prec;
+            exp = Math.abs(exp);
+            for (var bound = 1e4; prec > 0 && exp >= bound; bound *= 10) prec--;
+            return prec;
+          }
+          __name(mantissaPlaces, "mantissaPlaces");
           var letterOpts = { epsilonDecimalPlaces: precision, layerStyle: layers, significantDigits };
           if (cfg.precision !== void 0) {
             letterOpts.decimalPlaces = precision;
@@ -13611,6 +13628,7 @@ var MetaNum = (() => {
             letterOpts.singleLetterDigits = precision;
             letterOpts.multiLetterDigits = precision;
           }
+          if (!gradual) letterOpts.sciDecimalThreshold = 0;
           if (cfg.letter && typeof cfg.letter === "object") {
             for (var lk in cfg.letter) if (Object.prototype.hasOwnProperty.call(cfg.letter, lk)) letterOpts[lk] = cfg.letter[lk];
           }

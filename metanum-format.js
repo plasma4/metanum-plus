@@ -77,6 +77,7 @@
     var rounding = choice(cfg, "rounding", ["floor", "round", "ceil"], "round");
     var significantDigits = cfg.significantDigits > 0 ? cfg.significantDigits : 0;
     var layers = choice(cfg, "layers", ["symbols", "epsilon"], "symbols");
+    var gradual = cfg.gradualDecimals !== false;
     // The direction for the number being written: format() turns it around after a minus sign and in reciprocals.
     var direction = rounding;
     function turned(write) {
@@ -94,8 +95,15 @@
     // mantissa and exponent as text, with the carry that rounding can cause:
     // 9.9996 and 5 at 3 digits are "1.000" and 6, not "10.000" and 5.
     function roundMantissa(mant, exp, prec) {
-      var text = trimFixed(mant, prec, Math.abs(exp));
-      return (mant >= 9.4 || direction === "ceil") && Number(text) >= 10 ? { mant: trimFixed(1, prec), exp: exp + 1 } : { mant: text, exp: exp };
+      var text = trimFixed(mant, mantissaPlaces(prec, exp), Math.abs(exp));
+      return (mant >= 9.4 || direction === "ceil") && Number(text) >= 10 ? { mant: trimFixed(1, mantissaPlaces(prec, exp + 1)), exp: exp + 1 } : { mant: text, exp: exp };
+    }
+    // One decimal fewer per digit of the exponent past the fourth: 1.568e9999, 1.57e10000, 1.6e100000, 2e1000000.
+    function mantissaPlaces(prec, exp) {
+      if (!gradual) return prec;
+      exp = Math.abs(exp);
+      for (var bound = 1e4; prec > 0 && exp >= bound; bound *= 10) prec--;
+      return prec;
     }
 
     // Options for the letter engine: `precision` sets its digit counts, and
@@ -109,6 +117,7 @@
       letterOpts.singleLetterDigits = precision;
       letterOpts.multiLetterDigits = precision;
     }
+    if (!gradual) letterOpts.sciDecimalThreshold = 0;
     if (cfg.letter && typeof cfg.letter === "object") {
       for (var lk in cfg.letter) if (Object.prototype.hasOwnProperty.call(cfg.letter, lk)) letterOpts[lk] = cfg.letter[lk];
     }

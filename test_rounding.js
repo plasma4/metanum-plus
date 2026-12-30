@@ -60,6 +60,17 @@ is("1.1999999999999997 rounded down", make({})[0].format(1.1999999999999997), "1
 const have = M.createFormatter({ rounding: "floor", precision: 2 }), cost = M.createFormatter({ rounding: "ceil", precision: 2 });
 is("have", have.format(999999), "999.99K"); is("cost", cost.format(1000001), "1.01M"); is("debt, floor", have.format(-1.231), "-1.24");
 is("1 in 3, floor", have.format(M("F9").rec()), "1 / (1.00F9)");
+// 6b. gradualDecimals: one decimal fewer per digit of the exponent past the fourth
+{
+  const big = ["1.4e1000", "1.6e1000", "9.9996e9999", "1.56789e12345", "1.56789e-12345", "1.56789e123456", "1.56789e1234567"].map((t) => M(t));
+  is("gradual, x.format()", big.map((x) => x.format()).join(" "), "1.400E1,000 1.600E1,000 1.00E10,000 1.57E12,345 1.57E-12,345 1.6E123,456 1E1,234,567");
+  is("gradual, createFormatter", big.map((x) => M.createFormatter().format(x)).join(" "), "1.400e1000 1.600e1000 1.00e10000 1.57e12345 1.57e-12345 1.6e123456 2e1234567");
+  is("gradual, floor", big.map((x) => M.createFormatter({ rounding: "floor" }).format(x)).join(" "), "1.400e1000 1.600e1000 9.999e9999 1.56e12345 1.56e-12345 1.5e123456 1e1234567");
+  const all = M.createFormatter({ gradualDecimals: false });
+  is("all decimals kept", all.format(big[6]), "1.568e1234567");
+  is("all decimals kept, letters", M.createFormatter({ gradualDecimals: false, notation: "letter" }).format(big[6]), "1.568E1,234,567");
+}
+
 // 7. significantDigits
 const four = M.createFormatter({ significantDigits: 4 });
 [[1.23456, "1.235"], [12345, "12.35K"], [123456, "123.5K"], [0.0123456, "0.01235"], [9.99996, "10.00"], [99.996, "100.0"], [999.96, "1.000K"], ["1.23456e50", "1.235e50"]]
