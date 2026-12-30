@@ -4881,7 +4881,10 @@
   // iterations). `row` is the marker row of α at the given `layer`.
   Q._ordinalOperandOp = function (y, layer, row) {
     var v = y.clone();
-    if (v.layer < layer) v.layer = layer;
+    if (v.layer < layer) {
+      if (v.array.length > 1) v.array = [[10]];
+      v.layer = layer;
+    }
     var bt = trimCoeffs((row || []).slice(1));
     var k = (row && row[0] > 0) ? row[0] : 1;
     if (bt.length === 0) return v.normalize();
@@ -4961,6 +4964,15 @@
       level = below;
     }
   }
+  // x{α}y for a level α below ω^ω where x or y has a layer (is past 10{ω^ω}10): the larger of the two,
+  // at this precision. Null for operands without one.
+  function layeredOperand(x, y) {
+    if (x.layer === 0 && y.layer === 0 || x.isNaN() || y.isNaN() || x.sign < 0 || y.sign < 0) return null;
+    if (y.lte(MetaNum.ONE)) return x.pow(y);
+    if (x.lte(MetaNum.ONE)) return x.eq(MetaNum.ONE) ? MetaNum.ONE.clone() : null;
+    return x.max(y);
+  }
+
   // The same as a MetaNum, or null for operands the function above does not cover
   Q._plainOrdinal = function (x, y, coeffs) {
     if (!isNumeric(x) || x.sign !== 1 || !isNumeric(y) || (y.sign !== 1 && y.sign !== 2)) return null;
@@ -4981,6 +4993,8 @@
 
   Q._ordinalHyperop = function (x, y, coeffs, depth) {
     if (depth === undefined) {
+      var tower = layeredOperand(new MetaNum(x), new MetaNum(y));
+      if (tower !== null) return tower;
       var direct = Q._plainOrdinal(new MetaNum(x), new MetaNum(y), coeffs || []);
       if (direct !== null) return direct;
     }
@@ -5191,6 +5205,8 @@
   // ordinal rows sorted ascending, array[1][0] += 1 as the truncation marker,
   // array[0] = [10]) — the same convention arrow() and BEAF already use.
   Q._hyperopFromOrdinal = function (x, y, coeffs) {
+    var tower = layeredOperand(new MetaNum(x), new MetaNum(y));
+    if (tower !== null) return tower;
     var direct = Q._plainOrdinal(new MetaNum(x), new MetaNum(y), coeffs);
     if (direct !== null) return direct;
     var r = Q._hyperopFromOrdinalRaw(x, y, coeffs);
@@ -5891,7 +5907,7 @@
       var mf = Math.max(2, Math.floor(yc));
       var ff = Number((yc - Math.floor(yc)).toPrecision(15));
       var cfac = (yc >= 2 && ff > 0) ? Math.pow(yc, ff) : 1;
-      if (mf < MetaNum.maxCols) {
+      if (mf < MetaNum.maxCols - 1) {                    // the row holds ω^mf and its count
         var cfw = [];
         for (var cw = 0; cw < mf; cw++) cfw.push(0);
         cfw.push(cfac);
@@ -5900,7 +5916,7 @@
       // marker form: ω^m·(y^f) — the count must stay an integer, so write the
       // fractional part out one level down: ω^m·floor(c) + ω^(m-1)·(y·frac),
       // the same resolution the CNF levels use
-      if (mf >= MetaNum.maxCols) {
+      if (mf >= MetaNum.maxCols - 1) {
         var cfFl = Math.floor(cfac), cfFr = cfac - cfFl;
         var mkRows = [];
         if (cfFl >= 1) mkRows.push([cfFl, mf]);
@@ -7801,7 +7817,7 @@
       }
       if (epsM >= MetaNum.maxCols - 1) {
         // m >= 99: row [1, 0_m, 1] exceeds maxCols, lift one layer
-        x.layer = epsN;
+        x.layer = epsN + 1;
         x.array[0] = [10];
         x.array.push([1, epsM]);
       } else {
@@ -7845,7 +7861,7 @@
       }
       if (epsBareM >= MetaNum.maxCols - 1) {
         // m >= 99: row [1, 0_m, 1] exceeds maxCols, lift one layer
-        x.layer = epsBareN;
+        x.layer = epsBareN + 1;
         x.array[0] = [10];
         x.array.push([1, epsBareM]);
       } else {
@@ -7874,7 +7890,7 @@
       // Expand compact [1,m] form to full [1,0,...,0,1] form for display
       if (x.array.length >= 2) {
         var lastRow = x.array[x.array.length - 1];
-        if (lastRow.length === 2 && lastRow[0] === 1) {
+        if (lastRow.length === 2 && lastRow[0] === 1 && lastRow[1] < MetaNum.maxCols - 1) {
           var m = lastRow[1];
           var expandedRow = [1];
           for (var exi = 0; exi < m; exi++) expandedRow.push(0);
@@ -8803,6 +8819,18 @@
   var readString = Q.fromString;
   Q.fromString = function (input) { return canonicalizeResult(readString(input)); };
 
+  // The levels from ω^ω up are stored as a marker for the level and the height; the base is not in it.
+  // x{α}y is never below x, so a base past the marker stays as it is.
+  ["iterate", "itermult", "cuboiter", "iteraperiate", "expoiter", "trioterate", "trixxate", "aperixxate", "epsilonate"].forEach(function (name) {
+    var marker = P[name];
+    if (typeof marker !== "function") return;
+    var withBase = function (y) {
+      var r = marker.apply(this, arguments);
+      return (this.array.length > 1 || this.layer > 0) && this.sign === 1 && r.lt(this) && new MetaNum(y).gte(MetaNum.ONE) ? this.clone() : r;
+    };
+    Object.keys(P).forEach(function (key) { if (P[key] === marker) P[key] = withBase; });
+  });
+
   // ==================== BEAF Ordinal Helpers ====================
   // BEAF(a,b,c,d,e,f,...) = a{...+ω^3*(f-1)+ω^2*(e-1)+ω*(d-1)+c}b, so
   // coeffs = [c, d-1, e-1, f-1, …] (the constant term is not decremented).
@@ -8923,6 +8951,24 @@
         c[j] = MetaNum.ZERO.clone();
         c[j - 1] = n.mul(new MetaNum(Number(cjN.toPrecision(15))));
         continue;
+      }
+      // H_{ω^j·c}(n) applies F_j c times. A few times one by one make n huge, and
+      // from there F_j is 10{j-1} at this precision, so the rest is a count.
+      if (c[j].gt(HARDY_EXACT_BOUND) && isNumeric(c[j]) && c[j].sign === 1) {
+        if (isNumeric(n) && n.lt(1e10)) {
+          c[j] = c[j].sub(MetaNum.ONE);
+          c[j - 1] = n.clone();
+          continue;
+        }
+        if (n.layer === 0 && n.array.length === 1 && j - 1 < MetaNum.maxCols) {
+          var left = Math.floor(c[j].toNumber());
+          n = MetaNum.TEN.arrow(j - 1)(n);
+          while (n.array[0].length < j) n.array[0].push(0);
+          n.array[0][j - 1] += left - 1;
+          n = n.normalize();
+          c[j] = MetaNum.ZERO.clone();
+          continue;
+        }
       }
       if (c[j].gt(HARDY_EXACT_BOUND)) {                    // engine collapse
         // H_{β + ω^j·c}(n) ≈ H_β(2{c}j) — evaluate with the OLD c[j]
@@ -9102,8 +9148,9 @@
     }
     if (rawNum !== null && !isFinite(rawNum)) rawNum = null;
     n = new MetaNum(n);
+    if (n.sign === 2) return new MetaNum(b + n.toNumber());           // 0 < n < 1: H_0(b + n)
     if (n.sign !== 1) {
-      throw Error(metaNumError + 'hardy: n must be a non-negative integer');
+      throw Error(metaNumError + 'hardy: n must be a non-negative number');
     }
     var num = (rawNum !== null) ? rawNum
       : ((n.layer === 0 && n.array.length === 1) ? n.toNumber() : Infinity);
@@ -9165,8 +9212,9 @@
     }
     if (rawNum !== null && !isFinite(rawNum)) rawNum = null;
     n = new MetaNum(n);
+    if (n.sign === 2) return new MetaNum(10 + n.toNumber());          // 0 < n < 1: H_0(10 + n)
     if (n.sign !== 1) {
-      throw Error(metaNumError + 'hardy: n must be a non-negative integer');
+      throw Error(metaNumError + 'hardy: n must be a non-negative number');
     }
     // v2.1 (issues.md): MetaNum-object input. Values beyond double range or
     // carrying ordinal rows/layers read their STRUCTURE as the ordinal:
