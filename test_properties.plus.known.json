@@ -6,5 +6,6 @@
 "identity.successor itermult y=2+1":"itermult is a linear marker for y >= 3: it does not follow x{α+1}(y+1) = x{α}(x{α+1}y) and is constant from y = 10",
 "identity.successor itermult y=3+1":"itermult is a linear marker for y >= 3: it does not follow x{α+1}(y+1) = x{α}(x{α+1}y) and is constant from y = 10",
 "identity.successor itermult y=5+1":"itermult is a linear marker for y >= 3: it does not follow x{α+1}(y+1) = x{α}(x{α+1}y) and is constant from y = 10",
-"identity.successor itermult y=2.5+1":"itermult is a linear marker for y >= 3: it does not follow x{α+1}(y+1) = x{α}(x{α+1}y) and is constant from y = 10"
+"identity.successor itermult y=2.5+1":"itermult is a linear marker for y >= 3: it does not follow x{α+1}(y+1) = x{α}(x{α+1}y) and is constant from y = 10",
+"identity.successor multiexpande y=2.5+1":"truncated array: the lowest kept row differs by one between two ways to reach the value; the order is not affected"
 }

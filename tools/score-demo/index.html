@@ -16,7 +16,7 @@
   #demo .now b { font-size: 30px; font-weight: 600; font-variant-numeric: tabular-nums; }
   #demo .now span { display: block; font-size: 12px; color: var(--d-dim); }
   #demo input[type=range] { width: 100%; margin: 12px 0 4px; accent-color: var(--d-hue); }
-  #demo .strip { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; }
+  #demo .strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(76px, 1fr)); gap: 2px; }
   #demo .strip button { font: inherit; font-size: 12px; text-align: left; color: var(--d-fg); background: var(--d-soft); border: 0; border-top: 3px solid var(--d-line); padding: 6px 8px; cursor: pointer; min-width: 0; }
   #demo .strip button.on { border-top-color: var(--d-hue); }
   #demo .strip button span { display: block; color: var(--d-dim); }
@@ -39,43 +39,48 @@
     <div><span>Score</span><b id="s"></b></div>
     <div><span>Number</span><b id="v"></b></div>
   </div>
-  <input id="r" type="range" min="0" max="50" step="0.01" value="23.7" aria-label="Score">
+  <input id="r" type="range" min="0" max="100" step="0.01" value="23.7" aria-label="Score">
   <div class="strip" id="strip"></div>
   <h2>Number to score</h2>
-  <div class="row"><input id="t" type="text" value="1e100" aria-label="Number"><span>scores <b id="ts"></b></span><span class="dim">Try 5000, 1e1000, F5, F1e6, G3 or J10.</span></div>
+  <div class="row"><input id="t" type="text" value="1e100" aria-label="Number"><span>scores <b id="ts"></b></span><span class="dim">Try 5000, F5, F1e6, G3, J10, Aa50, Ba10 or 1ε100.</span></div>
   <h2>The bands</h2>
   <div class="scroll"><table><thead><tr><th>Score</th><th>Numbers</th><th>Steady progress means</th><th>Example</th></tr></thead><tbody id="bands"></tbody></table></div>
-  <h2>How the score rises inside each band</h2>
-  <div class="key"><span><i style="border-color:var(--d-hue)"></i>Curved: the rate matches at the joins</span><span class="dim"><i style="border-top-style:dashed"></i>Straight: the rate jumps at 10, 20, 30, 40</span></div>
+  <h2>Straight or curved: how the score rises in the first five bands</h2>
+  <div class="key"><span><i style="border-color:var(--d-hue)"></i>Curved: the rate matches at the joins, but each band slows down toward its end</span><span class="dim"><i style="border-top-style:dashed"></i>Straight (the default)</span></div>
   <div class="panels" id="panels"></div>
   <h2>Random scores give random numbers of every size</h2>
-  <div class="row"><button class="act" id="again">Pick 8 more</button><span class="dim">This is how the fuzzer picks test values. Nearly all of them have fractional parts.</span></div>
+  <div class="row"><button class="act" id="again">Pick 8 more</button><span class="dim">This is how the fuzzer picks test values. Most of them have fractional parts.</span></div>
   <div class="scroll"><table><thead><tr><th>Random score</th><th>Number</th><th>Scored again</th></tr></thead><tbody id="rand"></tbody></table></div>
 </div>
 <script src="../../dist/metanum-plus.min.js"></script>
 <script>
 (function () {
-  var curved = MetaNum.createBandScorer(), straight = MetaNum.createBandScorer({ curve: false });
+  var straight = MetaNum.createBandScorer(), curved = MetaNum.createBandScorer({ curve: true }), scale = straight;
   var $ = function (id) { return document.getElementById(id); };
   var INFO = [
     ["1 to 1e10", "one more digit"],
     ["1e10 to F10", "one more level in the power tower"],
     ["F10 to F1e10", "one more digit in the tower's height"],
     ["F1e10 to N10", "one more arrow"],
-    ["N10 to 10{1e10}10", "one more digit in the number of arrows (my suggestion)"]];
+    ["N10 to 10{1e10}10", "one more digit in the number of arrows"],
+    ["to 10{ω+1}10", "one more nesting: the number of arrows is itself written with arrows"],
+    ["to 10{ω²}10", "the next ordinal level: ω+1, ω+2 … ω2 … ω²"],
+    ["to 10{ω^ω}10", "a higher power of ω"],
+    ["to a tower of 9 ω", "one more ω in the tower ω^ω^…"],
+    ["to MetaNum's limit", "one more digit in the height of that tower"]];
   var AXIS = [["1", "1e10"], ["1e10", "F10"], ["F10", "F1e10"], ["F1e10", "N10"], ["N10", "10{1e10}10"]];
   var esc = function (t) { return String(t).replace(/[&<>]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]; }); };
   $("strip").innerHTML = INFO.map(function (b, i) { return '<button data-i="' + i + '">' + i * 10 + "–" + (i * 10 + 10) + "<span>" + b[0] + "</span></button>"; }).join("");
   function show() {
     var s = Number($("r").value);
-    $("s").textContent = s.toFixed(2); $("v").textContent = curved.fromScore(s).format();
-    [].forEach.call($("strip").children, function (b, i) { b.className = i === Math.min(4, Math.floor(s / 10)) ? "on" : ""; });
+    $("s").textContent = s.toFixed(2); $("v").textContent = scale.fromScore(s).format();
+    [].forEach.call($("strip").children, function (b, i) { b.className = i === Math.min(9, Math.floor(s / 10)) ? "on" : ""; });
   }
   $("r").oninput = show;
   $("strip").onclick = function (e) { var b = e.target.closest("button"); if (b) { $("r").value = b.dataset.i * 10 + 5; show(); } };
-  $("t").oninput = function () { var s = NaN; try { s = curved.score(MetaNum($("t").value.trim())); } catch (e) {} $("ts").textContent = isFinite(s) ? s.toFixed(3) : "nothing: not a number"; };
-  $("bands").innerHTML = INFO.map(function (b, i) { var m = i * 10 + 5; return "<tr><td>" + i * 10 + "–" + (i * 10 + 10) + "</td><td>" + b[0] + "</td><td>" + b[1] + "</td><td>" + m + " = " + esc(curved.fromScore(m).format()) + "</td></tr>"; }).join("");
-  $("panels").innerHTML = INFO.map(function (b, i) {
+  $("t").oninput = function () { var s = NaN; try { s = scale.score(MetaNum($("t").value.trim())); } catch (e) {} $("ts").textContent = isFinite(s) ? s.toFixed(3) : "nothing: not a number"; };
+  $("bands").innerHTML = INFO.map(function (b, i) { var m = i * 10 + 5; return "<tr><td>" + i * 10 + "–" + (i * 10 + 10) + "</td><td>" + b[0] + "</td><td>" + b[1] + "</td><td>" + m + " = " + esc(scale.fromScore(m).format()) + "</td></tr>"; }).join("");
+  $("panels").innerHTML = INFO.slice(0, 5).map(function (b, i) {
     // x: the band's own coordinate, taken from the straight scorer; y: the score
     var pts = ""; for (var k = 0; k <= 40; k++) { var u = k / 40, y = k === 0 ? 0 : k === 40 ? 1 : (curved.score(straight.fromScore(i * 10 + 10 * u)) - i * 10) / 10; pts += (k ? "L" : "M") + (u * 150).toFixed(1) + " " + (100 - 100 * y).toFixed(1); }
     return '<figure><figcaption>' + INFO[i][1].replace(" (my suggestion)", "") + '</figcaption><svg viewBox="0 0 150 120" preserveAspectRatio="none" role="img" aria-label="Score ' + i * 10 + " to " + (i * 10 + 10) + '"><g fill="none" vector-effect="non-scaling-stroke">' +
@@ -83,8 +88,8 @@
       '<path d="' + pts + '" stroke="var(--d-hue)" stroke-width="2" vector-effect="non-scaling-stroke"/></g></svg><div class="dim" style="display:flex;justify-content:space-between;font-size:11px;margin-top:-14px"><span>' + AXIS[i][0] + "</span><span>" + AXIS[i][1] + '</span></div><div class="dim" style="font-size:11px">score ' + i * 10 + " to " + (i * 10 + 10) + "</div></figure>";
   }).join("");
   function pick() {
-    var rows = []; for (var i = 0; i < 8; i++) rows.push(50 * Math.random()); rows.sort(function (a, b) { return a - b; });
-    $("rand").innerHTML = rows.map(function (s) { var v = curved.fromScore(s); return "<tr><td>" + s.toFixed(4) + "</td><td>" + esc(v.format()) + "</td><td>" + curved.score(v).toFixed(4) + "</td></tr>"; }).join("");
+    var rows = []; for (var i = 0; i < 8; i++) rows.push(100 * Math.random()); rows.sort(function (a, b) { return a - b; });
+    $("rand").innerHTML = rows.map(function (s) { var v = scale.fromScore(s); return "<tr><td>" + s.toFixed(4) + "</td><td>" + esc(v.format()) + "</td><td>" + scale.score(v).toFixed(4) + "</td></tr>"; }).join("");
   }
   $("again").onclick = pick; show(); pick(); $("t").oninput();
 })();

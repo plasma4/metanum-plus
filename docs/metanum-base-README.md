@@ -37,6 +37,7 @@ const d = MetaNum.fromString("1F5");            // tetration: 10^^5
 const e = MetaNum.fromString("E100#2");           // Hyper-E: 10^10^100 (googolplex)
 const f = MetaNum.fromString("GF^2 E^3 123");     // letter notation
 const g = MetaNum.fromString("Aa100");            // letter notation
+const n = MetaNum.fromString("hello");            // NaN: text that is not a number (it was 0 up to v2.2.2)
 const h = MetaNum.fromString("[[10], [1, 3]]");   // bracket notation
 
 // From an array
@@ -1066,7 +1067,7 @@ the letter notations follow **diagonal letters**: names ending in `a` (`Aa` = ω
   `format(arrow(3,4.3,3))` → `1.285H8`,
   `format(hardy(4166))` → `2.397G5`.
 - **α appears at most once**, attached to the innermost value: `format(GE12)` → `G1.000E12`; hardy(1120) → `F4.398E13`. Once the innermost β reaches 10^sciThreshold the letter goes bare and β carries its own sci form.
-- **At most 2 finite letter types** may appear in a display's hyper-op chain (VαEβ → VEαEβ → VαFβ → … → VαVβ, never another like VFαEβ), (AaαEβ → AaαFβ → … → AaαZβ → AaαAaβ, never another like AaFαEβ). A cascade that would spell more than two letter types spells only its top two levels and compresses the rest into the second letter's binary form. "bottom Γ repeation": 3{9}3 → `L2.376K2`, 3{10}3 → `M2.376L2`, 4{9}4 → `LLK3.550K3`, 5{9}5 → `LLLKK4.669K4`; repeatLetterThreshold+1 top repeats carry to the next letter instead (6{9}6 → `5.760M5`), and levels 22→21, 23→22 stay two-letter (`Y2.376X2`, `Z2.376Y2`), level ≥ 23 cascades display as the αΓβ polarize diagonal.
+- **At most 2 finite letter types** may appear in a display's hyper-op chain (VαEβ → VEαEβ → VαFβ → … → VαVβ, never another like VFαEβ), (AaαEβ → AaαFβ → … → AaαZβ → AaαAaβ, never another like AaFαEβ). A cascade that would spell more than two letter types keeps its top letter and writes the rest as one αΓβ, with αΓβ = Γ(β+log(α)) as everywhere else: 3{9}3 → `L2.376L2`, 3{10}3 → `M2.376M2`, 4{9}4 → `LL3.550L3`, 5{9}5 → `LLL4.669L4`; repeatLetterThreshold+1 top repeats carry to the next letter instead (6{9}6 → `5.760M5`), and levels 22 and 23 keep the same form (`Y2.376Y2`, `Z2.376Z2`), level ≥ 23 cascades display as the αΓβ polarize diagonal.
 ### Binary-Letter-Canonical Forms — `format`, `formatSingleLetterType`, `formatFull`
 
 `format(v, precision = 3)` returns the **binary-letter-canonical** display: at most
@@ -1172,6 +1173,7 @@ Every hyperoperation is stored EXACTLY while it fits the array budget and approx
 
 # Changelog
 
+- 2026-12-30 v2.2.2 Fix iteratedlog returned its input for most values, eq_tolerance ignored E levels and reciprocals, lambertw of negative and of tiny values, afford*Series was NaN for large resources, fromBigInt of 18 or more digits, Infinity and NaN were saved as null and loaded as 0, slog of values between 0 and 1 overflowed the stack
 - 2026-12-6 v2.2.1 Fix tower-height encoded elementary operations, factorial/gamma log-domain evaluation, slog closed-form continuity, fractional-height construction at k>=20, letter notation at k>=21, ordinal-level fractional-y evaluation, i100 marker generalization and nearest-y fallback, Hardy successor application count, iteraperiate parameter sensitivity
 - 2026-11-24 v2.2.0 Unify limit rules and fractional continuity; add iteraperiate with log/root inverses and ordinal-level root forms; fix formatting and large-base ordinal growth beyond y=100
 - 2026-10-24 v2.1.2 Fix(format): `format` now caps every display at TWO letter combinations with an αΓβ binary tail

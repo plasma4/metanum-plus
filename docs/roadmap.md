@@ -1,6 +1,6 @@
 # MetaNum+ roadmap and open findings
 
-Status as of 2026-12-26. The bug scan of that day is in [bug-scan-2026-12-26.md](bug-scan-2026-12-26.md);
+Status as of 2026-12-30. The bug scan of that day is in [bug-scan-2026-12-26.md](bug-scan-2026-12-26.md);
 its open entries are not repeated here. Agent-facing working notes for this checkout live in `AGENTS.md` (local, not
 committed). This page lists what is known and not yet done.
 
@@ -20,7 +20,7 @@ committed). This page lists what is known and not yet done.
   - #76 `fix/tobeaf-infinity`: `toBeaf()` of Infinity was `"{NaN}"`, now `Infinity` (G10.60).
 
 - #72 and #73 merged on 2026-12-16 with a syntax error in `test_mixed.js`; #77 repaired it on 2026-12-18.
-- npm still has `metanum` 2.2.1 (2026-12-08), without any of the fixes merged since.
+- npm has `metanum` 2.2.2 (2026-12-30), which is d68d1a6 plus the version number.
 
 ### Merged 2026-12-26: #79–#85
 
@@ -33,13 +33,33 @@ New test blocks go in different places in `test_mixed.js`, so that open PRs do n
 `merge=union` for that file: two added blocks share their closing lines, and a union merge drops one of
 them, leaving a file that does not parse.
 
-### Queued for upstream, not filed (2026-12-26)
+### Filed 2026-12-30, all already in MetaNum+
 
-Formatter fixes, already in MetaNum+ (`format-metanum.js`), for the user to file:
+Reviewed by two agents (Opus 5.6 and Gemini Neon) before filing.
 
-- `fix/format-small-mantissa` (G10.68): `2e-20` was `5.000E-19`, `10^-(1.5e50)` was `1E-1`.
-- `fix/format-huge-arrow-level` (G10.69): `10{10^10}10` took 10 s to format.
-- Levels 20 to 22 with a height past 2^53 (G10.70): `10{20}10^16` was `X1.204E2`. No upstream branch yet.
+| PR | Branch | What | Tests |
+|---|---|---|---|
+| #86 | `fix/format-small-mantissa` | `2e-20` was `5.000E-19` | G10.68 |
+| #87 | `fix/format-huge-arrow-level` | `10{10^10}10` took 10 s to format | G10.69 |
+| #88 | `fix/format-level20-heights` | `10{20}10^16` was `X1.204E2` | G10.70 |
+| #89 | `fix/format-letter-rule` | αΓβ always means Γ(β + log α) (finding 7) | G10.71 |
+| #90 | `fix/format-small-flag` | `format(x, p, true)` ignored the flag | G8.12 |
+| #96 | `fix/format-mantissa-carry` | `9.99996e11` was `10.000E11`; stacked on #90 | G10.72 |
+| #91 | `fix/pow-edge-cases` | `10^Infinity`, `0^-1` | G10.74 |
+| #92 | `fix/mod-edge-cases` | large dividends, divisors below 1 | G10.75 |
+| #93 | `fix/from-subunit` | `fromString("1e-20")` compared above 1e-19 | G10.80 |
+| #94 | `perf/fromstring-json-guard` | faster `fromString` | |
+| #95 | `test/quiet` | `node test_mixed.js --quiet` | |
+| #97 | `fix/arrow-level20` | arrow levels from 20 up (scan: W4, W5, W11, O2) | G10.73 |
+| #98 | `fix/choose-edge-cases` | `choose(1e15, 1)` was 1 (E5, E6) | G10.76 |
+| #99 | `fix/tetr-edge-cases` | payloads and huge heights for bases up to e^(1/e) (W1, W9) | G10.77 |
+| #100 | `fix/parse-valid-text` | `1e+400`, `1e1e10`, `10^10`, 309+ digits (T2, T3) | G10.78 |
+| #101 | `fix/parse-invalid-nan` | text that is not a number is NaN; stacked on the one above | G10.79 |
+
+Issue #102 asks for required CI on `main` and offers `toExactString()`.
+
+Left open on purpose: `format(x, precision)` ignoring its precision (T9; the user put it on hold), and `18ε3`
+printing garbled letters (T12; it needs a notation decision).
 
 ### Filed 2026-12-17
 
@@ -48,15 +68,11 @@ Formatter fixes, already in MetaNum+ (`format-metanum.js`), for the user to file
 
 ### Agent-filable, not yet filed
 
-- Not written yet: on `upstream/main`, `MetaNum(10).pow(Infinity)` and
-  `MetaNum.pow(10, Infinity)` are `10`, not Infinity. MetaNum+ already returns Infinity.
-
 - Not written yet, already fixed in MetaNum+'s core: `mod` (the exact remainder for plain doubles,
   dividends past E-form) and reciprocals of ordinal-level values in `add`, `pow` and `log10`.
 - From the bug scan, one small PR each: `choose` (E5, E6), `10^m mod n` (E7), `toString` digits (T6),
   `tetrate` payloads (W1), then the rest of its sections 1, 3 and 4. Ordinal levels and arrow levels from
   20 up need an issue first: fixes there change stored values.
-- npm `metanum` needs a release; ask dlsdl.
 
 ### For the user to file (parser or formatter changes)
 
@@ -152,7 +168,7 @@ Next, in order:
    values below 2^-53; that changes the representation `sign ±2` describes, so it is a design
    decision, not a patch. Values above 2^53 and below 2^-53 are E-form and resolve to about
    `2.3 · e` ulp at exponent `e`, which is expected.
-7. **`format()` writes `αΓβ` with two meanings, and the text does not say which.** The README
+7. **Fixed 2026-12-30 (#89). `format()` wrote `αΓβ` with two meanings, and the text did not say which.** The README
    defines `αΓβ = Γ(β + log α)`. `formatR0AsChainRaw` in `format-metanum.js` has a second form for a
    chain that would need more than two letter types from F up: it prints the top letter, then
    `c₂ − 1` copies of the second letter, then `bottom Γ repeation` from `polarizeFiniteChain`, where

@@ -172,7 +172,7 @@ check("check() catches a band edge the upper band cannot print", () => {
   // reads back into the scientific band. ee10 = F3 has no such gap.
   const bad = defineNotation({ bands: [{ below: 1e6, codec: "plain" }, { below: "ee6", codec: "scientific" }, { codec: "letters" }] }).check();
   assert.ok(!bad.ok && /reads back as/.test(bad.failures[0].problem));
-  assert.throws(() => defineNotation({ bands: [{ below: "10{5}10", codec: "plain" }] }), /cannot read the bound/);
+  assert.throws(() => defineNotation({ bands: [{ below: "10{5}x", codec: "plain" }] }), /cannot read the bound/);
   const ok = defineNotation({ bands: [{ below: 1e6, codec: "plain" }, { below: { arrow: [5, 10] }, codec: "arrow" }, { codec: "letters" }, { codec: "engine" }] });
   assert.strictEqual(ok.format(M.arrow(10, 4, 3.3)), "10{4}3.300");
   assert.strictEqual(ok.format(M.arrow(10, 6, 4)), "J5.431");

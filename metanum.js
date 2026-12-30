@@ -1,5 +1,5 @@
-//Author: dlsdl v2.2.1
-//v2.2.1: Fix tower-height encoded elementary operations (#35), factorial/gamma log-domain evaluation (#36), slog closed-form continuity (#37), fractional-height construction at k>=20 (#38), letter notation at k>=21 (#39), ordinal-level fractional-y evaluation (#40), i100 marker generalization and nearest-y fallback (#41), Hardy successor application count (#42), iteraperiate parameter sensitivity (#43)
+//Author: dlsdl v2.2.2
+//v2.2.2: Fix iteratedlog returned its input for most values, eq_tolerance ignored E levels and reciprocals, lambertw of negative and of tiny values, afford*Series was NaN for large resources, fromBigInt of 18 or more digits, Infinity and NaN were saved as null and loaded as 0, slog of values between 0 and 1 overflowed the stack
 //Code snippets and templates from OmegaNum.js
 
 ;(function (globalScope) {
@@ -1117,6 +1117,8 @@
         return x;
       }
     }
+    // A full array gives up its lowest row, never the new top one.
+    if (x.array.length >= MetaNum.maxRows && rawLevel > x.array[1][1]) dropLowestRowExactly(x);
     if (x.array.length < MetaNum.maxRows) {
       x.array.push([count, rawLevel]);
     }
@@ -1651,19 +1653,17 @@
       return MetaNum.NaN.clone();
     }
     if (isZeroFast(other)) return makeRaw([[1]], 1, 0);
-    // 0^y: 0 for y > 0, Infinity for y < 0 (was 0 for both).
     if (isZeroFast(this)) {
-      return (other.sign === -1 || other.sign === -2) ? MetaNum.POSITIVE_INFINITY.clone() : makeRaw([[0]], 1, 0);
+      return other.sign === -1 || other.sign === -2 ? MetaNum.POSITIVE_INFINITY.clone() : makeRaw([[0]], 1, 0);
     }
     if (isOneFast(this)) return makeRaw([[1]], 1, 0);
     if (isOneFast(other)) return this.clone();
-    // Infinite operands (the base is positive here). This used to return the
-    // base whatever the exponent: 100^(−Infinity) = 100, 0.5^Infinity = 0.5.
+    // Infinite operands; the base is positive here. This returned the base
+    // whatever the exponent was: 10^Infinity = 10, 0.5^Infinity = 0.5.
     if (isInfFast(this) || isInfFast(other)) {
-      var expNegInf = other.sign === -1 || other.sign === -2;
-      // Infinity^y, or x^(±Infinity) with x > 1, grows without bound for y > 0
-      var growsInf = isInfFast(this) || this.gt(MetaNum.ONE);
-      return growsInf !== expNegInf ? MetaNum.POSITIVE_INFINITY.clone() : makeRaw([[0]], 1, 0);
+      var negExp = other.sign === -1 || other.sign === -2;
+      var grows = isInfFast(this) || this.gt(MetaNum.ONE);
+      return grows !== negExp ? MetaNum.POSITIVE_INFINITY.clone() : makeRaw([[0]], 1, 0);
     }
 
     // Fast path: 10^other for positive non-small other
@@ -1954,40 +1954,39 @@
     if (other.eq(MetaNum.ZERO)) return MetaNum.ZERO.clone();
     if (this.sign === -1 || this.sign === -2) return this.abs().mod(other.abs()).neg();
     if (other.sign === -1 || other.sign === -2) return this.mod(other.abs());
-    // Both operands are positive from here on. A dividend below the divisor is
-    // its own remainder (1/F5 mod 2 = 1/F5).
+    if (this.isInfinite()) return MetaNum.NaN.clone();
     if (this.lt(other)) return this.clone();
-    // Two plain doubles: the IEEE remainder is exact. x − ⌊x/y⌋·y is not
-    // (3 mod 0.00001 came out as −4.4e-16, 9007199254740991 mod 1.5 as 0).
-    if (isNumeric(this) && isNumeric(other)) {
-      var plainRem = magnitudeOf(this) % magnitudeOf(other);
-      if (isFinite(plainRem)) return new MetaNum(plainRem);
-    }
-    // Handle exponential format: mod(10^m, n) using modular exponentiation.
-    // Only for a plain E-form dividend 10^m and a divisor >= 1: the branch
-    // used to read any longer r0 (F5, or a sub-unit 1/F5) as 10^r0[0], and a
-    // sub-unit divisor 0.5 as its stored reciprocal 2.
-    if (this.sign === 1 && other.sign === 1 &&
-        this.layer === 0 && this.array.length === 1 &&
-        this.array[0].length === 2 && this.array[0][1] === 1 && isNumeric(other)) {
+    // 10^m mod n for whole m and n, by modular exponentiation. A product of two
+    // residues passes 2^53 once n is above about 9.4e7, so those use BigInt.
+    var plainDivisor = other.sign === 1 && isNumeric(other) ? other.array[0][0] : NaN;
+    if (this.layer === 0 && this.array.length === 1 && this.array[0].length === 2 && this.array[0][1] === 1) {
       var exp = this.array[0][0];
-      var modVal = other.array[0][0];
-      if (Number.isInteger(exp) && Number.isInteger(modVal) && modVal > 0) {
-        var result = 1;
-        var base = 10 % modVal;
-        var e = exp;
-        while (e > 0) {
+      if (Number.isInteger(exp) && Number.isInteger(plainDivisor)) {
+        var big = plainDivisor > 94906265 && typeof BigInt === "function";
+        var modVal = big ? BigInt(plainDivisor) : plainDivisor;
+        var result = big ? BigInt(1) : 1;
+        var base = big ? BigInt(10) % modVal : 10 % modVal;
+        for (var e = exp; e > 0; e = Math.floor(e / 2)) {
           if (e % 2 === 1) result = (result * base) % modVal;
-          e = Math.floor(e / 2);
           base = (base * base) % modVal;
         }
-        return new MetaNum(result);
+        return new MetaNum(Number(result));
       }
     }
+    // Both within the double range: the IEEE remainder is exact and below the
+    // divisor. x − ⌊x/y⌋·y is neither (3 mod 0.00001 was −4.4e-16).
+    var remainder = this.toNumber() % other.toNumber();
+    if (isFinite(remainder)) {
+      // below 1 the reciprocal is stored, which is what comparisons expect
+      if (remainder > 0 && remainder < 1) {
+        var inverse = new MetaNum(1 / remainder);
+        inverse.sign = 2;
+        return inverse;
+      }
+      return new MetaNum(remainder);
+    }
+    // Past 2^53 the quotient has no unit digit, so the remainder has none either.
     var quotient = this.div(other);
-    // Past 2^53 the quotient has no unit digit, so the remainder has no digits
-    // either: return 0 rather than x − ⌊x/y⌋·y, which there is x itself
-    // (F100 mod 1/F100, 2 mod 1/G5) or float noise, and not below the divisor.
     if (quotient.gt(MetaNum.MAX_SAFE_INTEGER)) return makeRaw([[0]], 1, 0);
     return this.sub(quotient.floor().mul(other));
   };
@@ -2170,8 +2169,34 @@
     var x = this.clone();
     other = new MetaNum(other);
     payload = new MetaNum(payload);
-    if (payload.neq(MetaNum.ONE)) other = other.add(payload.slog(x));
     if (x.isNaN() || other.isNaN() || payload.isNaN()) return MetaNum.NaN.clone();
+    // Bases up to e^(1/e): the tower converges, so slog cannot express a payload
+    // as extra height (1.3^5 was 1.47), and more height stops mattering. The
+    // steps are done one by one; a fraction f of a step goes from p to x^p as
+    // p^(1-f) (x^p)^f, which is the usual x^f for a payload of 1.
+    if (x.gt(MetaNum.ONE) && x.lte(1.444667861009766) && payload.gt(MetaNum.ZERO) && !payload.isInfinite() &&
+        (other.sign === 1 || other.sign === 2) && (payload.neq(MetaNum.ONE) || other.gt(MetaNum.MAX_SAFE_INTEGER))) {
+      var base = x.toNumber(), left = other.floor(), part = other.gt(MetaNum.MAX_SAFE_INTEGER) ? 0 : other.sub(left).toNumber();
+      var top = part > 0 ? payload.pow(1 - part).mul(x.pow(payload).pow(part)) : payload;
+      var plain = top.toNumber(), steps = left.toNumber();
+      // at e^(1/e) itself a value takes thousands of steps to pass e, or to settle
+      for (var done = 0; done < steps && done < 1e5 && plain < 1e300; done++) {
+        var next = Math.pow(base, plain);
+        if (next === plain) return new MetaNum(plain);
+        if (next === Infinity) break;                  // past the double range: go on below
+        plain = next;
+      }
+      if (done > 0) top = new MetaNum(plain);
+      if (done === steps || done === 1e5) return top;
+      left = left.sub(done);
+      while (left.gt(MetaNum.ZERO) && top.lt(MetaNum.E_MAX_SAFE_INTEGER)) {
+        top = x.pow(top);
+        left = left.sub(MetaNum.ONE);
+      }
+      return left.eq(MetaNum.ZERO) ? top : MetaNum.TEN.tetr(top.slog(10).add(left));
+    }
+    if (payload.neq(MetaNum.ONE)) other = other.add(payload.slog(x));
+    if (other.isNaN()) return MetaNum.NaN.clone();
     if (other.sign === -1 || other.sign === -2) {
       if (other.eq(-1)) return MetaNum.ZERO.clone();
       return MetaNum.NaN.clone();
@@ -2809,44 +2834,58 @@
   // [count, level] meaning "apply 10{level} count times", sorted by level.
   // The two helpers below build such values directly from the definition.
 
-  // x{L}(n+f) for L > maxCols, a plain base x and a non-integer height
-  // 0 < y <= MAX_SAFE_INTEGER, by the library's fractional-height rule
-  //   x{L}(n+f) = (x{L-1})^n (x^f),  and  x{L}(f) = x^f for 0 < f < 1.
-  // (x{L-1})^n (z) with z = x^f in [1, x) is n-1 applications on top of
-  // x{L-1}(z), which is the same problem one level down. So the result is a
-  // cascade of rows [n-1, L-1], [floor(z1)-1, L-2], ... that ends either at
-  // level maxCols (handed to the exact r0 engine) or when the row budget is
-  // used up (the remainder is floored: everything below is beneath the
-  // precision the array can hold). Iterative, so the cost does not grow
-  // with L.
-  function fractionalHeightAboveCols(x, L, y) {
-    if (y < 1) return x.pow(y);
-    var xNum = x.toNumber();
-    var rows = [];
-    var lvl = L, z = y;
-    var budget = MetaNum.maxRows - 2;
-    var res = null;
-    while (lvl > MetaNum.maxCols) {
-      var n = Math.floor(z);
-      var f = Number((z - n).toPrecision(15));
-      if (f === 0 || f === 1) { z = n + f; break; }
-      if (budget === 0) {
-        // truncate: x{lvl}(z) is at least x{lvl}(n) = (x{lvl-1})^(n-1)(x)
-        res = MetaNum(10);
-        if (n - 1 > 0) rows.push([n - 1, lvl - 1]);
-        break;
+  // x{level}z from the definition, for a plain base x > 1 and a plain height:
+  //   x{L}h = x^h for 0 <= h <= 1,  x{L}(n+h) = (x{L-1})^n (x^h).
+  // Returns a double while the value is below 1e10, a MetaNum above. Applications
+  // of x{level-1} left over on a large value are a count at that level, so one pass
+  // down the levels is enough. `rows` is how many such counts wait above this
+  // call: past the array's capacity only the size order matters, and 10 stands
+  // for the rest (addOrdinalRow then folds the lowest rows into the base).
+  function plainArrow(t, x, level, z, rows) {
+    for (;;) {
+      if (level === 1) {
+        var power = Math.pow(x, z);
+        return power < 1e10 ? power : t.pow(z);
       }
-      if (n - 1 > 0) rows.push([n - 1, lvl - 1]);
-      z = Math.pow(xNum, f);
-      lvl -= 1;
-      budget--;
+      if (rows > MetaNum.maxRows && level > MetaNum.maxCols) return MetaNum(10);
+      var n = Math.max(Math.ceil(z) - 2, 0), first = z, l = level, value = null, settled = false;
+      z -= n;
+      // heights in (1, 2]: x{l}(1+f) = x{l-1}(x^f), one step per level
+      while (l > 1 && z > 1 && z <= 2 && !settled) {
+        var next = Math.pow(x, z - 1);
+        if (next === z || next === 1) settled = true;            // the same at every level below
+        else l--;
+        z = next;
+      }
+      if (settled || l === 1 || z <= 1) {
+        value = Math.pow(x, z);
+        if (value >= 1e10) value = t.pow(z);
+      } else if (n > 0) value = plainArrow(t, x, l, z, rows + 1);
+      else { level = l; continue; }
+      if (n === 0) return value;
+      // the n applications of x{level-1}; the last one is the next round of the loop
+      for (; n > 1 && typeof value === "number"; n--) {
+        value = nearWhole(value);
+        var up = plainArrow(t, x, level - 1, value, rows + 1);
+        if (up === value) return value;
+        value = up;
+      }
+      if (typeof value !== "number") {
+        if (level - 1 >= MetaNum.maxCols) return addOrdinalRow(value, n, level - 1);
+        var r0 = value.array[0];
+        while (r0.length < level) r0.push(0);
+        r0[level - 1] += n;
+        return value.normalize();
+      }
+      z = nearWhole(value);
+      // x{level}2 = x{level-1}x repeats itself until the steps above reach level 1
+      level = settled && z === first ? Math.min(level - 1, Math.max(level - l + 2, 1)) : level - 1;
     }
-    if (res === null) res = x.arrow(lvl)(z);
-    if (res.layer > 0) return res;
-    for (var i = rows.length - 1; i >= 0; i--) {
-      res = addOrdinalRow(res, rows[i][0], rows[i][1]);
-    }
-    return res.normalize();
+  }
+  // A rounding error above a whole height would start a chain of its own.
+  function nearWhole(v) {
+    var whole = Math.round(v);
+    return Math.abs(v - whole) < 1e-14 * whole ? whole : v;
   }
 
   // 10{L}(X) for L >= maxCols and a finite X beyond MAX_SAFE_INTEGER: one
@@ -2958,7 +2997,8 @@
             // integer argument so the "only array[0][0] is fractional" contract
             // holds (floor is exact again at f = 1, where θ = y)
             var ti = Math.max(1, Math.floor(theta.toNumber()));
-            if (isFinite(ti)) res = self.arrow(lev1)(new MetaNum(ti));
+            // x{n+f}y is at least x{n}y; the floor above can fall below it (50.1{50.1}50.1 was 50.1)
+            if (isFinite(ti)) res = self.arrow(lev1)(new MetaNum(ti)).max(target);
           }
           return res;
         };
@@ -3032,20 +3072,20 @@
       //     ranks differently from the expanded one (so
       //     10{20}(10{21}3) != 10{21}4 and 10{22}(10{25}3) < 10{25}3), or
       //     clamped the count to MAX_SAFE_INTEGER;
-      //   - a fractional height on a whole base: lost above maxCols + 10,
-      //     written as a fractional row count above 100, and treated as
-      //     >= 1 below 1.
+      //   - a height or base that is not whole: lost above maxCols + 10,
+      //     or written as a fractional row count.
       if (arrowsNum >= MetaNum.maxCols && isSimple(t) && !isSmall(t) &&
           t.toNumber() >= 2 && (other.sign === 1 || other.sign === 2)) {
         if (!isFinite(yNumPre) || yNumPre > MAX_SAFE_INTEGER) {
           var onceMore = applyLevelAboveColsOnce(other, arrowsNum);
           if (onceMore !== null) return onceMore;
-        } else if (boundaryFractional && arrowsNum > MetaNum.maxCols && t.isint()) {
-          // (whole bases only: for a non-integer base the truncating branch
-          // encodes x-2 as a fractional per-level count, which the root
-          // solvers read back, so that encoding is left as it is)
-          return fractionalHeightAboveCols(t, arrowsNum, yNumPre);
+        } else if (yNumPre >= 1 && (boundaryFractional || !t.isint())) {
+          return new MetaNum(plainArrow(t, t.toNumber(), arrowsNum, yNumPre, 0)).normalize();
         }
+      }
+      if (arrowsNum >= MetaNum.maxCols && isNumeric(t) && t.sign === 1) {
+        if (other.sign === 2 || yNumPre > 0 && yNumPre < 1) return t.pow(other);
+        if (t.toNumber() < 2) return new MetaNum(plainArrow(t, t.toNumber(), arrowsNum, Math.min(yNumPre, MAX_SAFE_INTEGER), 0)).normalize();
       }
       var otherFiniteChain = other.layer === 0 &&
         other.array.slice(1).every(function (rr) { return rr.length === 2; });
@@ -3143,23 +3183,19 @@
         if (!isFinite(yBase)) topCnt = MAX_SAFE_INTEGER;
         else if (yBase <= 2) topCnt = xCnt;
         else topCnt = Math.min(Math.max(yBase - 2, 1), MAX_SAFE_INTEGER);
-        // Base-2 with y≥3: 2{L-1}(2{L}2)=2{L-1}4 expands like a base-10 tail
-        // (8 ops per level), with the fixed law level L-2 = 2 ops and
-        // level L-1 = (y-3) ops (matches the exact main-loop arrays:
-        // 2{100}3 -> cols 1..97=8, col98=2; 2{100}10 -> col99=7).
+        // Base 2 with y≥3: 2{L}y = (2{L-1})^(y-3)(2{L-1}4), and
+        // 2{k}4 = 2{k-1}(2{k-1}4), so level L-1 has y-3 ops and every level
+        // below has one, on top of 2{maxCols-1}4.
         var base2mode = (xCnt === 0 && isFinite(yBase) && yBase >= 3);
-        var fillCnt = base2mode ? 8 : xCnt;
+        var fillCnt = base2mode ? 1 : xCnt;
         function countAt(lv) {
-          if (base2mode) {
-            if (lv === arrowsNum - 2) return 2;
-            if (lv === arrowsNum - 1) return Math.max(yBase - 3, 0);
-          }
+          if (base2mode && lv === arrowsNum - 1) return yBase - 3;
           return (lv === arrowsNum - 1) ? topCnt : fillCnt;
         }
         // base sub-chain: the tail's bottom x{subDepth}x
         var sub;
         if (subDepth >= 2 && subDepth < arrowsNum) {
-          if (base2mode) sub = diagonalChain(MetaNum(10), subDepth);
+          if (base2mode) sub = t.arrow(subDepth)(4);
           else sub = canFastDiagonal(t) ? diagonalChain(t, subDepth) : t.arrow(subDepth)(t);
         } else {
           sub = t.max(other).clone();
@@ -3172,10 +3208,7 @@
           if (arrowsNum === MetaNum.maxCols) {
             // no rows above: write the exact per-level counts into r0
             if (base2mode) {
-              for (var bl = 1; bl <= arrowsNum - 3; bl++) sub.array[0][bl] = 8;
-              sub.array[0][arrowsNum - 2] = 2;
-              sub.array[0][arrowsNum - 1] = Math.max(yBase - 3, 0);
-              if (sub.array[0][arrowsNum - 1] === 0) sub.array[0].pop();
+              sub.array[0][subDepth] = yBase - 3;
             } else if (topCnt > 0) {
               sub.array[0][subDepth] = topCnt;
             }
@@ -3187,6 +3220,7 @@
         var rowBudget = MetaNum.maxRows - 1;
         var startLv = subDepth + 1;
         var endLv = arrowsNum - 1; // top level L is the anchor, no row
+        if (countAt(endLv) === 0) endLv--; // 2{L}3 = 2{L-1}4 has none at L-1 either
         var nRows = endLv - startLv + 1;
         if (nRows > rowBudget) {
           // beyond budget: keep the largest rowBudget rows; the array's
@@ -3199,7 +3233,9 @@
             if (lv === keptFrom) cnt += 1;
             if (cnt > 0) sub.array.push([cnt, lv]);
           }
-          sub.array[0] = [10];
+          // (base 2 has one op per level, not eight: the base is what
+          // dropLowestRowExactly leaves after one row, or after more)
+          sub.array[0] = [!base2mode ? 10 : nRows === rowBudget + 1 ? 2 : 3];
         } else {
           for (var lv2 = startLv; lv2 <= endLv; lv2++) {
             var cnt2 = countAt(lv2);
@@ -4090,6 +4126,21 @@
     return lo / 2 + hi / 2;
   }
 
+  // Many neighbouring inputs can be stored as the same value, and the bisection
+  // stops at an arbitrary one of them (2.499999992816811 for 2.5). Take the
+  // shortest decimal nearby that gives exactly the target.
+  function shortestReproducing(ctx, evaluator, candidate, target) {
+    for (var digits = 1; digits <= 12; digits++) {
+      var rounded = Number(candidate.toPrecision(digits));
+      if (rounded === candidate) return candidate;
+      if (Math.abs(rounded - candidate) > 1e-7 * Math.abs(candidate)) continue;
+      if (!inverseBranchContains(ctx.branch, new MetaNum(rounded))) continue;
+      var evaluated = evaluateAndCompare(ctx, evaluator, new MetaNum(rounded), target, 1);
+      if (evaluated.valid && evaluated.cmp === 0) return rounded;
+    }
+    return candidate;
+  }
+
   function solveRealBracket(ctx, evaluator, target, branch) {
     var built = buildInitialBracket(ctx, evaluator, target, branch);
     var expanded = expandBracket(ctx, evaluator, target, branch, built);
@@ -4183,6 +4234,9 @@
         evaluated.residual.kind === "number-absolute-relative" &&
         evaluated.residual.relative !== null && evaluated.residual.relative <= ctx.options.tol);
       if (stepOk && residualOk) {
+        if (evaluated.cmp === 0 && bracket.coordinate === "number") {
+          candidate = shortestReproducing(ctx, evaluator, candidate, target);
+        }
         return finalizeInverseResult(ctx, {
           status: "approximate", value: new MetaNum(candidate), method: "real-bracket", residual: evaluated.residual,
           termination: "converged", message: "solution-space and forward-residual criteria satisfied",
@@ -4197,15 +4251,14 @@
     return inverseFailure(ctx, "non-converged", "iteration-budget-exhausted", "the real solver exhausted maxIterations without convergence evidence");
   }
 
-  // The public constructor maps an unparseable token to 0 (existing behaviour,
-  // unchanged).  The inverse must not solve that silent 0 as if the caller had
-  // passed the number 0: a non-empty string that constructs to 0 without being
-  // a zero literal is reported as invalid-input.
+  // The constructor gives NaN for text it cannot read. The inverse reports that
+  // as invalid-input, unlike "NaN" itself; so is text that constructs to 0
+  // without being a zero literal.
   var INVERSE_ZERO_LITERAL = /^[+-]?(?:0+(?:\.0*)?|\.0+)(?:[eE][+-]?\d+)?$/;
   function inverseStringInputInvalid(input, constructed) {
     if (typeof input !== "string" || !(constructed instanceof MetaNum)) return false;
-    if (constructed.isNaN()) return false;
     var text = input.trim();
+    if (constructed.isNaN()) return text !== "NaN";
     if (text === "") return true;
     return constructed.eq(MetaNum.ZERO) && !INVERSE_ZERO_LITERAL.test(text);
   }
@@ -6384,15 +6437,30 @@
     if (x.sign === -1 || x.sign === -2 || other.sign === -1 || other.sign === -2) return MetaNum.ZERO.clone();
     if (other.eq(MetaNum.ZERO) || x.eq(other)) return MetaNum.ONE.clone();
     if (x.lt(other)) return MetaNum.ZERO.clone();
-    if (isSimple(x) && isSimple(other) && Number.isInteger(x.array[0][0]) && Number.isInteger(other.array[0][0]) &&
-        x.array[0][0] >= 0 && other.array[0][0] >= 0 && x.array[0][0] <= 1000 && other.array[0][0] <= 1000) {
-      var n = x.array[0][0];
-      var k = other.array[0][0];
+    // n(n-1)…(n-k+1) / k! as a product while k or n-k is small. The factorials
+    // below have more digits than a double holds and cancel to nothing for a
+    // large n: choose(1e15, 1) was 1.
+    var n = x.toNumber(), k = other.toNumber();
+    if (isFinite(n) && Number.isInteger(n) && Number.isInteger(k)) {
       if (k > n - k) k = n - k;
-      var result = 1;
-      for (var i = 0; i < k; i++) result = result * (n - i) / (i + 1);
-      return new MetaNum(result);
+      if (k === 0) return MetaNum.ONE.clone();
+      if (k <= 1000) {
+        var result = 1, log = 0;
+        for (var i = 0; i < k; i++) {
+          result = result * (n - i) / (i + 1);
+          if (result > 1e290 / n) { log += Math.log10(result); result = 1; }
+        }
+        return log === 0 ? new MetaNum(result) : MetaNum.TEN.pow(log + Math.log10(result));
+      }
+      // Stirling's series for the three factorials, with the large terms that
+      // cancel taken out: ln C = k ln(n/k) - (n-k) ln(1 - k/n) + ...
+      var rest = n - k;
+      var lnC = k * Math.log(n / k) - rest * Math.log1p(-k / n) +
+        0.5 * (Math.log(n / rest) - Math.log(2 * Math.PI) - Math.log(k)) + (1 / n - 1 / k - 1 / rest) / 12;
+      return MetaNum.TEN.pow(lnC * Math.LOG10E);
     }
+    // past the double range n - i is n: n^k / k!
+    if (!isFinite(n) && isFinite(k)) return x.pow(k).div(other.fact());
     return x.fact().div(other.fact().mul(x.sub(other).fact()));
   };
   Q.choose = function (x, y) {
@@ -7070,7 +7138,7 @@
     x.array = [[Math.abs(input)]];
     x.sign = input < 0 ? -1 : 1;
     x.layer = 0;
-    return x.normalize();
+    return canonicalizeResult(x.normalize());
   };
 
   Q.fromArray = function (array, sign, layer) {
@@ -7434,6 +7502,15 @@
     return negateIt ? out.neg() : out;
   };
 
+  // Text inside text ("10^10^10", "1e1e10", "F5⁻¹"); NaN for a chain so long that
+  // reading it would overflow the stack.
+  var textDepth = 0;
+  function readInner(text) {
+    if (textDepth >= 100) return MetaNum.NaN.clone();
+    textDepth++;
+    try { return MetaNum.fromString(text); } finally { textDepth--; }
+  }
+
   Q.fromString = function (input) {
     if (typeof input !== "string") throw Error(invalidArgument + "Expected String");
 
@@ -7472,6 +7549,7 @@
       var signs = signMatch[0];
       negateIt = (signs.match(/-/g) || []).length % 2 === 1;
       s = s.substring(signMatch[0].length).trim();
+      if (s === "") return MetaNum.NaN.clone();
     }
 
     if (s === "NaN") {
@@ -7484,19 +7562,23 @@
       return x;
     }
 
-    // "<expr>⁻¹": the reciprocal of <expr>. toString() writes a sub-unit value
-    // below the E- range this way ("E^498 10000000000⁻¹" for 1/F500), and so
-    // does format(); without this branch they all read back as 0. Same sign
-    // rule as the "1/<expr>" form below.
+    // The reciprocal mark toString() writes for 1/x past the double range
     if (s.length > 2 && s.slice(-2) === "\u207B\u00B9") {
-      var supInner = Q.fromString(s.slice(0, -2).trim());
-      if (!supInner.isNaN() && !supInner.eq(MetaNum.ZERO)) {
-        var supResult = supInner.clone();
-        supResult.sign = supResult.sign === 1 ? 2 : supResult.sign === 2 ? 1 : supResult.sign === -1 ? -2 : -1;
-        if (negateIt) supResult.sign = -supResult.sign;
-        return supResult.normalize();
-      }
+      var marked = readInner(s.slice(0, -2)).rec();
+      return negateIt ? marked.neg() : marked;
     }
+
+    // "! [10,8] [1,2]": the layer symbol toString() puts before array notation
+    var symbolRows = s.match(/^([!@#\$%&~<>?])\s+(\[.*)$/);
+    if (symbolRows) {
+      var rowsValue = MetaNum.fromString(symbolRows[2]);
+      rowsValue.layer += "!@#$%&~<>?".indexOf(symbolRows[1]) + 1;
+      if (negateIt) rowsValue.sign = -rowsValue.sign;
+      return rowsValue.normalize();
+    }
+
+    // "1e+400": the sign adds nothing, and only the double range was read with it
+    s = s.replace(/(\d[eE])\+(?=\d)/g, "$1");
 
     // Hyper-E argument form: Ea#b = b applications of 10^ to a
     // (E16 = 10^16, E100#2 = 10^10^100, E1#16 = 10^^16).
@@ -7514,7 +7596,7 @@
     if (s.indexOf('+') > 0) {
       var sumParts = s.split('+');
       if (sumParts.length === 2 && sumParts[0] !== '' && sumParts[1] !== '' &&
-          !/[eE]$/.test(sumParts[0]) && !/[eE]$/.test(sumParts[1])) {
+          !/[eE^}]$/.test(sumParts[0]) && !/[eE]$/.test(sumParts[1])) {
         var sumA = Q.fromString(sumParts[0].trim());
         var sumB = Q.fromString(sumParts[1].trim());
         if (!sumA.isNaN() && !sumB.isNaN()) {
@@ -7538,6 +7620,7 @@
       var epsN = parseInt(epsMatch[2], 10);
       var epsM = Math.floor(Number(epsMatch[1]));
       s = s.substring(epsMatch[0].length).trim();
+      if (s !== "") return MetaNum.NaN.clone();
       if (epsM < 1 || epsN < 1) {
         x.array = [[0]];
         if (negateIt) x.sign = -1;
@@ -7581,6 +7664,7 @@
       var epsBareN = parseInt(epsBareMatch[2], 10);
       var epsBareM = Math.floor(Number(epsBareMatch[1]));
       s = s.substring(epsBareMatch[0].length).trim();
+      if (s !== "") return MetaNum.NaN.clone();
       if (epsBareM < 1 || epsBareN < 1) {
         x.array = [[0]];
         if (negateIt) x.sign = -1;
@@ -7633,6 +7717,7 @@
     if (epsSimpleMatch) {
       x.layer = parseInt(epsSimpleMatch[1], 10);
       s = s.substring(epsSimpleMatch[0].length).trim();
+      if (s !== "") return MetaNum.NaN.clone();
       if (negateIt) x.sign = -1;
       return x.normalize();
     }
@@ -7657,6 +7742,7 @@
       var SYMBOL_LAYERS3 = {'!': 1, '@': 2, '#': 3, '$': 4, '%': 5, '&': 6, '~': 7, '<': 8, '>': 9, '?': 10};
       x.layer = SYMBOL_LAYERS3[symParseMatch[1]] || 1;
       var symLetters2 = symParseMatch[2].trim();
+      if (!/^(?:[A-Z][a-z]*(?:\^\d+)?\s*)*$/.test(symLetters2)) return MetaNum.NaN.clone();
       var symBase2 = Number(symParseMatch[3]);
       
       // Parse tokens: ordinal tokens have lowercase (Aa, Abc), finite ops are single uppercase
@@ -7785,6 +7871,12 @@
       return x.normalize();
     }
 
+    // Array notation holds rows of numbers and nothing else: "[10] [2,3]" or "[[10],[2,3]]"
+    if (s.indexOf("[") >= 0) {
+      var rowsText = s.replace(/\s+/g, "");
+      if (!/^\[?(?:\[[-+\d.eE,]+\],?)+\]?$/.test(rowsText) ||
+          (rowsText.slice(0, 2) === "[[") !== (rowsText.slice(-2) === "]]")) return MetaNum.NaN.clone();
+    }
     var bracketPattern = /\[([^\]]*)\]/g;
     var match;
     var rowIndex = 0;
@@ -7797,11 +7889,8 @@
         if (raw[0] === '[') raw = raw.substring(1);
         if (raw[raw.length - 1] === ']') raw = raw.substring(0, raw.length - 1);
         var n = Number(raw);
-        if (!isNaN(n) && isFinite(n)) {
-          row.push(n);
-        } else {
-          row.push(0);
-        }
+        if (raw === "" || !isFinite(n)) return MetaNum.NaN.clone();
+        row.push(n);
       }
       if (rowIndex === 0) {
         x.array[0] = row;
@@ -7823,6 +7912,7 @@
       if (recipSlashMatch) {
         var recipInnerStr = recipSlashMatch[1].trim();
         var recipInner = MetaNum.fromString(recipInnerStr);
+        if (recipInner.isNaN()) return recipInner;
         var recipResult = recipInner.clone();
         // Apply reciprocal: 1 ↔ 2, -1 ↔ -2
         recipResult.sign = recipResult.sign === 1 ? 2 : recipResult.sign === 2 ? 1 : recipResult.sign === -1 ? -2 : -1;
@@ -7841,6 +7931,7 @@
       if (eDashMatch) {
         var eDashInnerStr = eDashMatch[1].trim();
         var eDashInner = MetaNum.fromString(eDashInnerStr);
+        if (eDashInner.isNaN()) return eDashInner;
         // Handle negative <expr>: E-<expr> = 10^(-<expr>) = 10^(positive) = LARGE number E(abs(<expr>))
         if (eDashInner.sign < 0) {
           var absInner = eDashInner.abs();
@@ -7867,6 +7958,28 @@
           eDashResult.sign = eDashResult.sign === 2 ? -2 : eDashResult.sign === -2 ? 2 : eDashResult.sign;
         }
         return eDashResult.normalize();
+      }
+
+      // Operators between plain numbers, right to left: 10^3^2, 2^^3, 10^^^5,
+      // 10{4}3. Whole towers up to 100 stay with the branch below.
+      var opMatch = rem.match(/^(\d+(?:\.\d+)?(?:[eE]-?\d+)?)\s*(\^+|\{\d+\})\s*\+?([^\s^{+].*)$/);
+      if (opMatch && !(opMatch[2] === "^^" && /^\d+\s*$/.test(opMatch[3]) && Number(opMatch[3]) <= 100)) {
+        var opRight = readInner(opMatch[3]);
+        var opLevel = opMatch[2].charAt(0) === "^" ? opMatch[2].length : Number(opMatch[2].slice(1, -1));
+        if (/^-?[\d.]/.test(opMatch[3]) && !opRight.isNaN() && isFinite(opLevel)) {
+          var opValue = MetaNum.fromString(opMatch[1]).arrow(opLevel)(opRight);
+          return negateIt ? opValue.neg() : opValue;
+        }
+      }
+
+      // An exponent with its own exponent: 1e1e10 = 10^(1e10), 2e-1e5
+      var nestedE = rem.match(/^(\d+(?:\.\d+)?)[eE](-?)(\d+(?:\.\d+)?[eE].+|\d{309,})$/);
+      if (nestedE) {
+        var nestedExp = readInner(nestedE[3]);
+        if (!nestedExp.isNaN() && nestedExp.gte(MetaNum.ZERO)) {
+          var nestedValue = MetaNum.TEN.pow(nestedE[2] ? nestedExp.neg() : nestedExp).mul(Number(nestedE[1]));
+          return negateIt ? nestedValue.neg() : nestedValue;
+        }
       }
 
       var tetrMatch = rem.match(/^(\d+(?:\.\d+)?)\s*\^\^\s*(\d+(?:\.\d+)?)\s*$/);
@@ -8380,6 +8493,9 @@
         var prefixMatch = rem.match(/^([A-Z]+)/i);
         var prefix = prefixMatch[0].toUpperCase();
         rem = rem.substring(prefixMatch[0].length).trim();
+        // Letters are E to Z (or a lowercase e) in front of a number, so that a
+        // word such as "hello" or "undefined" is not a value.
+        if (!/^(?:[E-Z]|e)+$/.test(prefixMatch[0]) || rem === "") return MetaNum.NaN.clone();
         var val = Number(rem);
         if (!isNaN(val) && isFinite(val)) {
           var counts = {};
@@ -8446,6 +8562,14 @@
             return x.normalize();
           }
         }
+        if (rem.length > 300 && /^\d*(?:\.\d*)?$/.test(rem)) {
+          var longArg = MetaNum.fromString(rem);
+          for (var li2 = prefix.length - 1; li2 >= 0; li2--) {
+            var longLevel = prefix.charCodeAt(li2) - 68;
+            if (longLevel >= 1) longArg = MetaNum.TEN.arrow(longLevel)(longArg);
+          }
+          return negateIt ? longArg.neg() : longArg;
+        }
       }
 
       // Parse scientific notation with extreme exponents (e.g., 1E-1000000, 1E1000000)
@@ -8473,9 +8597,26 @@
         }
       }
 
+      // Digits past the double range: 1 followed by 309 zeros, or 0.000…01
+      if (rem.length > 300 && /^\d*(?:\.\d*)?$/.test(rem)) {
+        var point = rem.indexOf(".");
+        var whole = (point < 0 ? rem : rem.slice(0, point)).replace(/^0+/, "");
+        var decimals = point < 0 ? "" : rem.slice(point + 1);
+        var first = decimals.search(/[1-9]/);
+        if (whole.length > 308) {
+          return MetaNum.fromString((negateIt ? "-" : "") + whole.charAt(0) + "." + whole.slice(1, 20) + "e" + (whole.length - 1));
+        }
+        if (whole === "" && first >= 300) {
+          return MetaNum.fromString((negateIt ? "-" : "") + decimals.charAt(first) + "." + (decimals.slice(first + 1, first + 20) || "0") + "e-" + (first + 1));
+        }
+      }
+
       var num = Number(rem);
       if (!isNaN(num) && isFinite(num)) {
         x.array[0][0] = num;
+      } else {
+        // No rule read all of the text. This was 0, which looks like a value.
+        return MetaNum.NaN.clone();
       }
     }
 
@@ -8484,6 +8625,11 @@
   };
 
   
+  // One stored form for values below 1, whichever way they were made: a plain
+  // 1e-20 from here compared above the 1e-19 that new MetaNum(1e-19) stores.
+  var readString = Q.fromString;
+  Q.fromString = function (input) { return canonicalizeResult(readString(input)); };
+
   // ==================== BEAF Ordinal Helpers ====================
   // BEAF(a,b,c,d,e,f,...) = a{...+ω^3*(f-1)+ω^2*(e-1)+ω*(d-1)+c}b, so
   // coeffs = [c, d-1, e-1, f-1, …] (the constant term is not decremented).
@@ -8954,7 +9100,11 @@
         return n.clone().normalize();
       }
     }
-    var s = (hStr !== null) ? hStr : String(num);
+    return Q._hardyDigits((hStr !== null) ? hStr : String(num), num);
+  };
+
+  // H_α(10) for the ordinal α that the decimal digits s spell (num: the same as a double)
+  Q._hardyDigits = function (s, num) {
     // > 1e20 arrives in scientific notation ('1e+21') — expand to the exact
     // decimal digits so the digit-reading stays monotone (issues.md v2.1:
     // hardy must support > 1e15 inputs)
@@ -8997,9 +9147,9 @@
         // has rest = 5e308 > Number.MAX_VALUE, so Number() overflowed to Infinity
         // and hardy(Infinity) collapsed the whole value to Infinity (integer
         // mantissas like hardy("1e309") kept working because their rest is 0).
-        // Recurse on the EXACT digit string instead: MetaNum parses it into the
-        // 10^v form and the digit path below reads it back exactly.
-        n1 = Q.hardy(new MetaNum(restStr));
+        // Go on with the digits themselves: through a MetaNum they would come
+        // back rounded, with new low digits at every step.
+        n1 = Q._hardyDigits(restStr.replace(/^0+/, ""), Infinity);
       }
       return Q._hardyLeading(kExp, dk, n1);
     }

@@ -147,8 +147,11 @@ console.log("=== letter text is read as written ===");
     check("parseNotation " + text, same(M.parseNotation(text), want), true);
     check("fromString " + text, same(M.fromString(text), want), true);
   }
-  for (const text of ["3e14F3", "eHGGFee3e14F3", "hello!", "10^10", "2^3", "", "25F3.5x"]) {
+  for (const text of ["3e14F3", "eHGGFee3e14F3", "hello!", "10^x", "", "25F3.5x"]) {
     check("parseNotation '" + text + "' is NaN", M.parseNotation(text).isNaN(), true);
+  }
+  for (const [text, want] of [["10^10", 1e10], ["2^3", 8], ["2^3^2", 512]]) {
+    check("parseNotation " + text, M.parseNotation(text).toNumber(), want);
   }
   for (const text of ["0", "-0.00", "0e5", "0.000", '{"sign":1,"array":[[0]],"layer":0}']) {
     check("parseNotation '" + text + "' is 0", M.parseNotation(text).isZero(), true);

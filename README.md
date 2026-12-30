@@ -155,12 +155,12 @@ In Node, `require("metanum-plus/compat")` returns the same class. Loading it cha
 
 ## Included Files
 
-- `metanum.js`: Core MetaNum engine: upstream `main` through PR #66, plus fixes not yet filed upstream (listed in [docs/roadmap.md](docs/roadmap.md)).
+- `metanum.js`: Core MetaNum engine: upstream 2.2.2, plus fixes that are filed but not merged there yet, and some not filed (listed in [docs/roadmap.md](docs/roadmap.md)).
 - `metanum-plus.js`: Fast two-level `MetaNum` engine with extra helper methods, fast saturation, and bug guards. It also holds:
   - the lenient readers behind `MetaNum.fromHyperE`, `MetaNum.fromBeaf` and `parseNotation` (`MetaNum.Parse`): the reciprocal spellings `1/X`, `X⁻¹`, `X^-1`; `NaN` for text that is not the notation; letter text read in written order, with a mantissa before any letter (`F1.000F10`). `metanum.js` keeps the strict readers.
   - exact, lossless text, binary, and Base64 save/load (`toCanonicalString`, `toBinary`, `toBase64` and their `from` versions).
   - fast hyperoperation inverses (`toRank`, `megaLog`, `megaRoot`, `megaLevel`).
-- `metanum-scorer.js`: Number-to-score converter (`createScorer`, `createDefaultScorer`). Known issues and the rewrite plan: [docs/scorer.md](docs/scorer.md).
+- `metanum-scorer.js`: Number-to-score converter. `createBandScorer` maps every value up to MetaNum's limit onto 0 to 100 and back; `createScorer` builds your own. See [docs/scorer.md](docs/scorer.md).
 - `metanum-format.js`: Formatter and parser (`createFormatter`, `MetaNum.format`, `MetaNum.parseNotation`, `x.format(options)`).
 - `format-metanum.js`: The base MetaNum letter-notation engine (`x.format()`), also used for values above tetration.
 - `metanum-compat.js`: break_eternity.js compatibility layer ([docs/break-eternity-compat.md](docs/break-eternity-compat.md)).

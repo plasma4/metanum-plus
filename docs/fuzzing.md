@@ -24,8 +24,7 @@ node test_fuzz.js --mode=format            # letter text reads back by the READM
 node test_fuzz.js --oracle --ms=20000      # order of arrow values against ExpantaNum
 ```
 
-**Values** are built through the API, never parsed from strings (the parser returns 0 for input it does
-not recognise, so a typo in a string becomes a silent 0). The edge corpus covers 0, ±1, 0.5, 1e-320,
+**Values** are built through the API, never parsed from strings (a typo in a string is NaN at best). The edge corpus covers 0, ±1, 0.5, 1e-320,
 2^53 ± 1, 1e308, `MAX_VALUE`, NaN, ±Infinity, `E_MAX_SAFE_INTEGER`, `EE_MAX_SAFE_INTEGER`, 10↑↑MSI, the
 MetaNum+ tier switch at 10↑↑9e15, arrow levels 19–23 around `maxCols`, 10{1e6}3, Graham's number,
 ordinal levels, and reciprocals and negatives of large values. Random families: plain doubles, near
