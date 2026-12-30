@@ -88,10 +88,9 @@ Open:
 - `iteraperiate(5.5)` equals `iteraperiate(5)`; `epsilonate(5.5)` keeps the fraction in the first entry only (#40).
 - Borders that are a matter of taste: `x.format()` writes F5 as `EEE1.000E10` and
   `createFormatter()` as `1.000F5`; `5` but `5.000` for 5.0001 in `createFormatter()`; `1.000e-999999999` to `1 / e1.000B`.
-- `hardy(n)` cuts H_{ω^n}(n) for n > 21 at arrow level 19: `hardy(1e10+47)` is `X273`, the definition gives `Aa271`, and
-  `hardy(1e10+122)` jumps to `Aa1.351E16`. Returning `10{n-1}(n+1)` is a three-line change that keeps the order, but six
-  assertions in `test_mixed.js` pin the cut value, so it needs a decision (upstream too). The HH inverse in
-  `tools/merge-candidates/hardy-read.tmp.js` already uses the exact value.
+- **Fixed here, not upstream:** `hardy(n)` cut H_{ω^n}(n) for n > 21 at arrow level 19 (`hardy(1e10+47)` was `X273`, now `Aa271`)
+  and then jumped to `Aa1.351E16`. Six assertions in `test_mixed.js` pinned the cut and were changed on the user's decision of
+  2026-12-30, so the file differs from upstream's there.
 - A fractional `b` in BEAF text follows the letters' rule, `MetaNum.BEAF()` its own interpolation: they differ for four and more entries.
 - The rounding tolerance is 3e-14 for plain numbers, up to 3e-6 for letters: the letter engine itself is not more exact there.
 

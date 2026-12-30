@@ -9130,19 +9130,9 @@
         ec.push(1);
         return Q._hardyH(ec, n1);
       }
-      // n1 > maxCols+1: the exact tower [c0, (n1-1)×(n1-2)] no longer fits
-      // (22 entries for n1 = 22).  Keep the TRUNCATED cascade (level n1-1 over
-      // the definitional base) instead of 10{n1-1}(n1+1): hardy("1e10+11") =
-      // [3086.036…, 21×19] — strictly above hardy("1e10+10")'s exact
-      // [6313063, 19×18] and far below 10{ω^ω+ω+1}10.
-      var lv = Math.floor(n1Num) - 1;
-      var depth = Math.min(Math.floor(n1Num) - 2, MetaNum.maxCols - 1);
-      var r0 = Q._hardyBaseR0();
-      var arr = [r0[0]];
-      for (var di = 0; di < depth; di++) arr.push(lv);
-      var out = new MetaNum(0);
-      out.array = [arr];
-      return out.normalize();
+      // Past that the levels go into [count, level] rows: 10{k-1}(n+1). (The tower was cut at level 19, so
+      // hardy(1e10+20) to hardy(1e10+121) stayed below 10{20}10 and the next one jumped to 10{ω}(1e16).)
+      return MetaNum.TEN.arrow(kFit - 1)(n1.add(1));
     }
     // structured / fractional operand: one ω-diagonal row (engine convention)
     return Q._applyOrdinalRows(n1, [0, 1], 1);

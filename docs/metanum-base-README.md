@@ -37,6 +37,7 @@ const d = MetaNum.fromString("1F5");            // tetration: 10^^5
 const e = MetaNum.fromString("E100#2");           // Hyper-E: 10^10^100 (googolplex)
 const f = MetaNum.fromString("GF^2 E^3 123");     // letter notation
 const g = MetaNum.fromString("Aa100");            // letter notation
+const r = MetaNum.fromString("3.000Ad98");        // text written by format(), to the digits shown
 const n = MetaNum.fromString("hello");            // NaN: text that is not a number (it was 0 up to v2.2.2)
 const h = MetaNum.fromString("[[10], [1, 3]]");   // bracket notation
 
@@ -538,11 +539,11 @@ For n ≥ 1e10 the leading exponent k ≥ 10 itself converted to a base-10 ordin
 ```javascript
 MetaNum.hardy(1e10);  // = H_{ω^ω}(10) = H_{ω^10}(10), array exactly [3086.036065328153, 9,9,9,9,9,9,9,9] — below 10{10}10
 MetaNum.hardy(1e11);  // = H_{ω^(ω+1)}(10) — evaluated per Hardy definition (from below), array [3086.036…,9×8],[9,0,1]
-MetaNum.hardy("1e10+11");   // H_{ω^ω+ω+1}(10) = H_{ω^ω}(22) → the truncated exact tower [3086.036…, 21×19] — the single row [非整数, 21, 21, …, 21], format "X23"
-MetaNum.hardy("1e10+22");   // H_{ω^ω+ω*2+2}(10) → [3086.036…, 47×19], format "X49"
+MetaNum.hardy("1e10+11");   // H_{ω^ω+ω+1}(10) = H_{ω^ω}(22) → 10{21}23, format "1.000Y23"
+MetaNum.hardy("1e10+22");   // H_{ω^ω+ω*2+2}(10) = H_{ω^48}(48) → 10{47}49, format "2.000Aa47"
 ```
 
-Once the definitional from-below tower `[c0, (n1−1)×(n1−2)]` (n1 = hardy(rest)) no longer fits `maxCols`, hardy keeps the TRUNCATED cascade `[3086.036…, (n1−1)×(maxCols−1)]` — the tower level n1−1 over the definitional base — instead of the engine value.
+Once the definitional from-below tower (level n1−1, n1 = hardy(rest)) no longer fits `maxCols`, its levels go into `[count, level]` rows: H_{ω^n1}(n1) = `10{n1−1}(n1+1)`. (MetaNum+ from 2026-12-30; base MetaNum cuts the tower at level 19 and prints `X23` and `X49`.)
 
 Fractional inputs collapse into ONE plain row (the fractional hyper-operation result) and hardy stays continuous across the integers:
 

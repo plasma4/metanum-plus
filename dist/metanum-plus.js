@@ -9802,14 +9802,7 @@ var MetaNum = (() => {
               ec.push(1);
               return Q._hardyH(ec, n1);
             }
-            var lv = Math.floor(n1Num) - 1;
-            var depth = Math.min(Math.floor(n1Num) - 2, MetaNum.maxCols - 1);
-            var r0 = Q._hardyBaseR0();
-            var arr = [r0[0]];
-            for (var di = 0; di < depth; di++) arr.push(lv);
-            var out = new MetaNum(0);
-            out.array = [arr];
-            return out.normalize();
+            return MetaNum.TEN.arrow(kFit - 1)(n1.add(1));
           }
           return Q._applyOrdinalRows(n1, [0, 1], 1);
         };
