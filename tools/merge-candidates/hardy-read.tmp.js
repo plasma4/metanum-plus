@@ -121,27 +121,37 @@
   // The ordinal β with H_β(10) ≈ x, read through MetaNum.hardy. null below 10 = H_0(10).
   // { t, y, beta, text, exact, chain, chainText, at }: y = 10↑↑t is the argument with hardy(y) ≈ x,
   // beta its hereditary base-10 reading, exact whether hardy(y) equals x, at = hardy(y).
+  // MetaNum.hardy cuts H_{ω^n}(n) for n > 21 at arrow level 19 (hardy(1e10+47) is 10{20}273, not 10{271}273), which
+  // leaves a gap up to 10{ω}(1e16) that no ordinal reaches. For ω^ω·d + rest this takes the exact 10{n-1}(n+1).
+  const Core = M.Core || M;
+  function hardy(y) {
+    if (y.gte(1e10) && y.lt(1e11)) {
+      const v = y.toNumber(), d = Math.floor(v / 1e10), n = M.hardy(new M(v - d * 1e10));
+      if (n.gte(22) && n.lt(TWO53)) return M.fromCore(Core._applyOrdinalRows(Core.TEN.arrow(Math.floor(n.toNumber()) - 1)(n.toCore().add(1)), [0, 1], d - 1).normalize());
+    }
+    return M.hardy(y);
+  }
   function hardyRead(x) {
     x = num(x);
     if (x.isNaN() || !x.isFinite() || x.lt(10)) return null;
-    const H = (t) => M.hardy(new M(10).tetr(t));
+    const H = (t) => hardy(new M(10).tetr(t));
     let lo = 0, hi = 4;
     while (H(hi).lt(x)) { lo = hi; if (hi >= MSI) return null; hi = Math.min(hi * 8, MSI); }
     for (let i = 0; i < 64; i++) { const mid = (lo + hi) / 2; if (mid === lo || mid === hi) break; if (H(mid).lt(x)) lo = mid; else hi = mid; }
     let y = new M(10).tetr(hi);
     // The bisection lands on y = 10↑↑t, which rarely has a short decimal form. Prefer the shortest
     // rounded y that reproduces x exactly (hardy is constant on stretches of y).
-    let exact = M.hardy(y).eq(x);
-    if (!exact && y.lt(1e300)) {
+    let exact = hardy(y).eq(x);
+    if (y.lt(1e300) && !(exact && Number.isInteger(y.toNumber()))) {
       const ys = [y.toNumber(), new M(10).tetr(lo).toNumber()];
       search: for (let d = 1; d <= 16; d++) for (const yy of ys) {
         const c = Number(yy.toPrecision(d));
-        if (c >= 10 && M.hardy(c).eq(x)) { y = new M(c); exact = true; break search; }
+        if (c >= 10 && hardy(num(c)).eq(x)) { y = new M(c); exact = true; break search; }
       }
     }
     const beta = hereditary(y, 10, 6);
     const chain = fghChain(beta);
-    return { t: hi, y, beta, text: text(beta), exact, chain, chainText: chainText(chain, beta.trunc), at: M.hardy(y) };
+    return { t: hi, y, beta, text: text(beta), exact, chain, chainText: chainText(chain, beta.trunc), at: hardy(y) };
   }
 
   return { hereditary, hereditaryInt, text, fghChain, chainText, hardyRead };

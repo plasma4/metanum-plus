@@ -64,10 +64,10 @@ is("1 in 3, floor", have.format(M("F9").rec()), "1 / (1.00F9)");
 {
   const big = ["1.4e1000", "1.6e1000", "9.9996e9999", "1.56789e12345", "1.56789e-12345", "1.56789e123456", "1.56789e1234567"].map((t) => M(t));
   is("gradual, x.format()", big.map((x) => x.format()).join(" "), "1.400E1,000 1.600E1,000 1.00E10,000 1.57E12,345 1.57E-12,345 1.6E123,456 1E1,234,567");
-  is("gradual, createFormatter", big.map((x) => M.createFormatter().format(x)).join(" "), "1.400e1000 1.600e1000 1.00e10000 1.57e12345 1.57e-12345 1.6e123456 2e1234567");
-  is("gradual, floor", big.map((x) => M.createFormatter({ rounding: "floor" }).format(x)).join(" "), "1.400e1000 1.600e1000 9.999e9999 1.56e12345 1.56e-12345 1.5e123456 1e1234567");
+  is("gradual, createFormatter", big.map((x) => M.createFormatter().format(x)).join(" "), "1.400e1,000 1.600e1,000 1.00e10,000 1.57e12,345 1.57e-12,345 1.6e123,456 2e1,234,567");
+  is("gradual, floor", big.map((x) => M.createFormatter({ rounding: "floor" }).format(x)).join(" "), "1.400e1,000 1.600e1,000 9.999e9,999 1.56e12,345 1.56e-12,345 1.5e123,456 1e1,234,567");
   const all = M.createFormatter({ gradualDecimals: false });
-  is("all decimals kept", all.format(big[6]), "1.568e1234567");
+  is("all decimals kept", all.format(big[6]), "1.568e1,234,567");
   is("all decimals kept, letters", M.createFormatter({ gradualDecimals: false, notation: "letter" }).format(big[6]), "1.568E1,234,567");
 }
 

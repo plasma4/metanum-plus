@@ -65,20 +65,48 @@ The formatter takes one options object, either through `createFormatter(config)`
   - `suffix`, `scientific`, `psi`, `hypere`, `beaf`, and `arrow` force one style
   - `letter` uses base MetaNum's letter notation for every value
   - `full` prints the exact canonical string (`M0:1:98:10000000000` for `F100`)
-- `precision` (default `3`) is the number of decimals shown.
+- `precision` (default `3`) is the number of decimals shown, and `decimals` sets it by kind of number: `{ plain, suffix, scientific, letters }`. See [Decimals and commas](#decimals-and-commas).
 - `significantDigits` (off by default) shows that many digits in all instead: with 4, `1.234K`, `12.35K` and `123.5K`. Digits before the point are never cut.
-- `gradualDecimals` (default `true`) drops one decimal per digit of the exponent past the fourth, so the text stays about equally long: `1.568e9999`, `1.57e10000`, `1.6e100000`, `2e1000000`. `false` keeps them all. It doesn't apply with `significantDigits`.
+- `gradualDecimals` (default `true`) shows fewer decimals in front of a long exponent (`1.568e9,999`, `1.57e10,000`, `1.6e100,000`). See [Decimals and commas](#decimals-and-commas).
+- `useCommas` (default `true`) groups digits everywhere: `1.57e12,345`, `3.162F12,345`, `E1#12,345.500`. BEAF arrays stay ungrouped, since a comma ends an entry there.
 - `rounding` (default `"round"`) is `"floor"`, `"round"` or `"ceil"`, of the value, like `Math.floor`: the floor of -1.234 at two decimals is `-1.24`. See [Rounding](#rounding).
-- `layers` (default `"symbols"`) is how levels past the letters are written: `"symbols"` gives `!1.791J5` and `#1.000N10`, `"epsilon"` gives `5.253ε1` and `1.000ε4`. See [Above the letters](#above-the-letters).
+- `layers` (default `"symbols"`) is how levels past the letters are written: `"symbols"` gives `!1.791J5` and `#1.000N10`, `"epsilon"` gives `5.253ε1` and `1.000ε4`, and `"ordinal"` writes the level itself from ω up: `10{ω·2+3}4.500`. See [Above the letters](#above-the-letters).
+- `beafStyle` (default `"array"`) is how `notation: "beaf"` writes levels: `"array"` gives `{10, 4.5, 2, 3}`, `"braces"` gives `10{{{2}}}4.500`.
 - `suffixes` (default `["", "K", "M", "B", "T", "Qa", ...]`) names each power of 1000, and `suffixCutoff` (default `1000`) is where they start; anything below prints plainly.
 - `sciCutoffExp` (default `suffixes.length * 3`) is the exponent where suffixes give way to `e` notation.
 - `eChainCutoff` (default `4`) is how many `e`s (`e`, `ee`, `eee`) to write before switching to `F`.
 - `psiVariant` (default `"prefixed"`) picks the PsiCubed style: `prefixed` (`3.162F100`), `lazy` (`F100.500`), or run-length `rle` (`G{4}FFe{5}20`).
 - `letter` overrides the letter engine's `FORMAT_OPTIONS` (`useCommas`, `sciThreshold`, ...) for this formatter only.
 
-A misspelled `rounding` or `layers` is an error. The letter options `sciSignificantDigits` and `epsilonSignificantDigits` are now `sciDecimalPlaces` and `epsilonDecimalPlaces`, since they count decimals; the old names still work.
+A misspelled `rounding`, `layers`, `beafStyle` or key of `decimals` is an error. The letter options `sciSignificantDigits` and `epsilonSignificantDigits` are now `sciDecimalPlaces` and `epsilonDecimalPlaces`, since they count decimals; the old names still work.
 
 Values past tetration (pentation and up, ordinal levels) fall back to the base letter-notation engine whenever a notation has no way to write them, so they always show at their real size.
+
+### Decimals and commas
+
+`decimals` overrides `precision` for one kind of number:
+
+```js
+const f = MetaNum.createFormatter({ decimals: { plain: 1, suffix: 2, scientific: 3, letters: 3 } });
+f.format(12.345);        // "12.3"         plain: below suffixCutoff
+f.format(1234567);       // "1.23M"        suffix
+f.format("1.5678e50");   // "1.568e50"     scientific: the number before e
+f.format("F5.5");        // "3.162F5"      letters, towers, arrows and arrays
+```
+
+`gradualDecimals` decides how many of the `scientific` decimals stay as the exponent gets longer. The default drops one per digit past the fourth, which keeps the text at most 11 characters long up to `e9,999,999`:
+
+| `gradualDecimals` | e999 | e1,000 | e10,000 | e100,000 | e1,000,000 |
+|---|---|---|---|---|---|
+| `true`, the same as `{ after: 4, step: 1, min: 0 }` | `1.568` | `1.568` | `1.57` | `1.6` | `2` |
+| `{ after: 3 }`: start one digit earlier | `1.568` | `1.57` | `1.6` | `2` | `2` |
+| `{ step: 2 }`: drop one per two digits | `1.568` | `1.568` | `1.57` | `1.57` | `1.6` |
+| `{ min: 1 }`: always keep one | `1.568` | `1.568` | `1.57` | `1.6` | `1.6` |
+| `false`: keep them all | `1.568` | `1.568` | `1.568` | `1.568` | `1.568` |
+
+For any other rule, pass a function of the exponent's number of digits and the usual decimals: `gradualDecimals: (digits, decimals) => digits > 6 ? 0 : decimals`. With `significantDigits` the rule is not used.
+
+`x.format()` without options takes its settings from `FORMAT_OPTIONS` in `format-metanum.js` (`sciDecimalPlaces`, `sciDecimalThreshold`, `gradualDecimals`, `useCommas`, ...), listed in [the base README](docs/metanum-base-README.md#format-options).
 
 ### Rounding
 
@@ -96,6 +124,19 @@ With this pair, something that looks affordable is. The other way round it can l
 ### Above the letters
 
 `αεβ` is `10{ω^ω^...^ω^α}10` with β ω's, as base MetaNum's README defines it, and `εx` is `10{ω^^x}10` for any real x: `1.234ε5` is `ε5.0913`, and the symbols are the same thing with the count written out (`!Aa3` = `3ε1`, `%Aa2` = `2ε5`). `fromString()` reads all of these. With `layers: "epsilon"` one number rises steadily from there to MetaNum's limit; add `letter: { multiLetterLimit: 2 }` to start at ω² instead of ω⁴.
+
+`layers: "ordinal"` replaces everything from `Aa` up, so the only letters left are single ones:
+
+| `x.format()` | `layers: "ordinal"` | `notation: "beaf"` | with `beafStyle: "braces"` |
+|---|---|---|---|
+| `2.024Ab6` | `10{ω+1}6.306` | `{10, 6.306, 1, 2}` | `10{{1}}6.306` |
+| `2.619Bf8` | `10{ω·2+5}8.418` | `{10, 8.418, 5, 3}` | `10{{{5}}}8.418` |
+| `EaEaEa6.000Cc7` | `10{ω·5+1}4` | `{10, 4, 1, 6}` | `{10, 4, 1, 6}` |
+| `!1.769K7` | `10{ω^6·6.310}10` | a 9-entry array | a 9-entry array |
+
+From ω² up it is one rising number, with the digits read as if ω were 10: `10{ω^2·3.250}10` stands for ω²·3+ω·2+5. After three ω's in a tower it goes on as `2.000ε4`. `parseNotation()` reads all of these, and any `10{ω^2+ω·3+2}5` you type.
+
+BEAF's `{a, b, c, d}` is `a{ω·(d-1)+c}b`, so `10{{1}}b` is `{10, b, 1, 2}`. Linear arrays end at ω^ω, and values past that fall back to the letters. A fractional `b` in a text follows the letters' rule, so `{10, 3.5, 2, 3}` can differ from `MetaNum.BEAF(10, 3.5, 2, 3)`; whole numbers agree.
 
 Up to 2026-12-30 `2ε5` was read one ω higher, and a fraction in it was dropped. Text saved with `toString()` before that and containing ε reads one ω lower now; JSON is not affected.
 
@@ -121,9 +162,9 @@ Each module can also be loaded on its own by file name, like `require("metanum-p
 
 For the browser, there are single-file builds in `dist/` (rebuild them with `npm run build`):
 
-- `dist/metanum-plus.min.js` (~254 KB, ~78 KB gzipped) is a plain `<script>` that sets a global `MetaNum`. It also works with Node's `require`.
-- `dist/metanum-plus.min.mjs` (~255 KB) is the ES module version, for `<script type="module">`. It is a self-contained copy, so don't mix its values with ones from `"metanum-plus"`.
-- `dist/metanum-plus.js` and `dist/metanum-plus.mjs` (~550–570 KB) are the same two builds without minifying, which is nicer for debugging.
+- `dist/metanum-plus.min.js` (~285 KB, ~87 KB gzipped) is a plain `<script>` that sets a global `MetaNum`. It also works with Node's `require`.
+- `dist/metanum-plus.min.mjs` (~286 KB) is the ES module version, for `<script type="module">`. It is a self-contained copy, so don't mix its values with ones from `"metanum-plus"`.
+- `dist/metanum-plus.js` and `dist/metanum-plus.mjs` (~610–635 KB) are the same two builds without minifying, which is nicer for debugging.
 - `dist/metanum-compat.min.js` (~13 KB) is the break_eternity.js compatibility layer; see [Replacing break_eternity.js](#replacing-break_eternityjs).
 
 ### Browser (`<script>`)

@@ -37,7 +37,7 @@ const FORMAT_OPTIONS = {
   sciThreshold: 9,              //0~15
   sciDecimalPlaces: 3,          //0~9
   sciDecimalThreshold: 4,       //0~15
-  gradualDecimals: true,        //true/false
+  gradualDecimals: true,        //true, false, or a function (digits of β, sciDecimalPlaces) => decimals of α
   singleLetterDigits: 3,        //0~9
   repeatLetterThreshold: 3,     //2~9
   multiLetterDigits: 3,         //0~9
@@ -1111,6 +1111,7 @@ function formatLayer(num, precision, precision2, precision3, precision4) {
 function sciMantissaPrecision(exponent) {
     let t = FORMAT_OPTIONS.sciDecimalThreshold | 0
     let places = FORMAT_OPTIONS.sciDecimalPlaces | 0
+    if (typeof FORMAT_OPTIONS.gradualDecimals === "function") return FORMAT_OPTIONS.gradualDecimals(String(Math.abs(Math.trunc(exponent))).length, places)
     if (!(t > 0 && isFinite(exponent) && exponent >= Math.pow(10, t))) return places
     if (!FORMAT_OPTIONS.gradualDecimals) return 0
     let bound = Math.pow(10, t)

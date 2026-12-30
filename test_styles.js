@@ -1,0 +1,77 @@
+"use strict";
+// createFormatter(): digit grouping, decimals by kind, gradualDecimals, and the styles for levels from ω up
+// (layers: "ordinal", notation: "beaf" as arrays and with braces), each read back over the whole score range.
+//   node test_styles.js [step]
+const M = require("./index.js"), bands = M.createBandScorer();
+let checks = 0, failed = 0;
+function is(what, got, want) { checks++; if (got !== want && failed++ < 15) console.log("FAIL | " + what + ": " + got + ", expected " + want); }
+const text = (value, options) => M.createFormatter(options).format(M(value));
+
+// 1. Commas
+is("exponent", text("1.5e12345"), "1.50e12,345");
+is("small", text("1.5e-12345"), "1.50e-12,345");
+is("tower", text("ee12345.5"), "ee12,345.500");
+is("F", text("F12345.5"), "3.162F12,345");
+is("G", text("G12345.5"), "3.162G12,345");
+is("lazy", text("F12345.5", { psiVariant: "lazy" }), "F12,345.500");
+is("Hyper-E", text("F12345.5", { notation: "hypere" }), "E1#12,345.500");
+is("arrow", text("F12345.5", { notation: "arrow" }), "10{2}12,345.500");
+is("BEAF keeps its commas for entries", text("F12345.5", { notation: "beaf" }), "{10, 12345.500, 2}");
+is("plain", text(1234567, { suffixCutoff: 1e9 }), "1,234,567");
+["1.5e12345", "F12345.5", "2.000Aa12345", "1.5e-12345"].forEach((v) => is("no commas " + v, /,/.test(text(v, { useCommas: false })), false));
+["1.5e12,345", "F12,345.500", "E1#12,345.500", "10{2}12,345.500", "ee12,345.500", "1,234.5", "10{12,345}10"].forEach((t) => {
+  is("reads " + t, M.parseNotation(t).eq(M.parseNotation(t.replace(/,/g, ""))) && !M.parseNotation(t).isNaN(), true);
+});
+is("an array is not a grouped number", M.parseNotation("{10,100,2}").eq("F100"), true);
+
+// 2. Decimals
+const long = ["1.56789e999", "1.56789e1000", "1.56789e12345", "1.56789e123456", "1.56789e1234567"];
+const row = (options) => long.map((v) => text(v, options)).join(" ");
+is("default", row(), "1.568e999 1.568e1,000 1.57e12,345 1.6e123,456 2e1,234,567");
+is("off", row({ gradualDecimals: false }), "1.568e999 1.568e1,000 1.568e12,345 1.568e123,456 1.568e1,234,567");
+is("after 3", row({ gradualDecimals: { after: 3 } }), "1.568e999 1.57e1,000 1.6e12,345 2e123,456 2e1,234,567");
+is("step 2", row({ gradualDecimals: { step: 2 } }), "1.568e999 1.568e1,000 1.57e12,345 1.57e123,456 1.6e1,234,567");
+is("min 1", row({ gradualDecimals: { min: 1 } }), "1.568e999 1.568e1,000 1.57e12,345 1.6e123,456 1.6e1,234,567");
+is("function", row({ gradualDecimals: (digits) => (digits > 3 ? 1 : 3) }), "1.568e999 1.6e1,000 1.6e12,345 1.6e123,456 1.6e1,234,567");
+is("letters", text("1.56789e12345", { notation: "letter", gradualDecimals: { after: 3 } }), "1.6E12,345");
+const kinds = { decimals: { plain: 1, suffix: 2, scientific: 4, letters: 0 } };
+is("kinds", [1.23456, 1234567, "1.23456e50", "3.162F7", "Ab7"].map((v) => text(v, kinds)).join(" "), "1.2 1.23M 1.2346e50 3F7 1Ab7");
+for (const bad of [{ decimals: { sufix: 2 } }, { gradualDecimals: { step: 0 } }, { beafStyle: "brace" }]) {
+  let threw = false;
+  try { M.createFormatter(bad); } catch (e) { threw = true; }
+  is(JSON.stringify(bad) + " is an error", threw, true);
+}
+
+// 3. Levels from ω up
+const ordinal = { layers: "ordinal" }, beaf = { notation: "beaf" }, braces = { notation: "beaf", beafStyle: "braces" };
+[["Aa25", "10{ω}25", "{10, 10, 25}", "10{25}10"], ["Ab3", "10{ω+1}3", "{10, 3, 1, 2}", "10{{1}}3"], ["Bc4", "10{ω·2+2}4", "{10, 4, 2, 3}", "10{{{2}}}4"],
+  ["Ba4", "10{ω+4}10", "{10, 10, 4, 2}", "10{{4}}10"], ["Aaa3", "10{ω·2+10}10", "{10, 10, 10, 3}", "10{{{10}}}10"],
+  ["Aac10", "10{ω^2·1.020}10", "{10, 10, 2, 1, 2}", "{10, 10, 2, 1, 2}"]].forEach(function (p) {
+  is("ordinal " + p[0], text(p[0], ordinal), p[1]); is("array " + p[0], text(p[0], beaf), p[2]); is("braces " + p[0], text(p[0], braces), p[3]);
+});
+is("reciprocal", text(M("Ab3").rec(), ordinal), "1 / (10{ω+1}3)");
+is("negative", text(M("Ab3").neg(), beaf), "-{10, 3, 1, 2}");
+[["10{{1}}4", [10, 4, 1, 2]], ["10{{2}}3", [10, 3, 2, 2]], ["10{{{1}}}3", [10, 3, 1, 3]], ["{10,3,1,1,2}", [10, 3, 1, 1, 2]], ["10{3}4", [10, 4, 3]],
+  ["10{ω+1}4", [10, 4, 1, 2]], ["10{ω^2+ω·3+2}5", [10, 5, 2, 4, 2]], ["{3,3,2}", [3, 3, 2]], ["{10,10,{10,10,3}}", [10, 10, M.TEN.arrow(3)(10)]]].forEach(function (p) {
+  is("reads " + p[0], M.parseNotation(p[0]).eq(M.BEAF.apply(M, p[1])), true);
+});
+["10{{1}4", "{10,,3}", "{10,3", "10{{x}}3", "10{ω+}3", "{10,10(1)2}"].forEach((t) => is(t + " is NaN", M.parseNotation(t).isNaN(), true));
+
+const digits = "1".repeat(400); // past the range of a double: not Infinity
+["1.000Ab" + digits, digits + "Ab5", "10{ω+1}" + digits + ".5"].forEach((t) => is(t.slice(0, 12) + "… is NaN or finite", M.parseNotation(t).isInfinite(), false));
+is("400 digits", M("1.000Ab" + digits).isNaN(), true);
+
+// 4. Over the whole range: every text reads back near its value, and a larger value never reads lower
+const step = +process.argv[2] || 0.1;
+for (const options of [ordinal, beaf, braces, { notation: "arrow", layers: "ordinal" }]) {
+  const f = M.createFormatter(options);
+  let last = 0;
+  for (let score = 1; score <= 100; score += step) {
+    const t = f.format(bands.fromScore(score)), back = bands.score(f.parse(t));
+    checks++;
+    if (!(Math.abs(back - score) < 0.05 && back >= last - 1e-3) && failed++ < 15) console.log("FAIL | " + JSON.stringify(options) + " at " + score.toFixed(2) + ": " + t + " reads as " + back);
+    last = back;
+  }
+}
+console.log("STYLES | checks=" + checks + " failed=" + failed);
+process.exit(failed ? 1 : 0);

@@ -23,6 +23,10 @@
   #demo .row { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
   #demo .row input[type=text] { font: inherit; color: inherit; background: transparent; border: 1px solid var(--d-line); border-radius: var(--d-r); padding: 6px 10px; width: 160px; }
   #demo .act { font: inherit; color: inherit; background: var(--d-soft); border: 1px solid var(--d-line); border-radius: var(--d-r); padding: 6px 12px; cursor: pointer; }
+  #demo .note { margin: 0 0 8px; font-size: 13px; max-width: 70ch; }
+  #demo .names td:first-child { color: var(--d-dim); white-space: nowrap; width: 1%; padding-right: 20px; }
+  #demo .names td { overflow-wrap: anywhere; } #demo .names td.pick { cursor: pointer; }
+  #demo .names small { color: var(--d-dim); }
   #demo .scroll { overflow-x: auto; }
   #demo table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
   #demo th, #demo td { text-align: left; padding: 6px 12px 6px 0; border-bottom: 1px solid var(--d-line); vertical-align: top; }
@@ -41,8 +45,13 @@
   </div>
   <input id="r" type="range" min="0" max="100" step="0.01" value="23.7" aria-label="Score">
   <div class="strip" id="strip"></div>
+  <h2>The same number in each notation</h2>
+  <div class="scroll"><table class="names"><tbody id="names"></tbody></table></div>
+  <h2>Where it stands in the hierarchies</h2>
+  <p class="dim note">The largest ordinal whose value at 10 is not above the number. H and f are the same reading: H<sub>ω^a·c</sub> is f<sub>a</sub> applied c times. Long ordinals are cut; select one to see all of it.</p>
+  <div class="scroll"><table class="names"><tbody id="ord"></tbody></table></div>
   <h2>Number to score</h2>
-  <div class="row"><input id="t" type="text" value="1e100" aria-label="Number"><span>scores <b id="ts"></b></span><span class="dim">Try 5000, F5, F1e6, G3, J10, Aa50, Ba10 or 1ε100.</span></div>
+  <div class="row"><input id="t" type="text" value="1e100" aria-label="Number"><span>scores <b id="ts"></b></span><button class="act" id="go">Show it above</button><span class="dim">Try 5000, F5, F1e6, G3, 10{{1}}4, {10,3,2,2}, 10{ω·2+3}5, 3.000Ad98 or 1ε100.</span></div>
   <h2>The bands</h2>
   <div class="scroll"><table><thead><tr><th>Score</th><th>Numbers</th><th>Steady progress means</th><th>Example</th></tr></thead><tbody id="bands"></tbody></table></div>
   <h2>Straight or curved: how the score rises in the first five bands</h2>
@@ -53,6 +62,11 @@
   <div class="scroll"><table><thead><tr><th>Random score</th><th>Number</th><th>Scored again</th></tr></thead><tbody id="rand"></tbody></table></div>
 </div>
 <script src="../../dist/metanum-plus.min.js"></script>
+<script src="../merge-candidates/hardy-read.tmp.js"></script>
+<script src="../merge-candidates/sgh-engine.tmp.js"></script>
+<script src="../merge-candidates/sgh-veblen.tmp.js"></script>
+<script src="../merge-candidates/sgh-inverse.tmp.js"></script>
+<script src="../merge-candidates/sgh.tmp.js"></script>
 <script>
 (function () {
   var straight = MetaNum.createBandScorer(), curved = MetaNum.createBandScorer({ curve: true }), scale = straight;
@@ -71,14 +85,35 @@
   var AXIS = [["1", "1e10"], ["1e10", "F10"], ["F10", "F1e10"], ["F1e10", "N10"], ["N10", "10{1e10}10"]];
   var esc = function (t) { return String(t).replace(/[&<>]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]; }); };
   $("strip").innerHTML = INFO.map(function (b, i) { return '<button data-i="' + i + '">' + i * 10 + "–" + (i * 10 + 10) + "<span>" + b[0] + "</span></button>"; }).join("");
-  function show() {
-    var s = Number($("r").value);
-    $("s").textContent = s.toFixed(2); $("v").textContent = scale.fromScore(s).format();
+  var STYLES = [["Letters", { notation: "letter" }], ["Letters, then ε", { notation: "letter", layers: "epsilon" }], ["Ordinal arrows", { layers: "ordinal" }],
+    ["BEAF, arrays", { notation: "beaf" }], ["BEAF, braces", { notation: "beaf", beafStyle: "braces" }]].map(function (p) { return [p[0], MetaNum.createFormatter(p[1])]; });
+  var hardy = makeHardyRead(MetaNum), slow = makeSGH(MetaNum), timer = 0;
+  function rows(list) { return list.map(function (r) { return "<tr><td>" + r[0] + "</td>" + r[1] + "</tr>"; }).join(""); }
+  function cut(text) { // whole terms of a long ordinal, all of it on a click
+    if (text.length <= 90) return "<td>" + esc(text) + "</td>";
+    return '<td class="pick" tabindex="0" title="Show all of it" data-full="' + esc(text).replace(/"/g, "&quot;") + '">' + esc(text.slice(0, 88)) + "…</td>";
+  }
+  function ordinals(x) {
+    var h = null, g = null;
+    try { h = hardy.hardyRead(x); } catch (e) {}
+    try { g = slow.read(x, 10); } catch (e) {}
+    var level = h ? h.chainText.replace(/ ∘ …$/, " …").replace(/\^\?/g, "") : "below f_0: the number is under 10";
+    $("ord").innerHTML = rows([["Fast-growing (FGH)", cut(level)], ["Hardy (HH)", cut(h ? "H_{" + h.text + "}(10)" : "the number is under 10")],
+      ["Slow-growing (SGH)", cut(g && g.text ? "g_{" + g.text + "}(10)" : "no reading")]]);
+  }
+  $("ord").onclick = $("ord").onkeydown = function (e) { var c = e.target.closest(".pick"); if (c && (e.type === "click" || e.key === "Enter")) { c.textContent = c.dataset.full; c.className = ""; } };
+  function show() { var s = Number($("r").value); put(s, scale.fromScore(s)); }
+  function put(s, x) {
+    $("s").textContent = s.toFixed(2); $("v").textContent = x.format();
+    $("names").innerHTML = rows(STYLES.map(function (p) { return [p[0], "<td>" + esc(p[1].format(x)) + "</td>"]; }));
+    clearTimeout(timer); timer = setTimeout(function () { ordinals(x); }, 60); // up to 0.3 s for some numbers
     [].forEach.call($("strip").children, function (b, i) { b.className = i === Math.min(9, Math.floor(s / 10)) ? "on" : ""; });
   }
   $("r").oninput = show;
   $("strip").onclick = function (e) { var b = e.target.closest("button"); if (b) { $("r").value = b.dataset.i * 10 + 5; show(); } };
-  $("t").oninput = function () { var s = NaN; try { s = scale.score(MetaNum($("t").value.trim())); } catch (e) {} $("ts").textContent = isFinite(s) ? s.toFixed(3) : "nothing: not a number"; };
+  function typed() { try { return MetaNum.parseNotation($("t").value.trim()); } catch (e) { return MetaNum.NaN; } }
+  $("go").onclick = function () { var x = typed(), s = scale.score(x); if (isFinite(s)) { $("r").value = s; put(s, x); $("s").scrollIntoView({ block: "nearest" }); } };
+  $("t").oninput = function () { var s = NaN; try { s = scale.score(typed()); } catch (e) {} $("ts").textContent = isFinite(s) ? s.toFixed(3) : "nothing: not a number"; };
   $("bands").innerHTML = INFO.map(function (b, i) { var m = i * 10 + 5; return "<tr><td>" + i * 10 + "–" + (i * 10 + 10) + "</td><td>" + b[0] + "</td><td>" + b[1] + "</td><td>" + m + " = " + esc(scale.fromScore(m).format()) + "</td></tr>"; }).join("");
   $("panels").innerHTML = INFO.slice(0, 5).map(function (b, i) {
     // x: the band's own coordinate, taken from the straight scorer; y: the score

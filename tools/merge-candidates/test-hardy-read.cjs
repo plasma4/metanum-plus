@@ -34,6 +34,9 @@ for (const y of [10, 99, 1234, 99999, 1e10, 1e11, 123456789012]) {
 check('hardy(1234) reads ω^3+ω^2·2+ω·3+4', HR.hardyRead(MetaNum.hardy(1234)).text === 'ω^3+ω^2·2+ω·3+4');
 check('chain for hardy(1234)', HR.hardyRead(MetaNum.hardy(1234)).chainText === 'f_{3}∘f_{2}^2∘f_{1}^3(10 + 4)', HR.hardyRead(MetaNum.hardy(1234)).chainText);
 check('below 10 there is no reading', HR.hardyRead(new MetaNum(9)) === null);
+// 10{ω}275: f_ω(n) with n = f_1^4(17) = 272, where hardy() itself is cut at arrow level 19
+check('10{ω}275 reads ω^ω+ω·4+7', HR.hardyRead(new MetaNum(10).aperiote(275)).text.startsWith('ω^ω+ω·4+7'), HR.hardyRead(new MetaNum(10).aperiote(275)).text);
+check('hardy() is left as it was', MetaNum.hardy(1e10 + 47).lt(new MetaNum(10).arrow(21)(10)));
 // order: a larger value never reads a smaller y
 {
   const vals = ['1e20', '1e100', 'ee100', new MetaNum(10).tetr(5), new MetaNum(10).tetr(20), new MetaNum(10).arrow(3)(5), new MetaNum(10).aperiote(10),

@@ -88,6 +88,11 @@ Open:
 - `iteraperiate(5.5)` equals `iteraperiate(5)`; `epsilonate(5.5)` keeps the fraction in the first entry only (#40).
 - Borders that are a matter of taste: `x.format()` writes F5 as `EEE1.000E10` and
   `createFormatter()` as `1.000F5`; `5` but `5.000` for 5.0001 in `createFormatter()`; `1.000e-999999999` to `1 / e1.000B`.
+- `hardy(n)` cuts H_{ω^n}(n) for n > 21 at arrow level 19: `hardy(1e10+47)` is `X273`, the definition gives `Aa271`, and
+  `hardy(1e10+122)` jumps to `Aa1.351E16`. Returning `10{n-1}(n+1)` is a three-line change that keeps the order, but six
+  assertions in `test_mixed.js` pin the cut value, so it needs a decision (upstream too). The HH inverse in
+  `tools/merge-candidates/hardy-read.tmp.js` already uses the exact value.
+- A fractional `b` in BEAF text follows the letters' rule, `MetaNum.BEAF()` its own interpolation: they differ for four and more entries.
 - The rounding tolerance is 3e-14 for plain numbers, up to 3e-6 for letters: the letter engine itself is not more exact there.
 
 ### Filed 2026-12-17
@@ -145,10 +150,10 @@ Pushed to `origin`, not merged here, and not mentioned anywhere else in the docs
 
 Next, in order:
 
-1. **Ordinal rows in BEAF and Hyper-E.** `toBeaf()` still throws and `toHyperE()` still returns letter
-   text for ordinal rows and layers. Nested BEAF is exact there (`10{ω·a+b}s = {10,s,b,a+1}`, a limit
-   level is `{10,10,s,a}`), up to a nesting limit. Hyper-E needs Extended Hyper-E (`##` is the ω level)
-   and only approximates the rows, so decide the rounding rule first.
+1. **Ordinal rows in Hyper-E and in the exact `toBeaf()`.** `createFormatter({ notation: "beaf" })` writes and reads
+   them up to ω^ω (`test_styles.js`), as arrays or with braces (`10{{2}}4.5`). `toBeaf()` still throws there and
+   `toHyperE()` returns letter text. Hyper-E needs Extended Hyper-E (`##` is the ω level) and only approximates the
+   rows, so decide the rounding rule first. BEAF past ω^ω needs dimensional arrays (`{10,10(1)2}`), neither read nor written.
 2. **P in the PsiCubed table** (ω² to ω^ω, four-entry rows and up), then a decision on what prints past
    P10. Upstream has no real-argument rule for Q and above.
 3. **A seeded fuzz mode for `check()`** (random values per band, as `test_fuzz.js` does), then the
