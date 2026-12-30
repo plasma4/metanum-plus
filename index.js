@@ -7,7 +7,7 @@
  * (`MetaNum.Parse`), lossless codec (`toCanonicalString`, `toBinary`,
  * `toBase64`, ...) and mega-inverses (`toRank`, `megaLog`, `megaRoot`,
  * `megaLevel`). This file adds the optional feature modules:
- *   - Scorer    (`createScorer`, `createDefaultScorer`)
+ *   - Scorer    (`createScorer`, `createBandScorer`)
  *   - Formatter (`createFormatter`, `format`, `parseNotation`, and `x.format(options)`)
  *   - Ordinals  (`formatHierarchy`, `parseHierarchy`, `maximize`, `hereditaryOrdinal`)
  */

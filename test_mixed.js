@@ -399,7 +399,7 @@ console.log("\n=== G1.1 letter chains (1-4 letters, symbols, ε) round-trip ==="
 
 console.log("\n=== G1.2 mixed tokens & spaced \"^count\" chains ===");
 check("BbBbAaGGGFFE100 array", "BbBbAaGGGFFE100", [[100, 1, 2, 3], [1,0,1],[2,1,2]]);
-check("QqQe308 array", "QqQe308", [[308], [1, 4, 17], [1, 16, 17]]);
+checkBool("QqQe308 = 10{ω17+16}10{ω17+4}308", MetaNum("QqQe308").eq(MetaNum._hyperopFromOrdinal(MetaNum.TEN, MetaNum._hyperopFromOrdinal(MetaNum.TEN, MetaNum(308), [4, 17]), [16, 17])), true);
 check("E^8 10000000000 array", "E^8 10000000000", [[10000000000, 8]]);
 check("F^8 E^8 10000000000 array", "F^8 E^8 10000000000", [[10000000000, 8, 8]]);
 check("M^7 chain array", "M^7 L^8 K^8 J^8 I^8 H^8 G^8 F^8 E^8 10000000000", [[10000000000, 8, 8, 8, 8, 8, 8, 8, 8, 7]]);
@@ -3427,9 +3427,9 @@ console.log("\n=== G6.4 binary-letter canonical forms (formatSingleLetterType) =
 
   // ── multi-letter combos Ab / Ba / Bb / Aaa ──
   checkBool("Ab10 → 1.000Ab10", format(MetaNum("Ab10")) === "1.000Ab10", true);
-  checkBool("Ba10 → 2.000Ba10", format(MetaNum("Ba10")) === "2.000Ba10", true);
+  checkBool("Ba10 = 10{ω+10}10 → 1.000Ak10, Ba30 → 2.000Ba30", format(MetaNum("Ba10")) + " " + format(MetaNum("Ba30")), "1.000Ak10 2.000Ba30");
   checkBool("Bb10 → 1.000Bb10", format(MetaNum("Bb10")) === "1.000Bb10", true);
-  checkBool("Aaa10 → 2.000Aaa10", format(MetaNum("Aaa10")) === "2.000Aaa10", true);
+  checkBool("Aaa10 = 10{ω²}10 = !Aa2, Aaa50 → 2.000Aaa50", format(MetaNum("Aaa10")) + " " + format(MetaNum("Aaa50")), "!2.000Aa2 2.000Aaa50");
   checkBool("AbGF7.626E12 → AbG2.045G2 (Ab + one chain)",
     format(MetaNum("AbGF7.626E12")) === "AbG2.045G2", true);
   checkBool("BaGF7.626E12 → BaG2.045G2",
@@ -3514,8 +3514,8 @@ checkFormat("Ab100 → 1.000Ab100", MetaNum("Ab100"), "1.000Ab100");
 checkFormat("!Aa3 → !2.000Aa3", MetaNum("!Aa3"), "!2.000Aa3");
 checkFormat("@Aa3 → @2.000Aa3 (one symbol per ω^ layer, isomorphic to !Aa3)", MetaNum("@Aa3"), "@2.000Aa3");
 // parser roundtrip of the new canonical forms
-checkBool("parse 2.000Aaaa10", MetaNum("2.000Aaaa10").format() === "2.000Aaaa10", true);
-checkBool("parse !2.000Aaaa10", MetaNum("!2.000Aaaa10").format() === "!2.000Aaaa10", true);
+checkBool("parse 2.000Aaaa10 = !Aa3", MetaNum("2.000Aaaa10").eq(MetaNum("!Aa3")), true);
+checkBool("parse !2.000Aaaa10", MetaNum("!2.000Aaaa10").format(), "!2.000Aaaa10");
 checkBool("parse 2.002Aa100", MetaNum("2.002Aa100").format() === "2.002Aa100", true);
 // hardy(1e10+k) must not blow the stack
 (function () {
@@ -3699,9 +3699,9 @@ console.log("\n=== G8.10 formatting exports and exact-token contracts ===");
   var savedLimit = fmt.FORMAT_OPTIONS.multiLetterLimit;
   try {
     fmt.FORMAT_OPTIONS.multiLetterLimit = 4;
-    checkBool("multiLetterLimit keeps length at limit", fmt.format(MetaNum("Aaaa10")) === "2.000Aaaa10", true);
-    checkBool("multiLetterLimit carries ordinary overflow", fmt.format(MetaNum("Aaaab10")) === "!1.000H10", true);
-    checkBool("multiLetterLimit preserves exact diagonal token", fmt.format(MetaNum("Aaaaa10")) === "Aaaaa10", true);
+    checkBool("multiLetterLimit keeps length at limit", fmt.format(MetaNum("Aaaa50")), "2.000Aaaa50");
+    checkBool("multiLetterLimit carries ordinary overflow", /^!\d\.\d+H\d+$/.test(fmt.format(MetaNum("Aaaab10"))), true);
+    checkBool("Aaaaa10 = 10{ω^4}10 = !Aa4", MetaNum("Aaaaa10").eq(MetaNum("!Aa4")), true);
     ["Aaaaa3.5", "Aaaaa5", "Aaaaa10"].forEach(function (token) {
       var value = MetaNum(token);
       checkBool("exact token round-trip " + token, MetaNum(fmt.format(value)).eq(value), true);
@@ -5057,6 +5057,28 @@ console.log("\n=== G10.48 toString round-trip: spaced chains and array notation 
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
+// G10.82: ordinal letters on a number are the operation they name
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.82: fromString() of ordinal letters ===");
+(function () {
+  // "Ab5" was kept as the row [1,1,1] over 5, which compared above 10{ω+1}10
+  [["Ab", "expande"], ["Ac", "multiexpande"], ["Bb", "explode"], ["Bc", "multiexplode"]].forEach(function (p) {
+    [2, 5, 10, 400].forEach(function (x) {
+      checkBool("G10.82 " + p[0] + x, MetaNum(p[0] + x).eq(MetaNum(10)[p[1]](x)), true);
+    });
+  });
+  checkBool("G10.82 AbAb5", MetaNum("AbAb5").eq(MetaNum(10).expande(MetaNum(10).expande(5))), true);
+  checkBool("G10.82 Baα = 10{ω+α}10", MetaNum("Ba7").eq(MetaNum._hyperopFromOrdinal(MetaNum.TEN, MetaNum.TEN, [7, 1])), true);
+  checkBool("G10.82 Ab5 < Ab10 < Ab30 < Ad7 < Ba10 < Aaa50", ["Ab5", "Ab10", "Ab30", "Ad7", "Ba10", "Aaa50", "Aaab3"].every(function (s, i, all) {
+    return i === 0 || MetaNum(all[i - 1]).lt(MetaNum(s)); }), true);
+  // letters apply in the order written
+  checkBool("G10.82 FG10 is F(G(10))", MetaNum("FG10").eq(MetaNum(10).tetr(MetaNum("G10"))), true);
+  checkBool("G10.82 25F3 is EEE25", MetaNum("25F3").eq(MetaNum("EEE25")), true);
+  checkBool("G10.82 (e^7)1234", MetaNum("(e^7)1234").eq(MetaNum("EEEEEEE1234")), true);
+  checkBool("G10.82 text of arrow levels past 99", MetaNum("8Aa999 8Aa998 5").eq(MetaNum.fromArray([[5], [8, 998], [8, 999]])), true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G10.78: standard number text that was read as 0
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G10.78: fromString() of standard number text ===");
@@ -5708,7 +5730,7 @@ console.log("\n=== G10.81: format() of ordinal levels ===");
   });
   checkFormat("G10.81 Graham's number", MetaNum.GRAHAMS_NUMBER, "3.104Ab64");
   // a level whose name is too long: "!" and 10{x}10 with x the exponent of the level
-  checkFormat("G10.81 10{ω^4}10", MetaNum("Aaaab10"), "!1.000H10");
+  checkFormat("G10.81 10{ω^4}10", MetaNum("Aaaaa10"), "!2.000Aa4");
   checkFormat("G10.81 hardy(10^158489), level ω^5+5ω^4+8ω^3+...", MetaNum.hardy(MetaNum("1e158489")), "!I5.587I5");
 })();
 

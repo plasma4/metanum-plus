@@ -12,7 +12,7 @@ export default MetaNum;
 export { MetaNum };
 export const Core = MetaNum.Core;
 export const createScorer = MetaNum.createScorer;
-export const createDefaultScorer = MetaNum.createDefaultScorer;
+export const createBandScorer = MetaNum.createBandScorer;
 export const createFormatter = MetaNum.createFormatter;
 export const parseNotation = MetaNum.parseNotation;
 export const toCanonicalString = MetaNum.toCanonicalString;

@@ -474,7 +474,7 @@ Object.keys(GROUPS).forEach(function (id) {
   });
 })();
 if (FLATS.length && ARGS.verbose) console.log("FLAT (equal neighbours, informational) | " + FLATS.join("; "));
-var stale = ARGS.only ? [] : Object.keys(KNOWN).filter(function (k) { return !SEEN_KNOWN[k]; });
+var stale = ARGS.only ? [] : Object.keys(KNOWN).filter(function (k) { return !SEEN_KNOWN[k] && KNOWN[k].indexOf("Node-dependent") < 0; });
 stale.forEach(function (k) { console.log("FAIL | known-failure entry matches no assertion: " + k); });
 var bad = COUNTS.fail + COUNTS.error + COUNTS.xpass + stale.length;
 console.log("GATE | PASS=" + COUNTS.pass + " FAIL=" + COUNTS.fail + " ERROR=" + COUNTS.error + " XFAIL=" + COUNTS.xfail + " XPASS=" + COUNTS.xpass + " => exit code " + (bad ? 1 : 0));

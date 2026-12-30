@@ -2868,7 +2868,7 @@
 
   // x{level}z from the definition, for a plain base x > 1 and a plain height:
   //   x{L}h = x^h for 0 <= h <= 1,  x{L}(n+h) = (x{L-1})^n (x^h).
-  // Returns a double while the value is below 1e10, a MetaNum above. Applications
+  // Returns a double while the value is a plain number (up to 2^53), a MetaNum above. Applications
   // of x{level-1} left over on a large value are a count at that level, so one pass
   // down the levels is enough. `rows` is how many such counts wait above this
   // call: past the array's capacity only the size order matters, and 10 stands
@@ -2877,7 +2877,7 @@
     for (;;) {
       if (level === 1) {
         var power = Math.pow(x, z);
-        return power < 1e10 ? power : t.pow(z);
+        return power <= MAX_SAFE_INTEGER ? power : t.pow(z);
       }
       if (rows > MetaNum.maxRows && level > MetaNum.maxCols) return MetaNum(10);
       var n = Math.max(Math.ceil(z) - 2, 0), first = z, l = level, value = null, settled = false;
@@ -2891,7 +2891,7 @@
       }
       if (settled || l === 1 || z <= 1) {
         value = Math.pow(x, z);
-        if (value >= 1e10) value = t.pow(z);
+        if (value > MAX_SAFE_INTEGER) value = t.pow(z);
       } else if (n > 0) value = plainArrow(t, x, l, z, rows + 1);
       else { level = l; continue; }
       if (n === 0) return value;
@@ -4909,6 +4909,13 @@
     return result;
   }
   var smallResults = {}, ordinalSteps = 0;
+  // n more applications of a level that is at least the highest one in v
+  function countOnTop(v, n, level) {
+    var last = v.array[v.array.length - 1];
+    if (v.array.length > 1 && last.length === level.length + 1 && last.slice(1).join() === level.join()) last[0] = Math.min(last[0] + n, MAX_SAFE_INTEGER);
+    else v.array.push([Math.min(n, MAX_SAFE_INTEGER)].concat(level));
+    return v;
+  }
   function plainOrdinalValue(t, x, level, z, rows) {
     var atLimit = [];
     for (;;) {
@@ -4921,7 +4928,7 @@
             var whole = level[0] || 0;
             if (whole < 1) {
               var product = t.arrow(whole + split.frac)(z);
-              return isNumeric(product) && product.toNumber() < 1e10 ? product.toNumber() : product;
+              return isNumeric(product) ? product.toNumber() : product;
             }
             var from = 1 + operandAt(t, x, whole + 1, z);
             z = from * Math.pow(z / from, split.frac);
@@ -4940,8 +4947,7 @@
           // what is inside has to be at least z.
           var inside = plainOrdinal(t, x, above, 2 * Math.pow(z / 2, split.frac) - 1, rows + 1);
           if (typeof inside !== "number") {
-            inside.array.push([1].concat(level));
-            return inside;
+            return countOnTop(inside, 1, level);
           }
           z = Math.max(z, inside);
           continue;
@@ -4950,9 +4956,10 @@
       if (!coeffsHaveOmegaPart(level)) {
         var finite = level[0] || 0;
         var low = finite > 0 && (finite >= MetaNum.maxCols || x < 3) ? plainArrow(t, x, finite, z, rows) : t.arrow(finite)(z);
-        return typeof low !== "number" && isNumeric(low) && low.toNumber() < 1e10 ? low.toNumber() : low;
+        return typeof low !== "number" && isNumeric(low) ? low.toNumber() : low;
       }
-      if (rows > MetaNum.maxRows + 1) return new MetaNum(10);
+      // (twice what the array holds: some of the waiting counts turn out to be for the same level)
+      if (rows > 2 * MetaNum.maxRows) return new MetaNum(10);
       // A base just above 2 with ω³ or more at a height in the thousands: it does get large, by steps too
       // small to follow (this ran for minutes)
       if (++ordinalSteps > 20000 && x > 2) return new MetaNum(10);
@@ -4989,8 +4996,7 @@
         value = up;
       }
       if (typeof value !== "number") {
-        value.array.push([Math.min(n, MAX_SAFE_INTEGER)].concat(below));
-        return value;
+        return countOnTop(value, n, below);
       }
       z = nearWhole(value);
       // x{α}2 = x{α-1}x repeats itself down to the last few levels above the limit
@@ -7740,6 +7746,34 @@
     return negateIt ? out.neg() : out;
   };
 
+  // "AbAb5": ordinal letters, the last one first, on a plain number. Null where a letter has no level here.
+  function applyLetterTokens(tokens, number) {
+    var value = new MetaNum(number);
+    for (var i = tokens.length - 1; i >= 0; i--) {
+      var name = tokens[i].token, level = [];
+      for (var j = name.length - 1; j >= 1; j--) level.push(name.charCodeAt(j) - 97);
+      level.push(name.charCodeAt(0) - 64);
+      if (level.length + 1 > MetaNum.maxCols) return null;
+      for (var times = tokens[i].rep; times > 0 && (isNumeric(value) || times === tokens[i].rep); times--) {
+        // a letter that ends in "a" has 10 for its operand: Aax = 10{x}10
+        value = isNumeric(value) && level[0] === 0 ? atLimitLevel(level, value) : Q._hyperopFromOrdinal(MetaNum.TEN, value, level);
+      }
+      if (times > 0) value = Q._applyOrdinalRows(value, level, times);
+    }
+    return value;
+  }
+  // 10{λ[x]}10
+  function atLimitLevel(level, x) {
+    var at = fsCoeffs(level, x.toNumber());
+    if (coeffsHaveFraction(at)) {
+      var split = Q._resolveFracLevel(at, 10);
+      at = split.ord;
+      at[0] = (at[0] || 0) + 1;
+      return Q._hyperopFromOrdinal(MetaNum.TEN, new MetaNum(2 * Math.pow(5, split.frac)), at);
+    }
+    return coeffsHaveOmegaPart(at) ? Q._hyperopFromOrdinal(MetaNum.TEN, MetaNum.TEN, at) : MetaNum.TEN.arrow(at[0] || 0)(10);
+  }
+
   // Text inside text ("10^10^10", "1e1e10", "F5⁻¹"); NaN for a chain so long that
   // reading it would overflow the stack.
   var textDepth = 0;
@@ -8304,7 +8338,7 @@
             cCount = parseInt(chainTokM[1], 10);
             // Levels beyond maxCols are fine: normalize converts the r0
             // overflow into finite-level ordinal rows [count, level]
-            if (cLevel < 1 || cLevel > 99) { chainOk = false; break; }
+            if (cLevel < 1 || cLevel > MAX_SAFE_INTEGER) { chainOk = false; break; }
             chainFin[cLevel] = (chainFin[cLevel] || 0) + cCount;
           }
         }
@@ -8320,9 +8354,12 @@
           var chainBase = Number(chainMatch[4]);
           if (!isNaN(chainBase) && isFinite(chainBase)) {
             x.array[0] = [chainBase];
-            for (var ckey in chainFin) {
-              x.array[0][ckey] = (x.array[0][ckey] || 0) + chainFin[ckey];
-            }
+            // levels from maxCols up are rows of their own ("8Aa999 8Aa998 ...")
+            Object.keys(chainFin).map(Number).sort(function (a, b) { return a - b; }).forEach(function (lv) {
+              if (lv < MetaNum.maxCols) x.array[0][lv] = (x.array[0][lv] || 0) + chainFin[lv];
+              else x.array.push([chainFin[lv], lv]);
+            });
+            for (var gap = 1; gap < x.array[0].length; gap++) x.array[0][gap] = x.array[0][gap] || 0;
             // compact ordinal tokens (group 1, e.g. "AaAa") -> ordinal rows,
             // same row-building logic as the oaMatch handler below
             var chainOrd = chainMatch[1] || "";
@@ -8500,10 +8537,7 @@
         var adBeta = Number(aaDeepMatch[4]);
         if (isFinite(adAlpha) && adAlpha > 0 && isFinite(adBeta)) {
           var adX = adBeta + Math.log(adAlpha / 2) / Math.log(5);
-          var adVal = Q.fromString("A" + new Array(adDepth + 1).join("a") + String(adX));
-          if (adSym) {
-            adVal.layer = (adVal.layer || 0) + ("!@#$%&~<>?".indexOf(adSym) + 1);
-          }
+          var adVal = Q.fromString(adSym + "A" + new Array(adDepth + 1).join("a") + String(adX));
           if (negateIt) adVal.sign = -1;
           return adVal;
         }
@@ -8643,6 +8677,13 @@
           while ((oaTm = oaTokenRegex.exec(oaFullPrefix)) !== null) {
             oaTokens.push({ token: oaTm[0].split("^")[0], rep: oaTm[1] ? Number(oaTm[1]) : 1 });
           }
+
+          // A letter on a plain number is an operation: "Ab5" is 10{ω+1}5. Kept as the row
+          // [1,1,1] over 5 it compared above 10{ω+1}10, whose rows are [8,0,1] over 10{10}10.
+          // (A full set of rows over 10 is what toString() writes for a truncated value: those stay rows.)
+          var oaFull = oaTokens.filter(function (t, i) { return i === 0 || t.token !== oaTokens[i - 1].token; }).length >= MetaNum.maxRows - 1;
+          var oaValue = !oaFinOps && !oaFull && x.layer === 0 && symMantVal === null ? applyLetterTokens(oaTokens, oaN) : null;
+          if (oaValue !== null) return negateIt ? oaValue.neg() : oaValue;
 
           var oaGroups = [];
           for (var ti = 0; ti < oaTokens.length; ti++) {

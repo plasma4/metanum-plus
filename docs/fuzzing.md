@@ -1,11 +1,12 @@
 # Stress testing and oddity hunting
 
-Four test layers, from fixed examples to random exploration:
+Five test layers, from fixed examples to random exploration:
 
 | Tool | What it checks | Gate? |
 |---|---|---|
 | `test_mixed.js` (`npm test`) | chosen inputs against chosen outputs (core) | yes, CI |
 | `test_plus.js`, `test_subunit.js`, `test_exact.js`, … (`npm run test:plus`) | MetaNum+ behaviour; sub-unit truth tables for both classes | yes, CI |
+| `test_display.js` (in `npm run test:plus`) | what `format()` prints for every score from 0 to 100, read back by the README's rules: no step down | yes, CI |
 | `test_properties.js` (`npm run test:properties`) | rules over ordered families (monotone, inverses, identities, round trips); see [property-tests.md](property-tests.md) | yes, with known-failure lists |
 | `test_fuzz.js` (`npm run fuzz`) | rules over *pairs* of values from different families, edge cases, core vs MetaNum+, slow calls | no, exploratory |
 
@@ -18,7 +19,7 @@ node test_fuzz.js --mode=edge              # edge | edge-random | random (defaul
 node test_fuzz.js --impl=plus              # core | plus | both (default both, plus a core-vs-plus diff)
 node test_fuzz.js --only=sub               # properties whose id contains "sub"
 node test_fuzz.js --known=none             # ignore fuzz.known.json and show everything
-npm run fuzz:scorer                        # the default scorer: monotone, jumps, flat runs, inverse
+npm run fuzz:scorer                        # the band scorer: monotone, jumps, flat runs, inverse
 node test_fuzz.js --mode=order             # a larger score or height never gives a smaller value
 node test_fuzz.js --mode=format            # letter text reads back by the README's rule
 node test_fuzz.js --oracle --ms=20000      # order of arrow values against ExpantaNum
@@ -75,7 +76,7 @@ speed up without losing accuracy.
    stay clean.
 5. **Grow the generators, not just the seed count.** A new family or edge value finds more than ten
    more seeds of the same families. Families still missing: `megote` and above, layers (`1ε` towers via
-   the API), `hardy`, fractional arrow levels, non-integer bases, and values built by chains of
+   the API), fractional arrow levels, non-integer bases, and values built by chains of
    operations (results of results).
 
 ### When to use a group of agents

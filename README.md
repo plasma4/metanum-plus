@@ -117,7 +117,7 @@ For the browser, there are single-file builds in `dist/` (rebuild them with `npm
 ```js
 import MetaNum, {
   createFormatter,
-  createDefaultScorer,
+  createBandScorer,
   formatHierarchy,
   parseHierarchy,
   megaLog,

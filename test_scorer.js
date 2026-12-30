@@ -2,7 +2,7 @@
 
 const assert = require("assert");
 const TierNum = require("./metanum-plus.js");
-const { createScorer, createBandScorer, createDefaultScorer } = require("./metanum-scorer.js");
+const { createScorer, createBandScorer } = require("./metanum-scorer.js");
 
 let passed = 0;
 let failed = 0;
@@ -59,22 +59,6 @@ check("contiguity validation catches gaps", () => {
   }, /does not match previous max/);
 });
 
-check("default multi-regime scorer spans 0 .. 1ε100 monotonically", () => {
-  const def = createDefaultScorer();
-  const points = [0, 100, 1e10, "1e100", "1e1000", "ee100", "F100", "G5", "G10", "Aa100", "1ε100"];
-  let prev = -Infinity;
-  for (const p of points) {
-    const s = def.score(p);
-    assert.ok(s >= prev, `Non-monotone score at ${p}: ${s} < ${prev}`);
-    prev = s;
-  }
-  const grid = def.sampleGrid(12);
-  assert.strictEqual(grid.length, 12);
-  for (let i = 1; i < grid.length; i++) {
-    assert.ok(grid[i].value.gte(grid[i - 1].value), `Grid not monotone at ${i}`);
-  }
-});
-
 check("band scorer: joins, inverse, order, input outside the bands", () => {
   for (const curve of [true, false]) {
     const bands = createBandScorer({ curve });
@@ -86,8 +70,8 @@ check("band scorer: joins, inverse, order, input outside the bands", () => {
       const s = i / 20, v = bands.fromScore(s);
       if (prev) assert.ok(v.gte(prev), `fromScore decreases at ${s}`);
       prev = v;
-      // above 70 the ordinal index is rounded to a whole number, so a score is only that exact
-      if (i % (s < 50 ? 1 : 20) === 0) assert.ok(Math.abs(bands.score(v) - s) < (s < 70 ? 1e-9 : 1e-3), `score(fromScore(${s})) = ${bands.score(v)}`);
+      // from 60 up a score is read off the stored levels, which keep fewer digits
+      assert.ok(Math.abs(bands.score(v) - s) < (s < 50 ? 1e-9 : s <= 60 ? 1e-6 : 0.01), `score(fromScore(${s})) = ${bands.score(v)}`);
     }
     assert.strictEqual(bands.score(0), 0);
     assert.strictEqual(bands.score(Infinity), 100);

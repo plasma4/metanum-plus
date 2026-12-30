@@ -595,8 +595,29 @@ function letterArgument(A, rows, r0, finiteRows) {
 function levelIndex(rows, r0, finiteRows, digits) {
     let B = rows[0].A, h = letterArgument([(B[0] || 0) + 1].concat(B.slice(1)), rows, r0, finiteRows)
     let index = Math.min(1, Math.log(Math.max(h, 2) / 2) / Math.log(5))
-    for (let i = 0; i < Math.min(digits, B.length); i++) index += B[i] * Math.pow(10, i)
+    let from = Math.min(digits, B.length)
+    // 10{ω+10}10 is 10{ω2}10, and up to ω+25 and beyond the levels stay below 10{ω2+1}3: just past ω2
+    for (let i = from - 1; i >= 0; i--) {
+        if (B[i] < 10 || i === B.length - 1) continue
+        let over = B[i] - 10
+        for (let k = i - 1; k >= 0; k--) over += B[k] / Math.pow(10, i - k)
+        index = Math.pow(10, i + 1) + 0.01 * over / (over + 100)
+        for (let k = i + 1; k < from; k++) index += B[k] * Math.pow(10, k)
+        return index
+    }
+    for (let i = 0; i < from; i++) index += B[i] * Math.pow(10, i)
     return index
+}
+
+// Where a value from 10{ω}10 up stands: { layer, index } with the value 10{α}10, α = ω^ω^…^(index read with
+// ω for 10) and `layer` ω's on top. Null below that. (For scores and other scales.)
+function ordinalPosition(num) {
+    if (num.sign !== 1 || num.isNaN() || num.isInfinite()) return null
+    let finiteRows = num.array.slice(1).filter(r => r.length === 2)
+    let rows = num.array.slice(1).filter(r => r.length > 2).map(r => ({ n: r[0], A: r.slice(1) })).reverse()
+    if (rows.length > 0) return { layer: num.layer, index: levelIndex(rows, num.array[0], finiteRows, Infinity) }
+    if (num.layer === 0) return null
+    return { layer: num.layer, index: finiteLevel(num.array[0], finiteRows) }
 }
 
 function levelLetter(A) {
@@ -2303,5 +2324,5 @@ function formatSmall(num, precision=2) {
 // ─── Exports ─────────────────────────────────────────────────────
 
 if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { format, formatFull, formatWhole, formatSmall, formatSingleLetterType, metaPolarize, letterName, symbolName, getOrdinalLetter, formatR0AsChain, FORMAT_OPTIONS, polarizeFiniteChain, gammaArgOf, formatGammaBinary }
+    module.exports = { format, formatFull, formatWhole, formatSmall, formatSingleLetterType, metaPolarize, letterName, symbolName, getOrdinalLetter, formatR0AsChain, FORMAT_OPTIONS, polarizeFiniteChain, gammaArgOf, formatGammaBinary, ordinalPosition }
 }

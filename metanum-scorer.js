@@ -6,16 +6,8 @@
  * continuous, strictly monotone Float64 score, with optional inverse
  * `fromScore(s)` for uniform regime sampling and game-balance curves.
  *
- * KNOWN ISSUES (2026-12-14, rewrite planned; details, target curve and acceptance
- * checks in docs/scorer.md; measure with `npm run fuzz:scorer`):
- * createScorer itself is sound. createDefaultScorer's curve is not, from F100 up:
- *   - G segment: func reads the integer array[0][2], so 10^^^h is a staircase
- *     (386 of 400 steps flat) and G10 .. ~J10 all score 35;
- *   - ordinal segment: piecewise constants; Aa100 (38.75) outscores 1ε1 (37.25)
- *     although Aa100 < 1ε1 (a monotonicity break);
- *   - invFunc of both rounds or returns fixed points, so score(fromScore(s)) is up
- *     to 6.9 points off;
- *   - segments are scaled independently, so the score's growth rate kinks at joins.
+ * createBandScorer() is the ready-made scale: every value from 1 to the largest layer, on 0 to 100.
+ * createScorer(segments) builds one from your own ranges. See docs/scorer.md.
  */
 (function (globalScope) {
   "use strict";
@@ -202,96 +194,7 @@
     };
   }
 
-  /**
-   * Default multi-regime scorer spanning 0 -> 1e10 -> 1e1000 -> F100 -> G10 -> 1ε100.
-   * The last two segments are known to be broken (see the header and docs/scorer.md);
-   * the first three are monotone with exact inverses.
-   */
-  function createDefaultScorer() {
-    var LOG_10 = Math.LN10;
-    function slogNum(t) {
-      return t.toMetaNum().slog().toNumber();
-    }
-    return createScorer([
-      {
-        label: "plain [0, 1e10]",
-        min: 0,
-        max: 1e10,
-        weight: 10,
-        func: function (x) {
-          return Math.log10(x.toNumber() + 1);
-        },
-        invFunc: function (u) {
-          return TierNum.from(Math.pow(10, u * Math.log10(1e10 + 1)) - 1);
-        }
-      },
-      {
-        label: "E-level [1e10, 1e1000]",
-        min: 1e10,
-        max: "1e1000",
-        weight: 10,
-        func: function (x) {
-          return Math.log10(x.log10().toNumber());
-        },
-        invFunc: function (u) {
-          var exp = Math.pow(10, 1 + u * 2); // 10^1 .. 10^3
-          return TierNum.fromComponents(1, 1, exp);
-        }
-      },
-      {
-        label: "EE/F-level [1e1000, F100]",
-        min: "1e1000",
-        max: "F100",
-        weight: 10,
-        func: function (x) {
-          return Math.log10(slogNum(x) + 1);
-        },
-        invFunc: function (u) {
-          // slog(1e1000) ≈ 2.477, slog(F100) = 100
-          var sMin = Math.log10(slogNum(TierNum.from("1e1000")) + 1);
-          var sMax = Math.log10(101);
-          var h = Math.pow(10, sMin + u * (sMax - sMin)) - 1;
-          return TierNum.from(10).tetrate(h);
-        }
-      },
-      {
-        label: "G-level [F100, G10]",
-        min: "F100",
-        max: "G10",
-        weight: 5,
-        func: function (x) {
-          var m = x.toMetaNum();
-          if (m.array[0].length <= 2) return 2; // F-level anchor
-          return 2 + (m.array[0][2] || 0);
-        },
-        invFunc: function (u) {
-          if (u <= 0) return TierNum.from("F100");
-          var h = 2 + u * 8;
-          return TierNum.from(10).arrow(3)(Math.round(h));
-        }
-      },
-      {
-        label: "ordinal [G10, 1ε100]",
-        min: "G10",
-        max: "1ε100",
-        weight: 5,
-        func: function (x) {
-          var m = x.toMetaNum();
-          if (m.layer > 0) return 10 + Math.log10(m.layer + 1);
-          if (m.array.length > 1) return 5 + Math.min(4.9, m.array.length * 0.2);
-          return 0;
-        },
-        invFunc: function (u) {
-          if (u < 0.35) return TierNum.from(MetaNum.GRAHAMS_NUMBER);
-          if (u < 0.7) return TierNum.from("Aa100");
-          var lyr = Math.max(1, Math.round(Math.pow(10, (u - 0.7) / 0.3 * 2)));
-          return TierNum.from("1ε" + lyr);
-        }
-      }
-    ], { checkMonotonicity: false });
-  }
-
-  // ── Band scorer (proposal, docs/scorer.md) ─────────────────────────────────
+  // ── Band scorer (docs/scorer.md) ───────────────────────────────────────────
   // Ten points per band, 0 to 100, and 100 is the largest value MetaNum can hold.
   // Every score is a value: fromScore(23.7) works for any fraction. Each band has a
   // coordinate that would be called steady progress there:
@@ -301,12 +204,10 @@
   //   30..40           .. 10{10}10    arrow level:         L(x)
   //   40..50   N10     .. 10{1e10}10  digits of level:     log10 L(x)
   //   50..60           .. 10{w+1}10   nesting of 10{w}y:   n + score(y), x = Aa^n(y)
-  //   60..70           .. 10{w^2}10   ordinal level:       log10 e,      x = hardy(10^e)
-  //   70..80           .. 10{w^w}10   ordinal level:       log10 e
-  //   80..90                          height of the ordinal tower w^w^...: slog n, x = hardy(n)
+  //   60..70           .. 10{w^2}10   ordinal level:       log10 of the level, w read as 10
+  //   70..80           .. 10{w^w}10   ordinal level:       the same
+  //   80..90                          height of the ordinal tower w^w^...
   //   90..100          .. the limit   digits of that height
-  // hardy(n) reads the digits of n as an ordinal (10^k is w^k, and the exponents too),
-  // so from 60 up one plain index covers every ordinal level. It never decreases.
   var LN5 = Math.log(5);
 
   // 10^^h = x for a plain x >= 1
@@ -334,20 +235,31 @@
   }
 
   function aa(y) { return MetaNum.Core(10).aperiote(y); }           // 10{w}y = 10{y}10
-  // hardy(10^e). Digits after the first few no longer matter once e is large.
-  function hardyPower(e) {
-    if (e > 1e4) e = Math.round(e);
-    return MetaNum.Core.hardy(MetaNum.Core(10).pow(e));
-  }
-  // hardy(10^^h): one more 10^ on the index is one more layer on the value
-  function hardyTower(h) {
-    var layers = Math.max(0, Math.floor(h) - 2);
-    var x = hardyPower(Math.pow(10, Math.pow(10, h - Math.floor(h))));
-    // hardy(10^10) itself is 10{9}11, just below the 10{10}10 = 10{w}10 that starts a layer
-    var start = MetaNum.Core(10).arrow(10)(10);
-    if (x.lt(start)) x = start;
-    x.layer += layers;
+  var ordinalPosition = typeof module !== "undefined" && module.exports
+    ? require("./format-metanum.js").ordinalPosition : globalScope.ordinalPosition;
+
+  // 10{a}10 for a level given as a number, with 10 read as w: 234.5 is w^2*2 + w*3 + 4.5
+  function atLevel(index, layer) {
+    var whole = Math.floor(index), digits = String(whole).split("").map(Number).reverse();
+    digits[0]++;                                       // 10{a+f}10 = 10{a+1}(2 * 5^f)
+    var y = 2 * Math.pow(5, index - whole);
+    var x = digits.length > 1 ? MetaNum.Core._hyperopFromOrdinal(MetaNum.Core(10), MetaNum.Core(y), digits)
+      : MetaNum.Core(10).arrow(digits[0])(y);
+    x.layer += layer || 0;
     return x;
+  }
+  // The height of the tower of w's: a layer is one more 10^ on the index, so it is layer + slog(index)
+  function towerOf(x) {
+    var at = ordinalPosition(x.toCore());
+    return at === null ? NaN : at.layer + plainSlog(Math.max(at.index, 10));
+  }
+  function fromTower(h) {
+    var layers = Math.max(0, Math.floor(h) - 1);
+    return atLevel(Math.pow(10, Math.pow(10, h - 1 - layers)), Math.min(layers, TOP));
+  }
+  function indexDigits(x) {
+    var at = ordinalPosition(x.toCore());
+    return at === null ? NaN : Math.log10(at.index);
   }
   var TOP = 9007199254740991;               // the largest layer
 
@@ -366,7 +278,7 @@
     { label: "digits of the level", max: null, from: 1, to: 10,
       func: function (x) { return Math.log10(levelOf(x)); },
       inverse: function (c) { return fromLevel(Math.pow(10, c)); } },
-    // From here on score() searches: these values have no closed form to invert.
+    // score() searches this band: the values have no closed form to invert.
     { label: "nesting of 10{w}y", from: 1, to: null,
       inverse: function (c, bands) {
         // y runs over scores 10 to 50. Only the last 3% of a step go to 40 to 50 (y = 10{L}10 with
@@ -376,10 +288,11 @@
         while (n-- > 0) y = aa(y);
         return y;
       } },
-    { label: "ordinal level up to w^2", from: Math.log10(11), to: 2, inverse: function (c) { return hardyPower(Math.pow(10, c)); } },
-    { label: "ordinal level up to w^w", from: 2, to: 10, inverse: function (c) { return hardyPower(Math.pow(10, c)); } },
-    { label: "height of the ordinal tower", from: 3, to: 10, inverse: hardyTower },
-    { label: "digits of that height", from: 1, to: Math.log10(TOP), inverse: function (c) { return hardyTower(Math.min(Math.pow(10, c), TOP)); } }
+    { label: "ordinal level up to w^2", from: Math.log10(11), to: 2, func: indexDigits, inverse: function (c) { return atLevel(Math.pow(10, c)); } },
+    { label: "ordinal level up to w^w", from: 2, to: 10, func: indexDigits, inverse: function (c) { return atLevel(Math.pow(10, c)); } },
+    { label: "height of the ordinal tower", from: 2, to: 10, func: towerOf, inverse: fromTower },
+    { label: "digits of that height", from: 1, to: Math.log10(TOP), func: function (x) { return Math.log10(towerOf(x)); },
+      inverse: function (c) { return fromTower(Math.min(Math.pow(10, c), TOP + 1)); } }
   ];
   // Growth of band i's coordinate per unit of band i-1's, just above their join
   var JOIN = [null,
@@ -417,7 +330,7 @@
       return lo;
     }
     bands[4].max = valueAt(bands[4], 1);
-    // band 5 ends where band 6 starts, at hardy(1e11), just above 10{w+1}10
+    // band 5 ends where band 6 starts, at 10{w+1}10
     bands[5].max = valueAt(bands[6], 0);
     bands[5].from = 0; bands[5].to = 16;
     var joined = 16 * search(function (u) { return u === 0 || 16 * u < 1 || valueAt(bands[5], u).lte(bands[5].max); });
@@ -448,15 +361,12 @@
 
   var api = {
     createScorer: createScorer,
-    createBandScorer: createBandScorer,
-    createDefaultScorer: createDefaultScorer
+    createBandScorer: createBandScorer
   };
 
   MetaNum.createScorer = createScorer;
   MetaNum.createBandScorer = createBandScorer;
-  MetaNum.createDefaultScorer = createDefaultScorer;
   TierNum.createScorer = createScorer;
-  TierNum.createDefaultScorer = createDefaultScorer;
 
   if (typeof module !== "undefined" && module.exports) {
     module.exports = api;

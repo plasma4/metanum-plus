@@ -5,7 +5,7 @@
 //   node test_fuzz.js --mode=edge        only one pairing (edge | edge-random | random)
 //   node test_fuzz.js --impl=core        only one implementation (core | plus | both, default both)
 //   node test_fuzz.js --only=div         properties whose id contains "div"
-//   node test_fuzz.js --scorer           check the default scorer instead (monotone, no jumps, inverse)
+//   node test_fuzz.js --scorer           check the band scorer instead (monotone, no jumps, inverse)
 //   node test_fuzz.js --oracle           arrow values against ExpantaNum instead, --ms=20000 per run
 //   node test_fuzz.js --examples=5       examples printed per failure signature (default 2)
 //
@@ -397,8 +397,8 @@ function oracle() {
 
 // ───────────────────────── scorer mode ─────────────────────────
 function scorerMode() {
-  var def = require(path.join(__dirname, "metanum-scorer.js")).createDefaultScorer();
-  var MAX_JUMP = Number(ARGS["max-jump"] || 0.25);
+  var def = require(path.join(__dirname, "metanum-scorer.js")).createBandScorer();
+  var MAX_JUMP = Number(ARGS["max-jump"] || 1);       // the ladders have 200 to 400 steps over up to 90 points
   // Dense ladders: a jump is a score step larger than MAX_JUMP between neighbouring ladder points;
   // a flat run is a stretch where the value rises and the score does not.
   var ladders = {
@@ -407,6 +407,7 @@ function scorerMode() {
     "tetr 10^^h, h 2..100": { n: 400, make: function (t) { return T10().tetr(2 + 98 * t); } },
     "pent 10^^^h, h 2..10": { n: 400, make: function (t) { return T10().arrow(3)(2 + 8 * t); } },
     "levels 10{k}10, k 3..30": { n: 400, make: function (t) { return T10().arrow(3 + 27 * t)(10); } },
+    "ordinal 10{w+1}y, y 2..30": { n: 200, make: function (t) { return T10().expande(2 + 28 * t); } },
     "ordinal epsilonate(y), y 2..100": { n: 200, make: function (t) { return T10().epsilonate(2 + 98 * t); } }
   };
   Object.keys(ladders).forEach(function (name) {
@@ -446,7 +447,7 @@ function scorerMode() {
   }
 }
 function segmentOf(def, s) {
-  for (var i = 0; i < def.segments.length; i++) if (s <= def.segments[i].scoreEnd) return def.segments[i].label;
+  for (var i = 0; i < def.bands.length; i++) if (s <= 10 * (i + 1)) return def.bands[i].label;
   return "end";
 }
 

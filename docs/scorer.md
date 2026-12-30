@@ -1,16 +1,13 @@
-# Number scoring (`metanum-scorer.js`): status and rewrite plan
+# Number scoring (`metanum-scorer.js`)
 
 `createScorer(segments)` maps values onto a Float64 score: each segment is a value range, a local
-coordinate `func(x)`, and a score width (`weight`). `createDefaultScorer()` is one such curve from 0 to
-`1ε100`. The generic `createScorer` machinery is sound. **The default curve is not**, and is due for a
-rewrite (planned for mid-December 2026). This page records what is wrong, what the new curve should
-do, and how to check it.
+coordinate `func(x)`, and a score width (`weight`). `createBandScorer()` is the ready-made curve, from 1 to the
+largest value MetaNum can hold. The older `createDefaultScorer()` (0 to `1ε100`) was removed on 2026-12-30: larger
+values could score lower, whole stretches were flat, and its inverse was up to 6.9 points off.
 
-## Status (2026-12-30): `createBandScorer`, for review
+## `createBandScorer`
 
-`createBandScorer()` implements the target curve below and continues it to the largest value MetaNum can
-hold; `tools/score-demo/index.html` shows it. Tests: `test_scorer.js`. `createDefaultScorer()` is unchanged
-until the bands are agreed.
+`tools/score-demo/index.html` shows it. Tests: `test_scorer.js`, and `test_display.js` for the text at every score.
 
 ```js
 const bands = MetaNum.createBandScorer();
@@ -27,14 +24,16 @@ bands.fromScore(100);         // the largest layer
 | 30–40 | F1e10 to N10 = `10{10}10` | arrow level: `L(x)` below |
 | 40–50 | N10 to `10{1e10}10` | digits of the level: `log10 L(x)` |
 | 50–60 | to about `10{ω+1}10` | how often `10{ω}y` is nested: x = Aa(Aa(…y)), y from the bands before |
-| 60–70 | to about `10{ω²}10` | ordinal level: `log10 e` for x = `hardy(10^e)` |
+| 60–70 | to about `10{ω²}10` | ordinal level read with ω = 10: `log10 N` for x = `10{N}10`, N from 11 to 100 |
 | 70–80 | to about `10{ω^ω}10` | ordinal level, as before |
-| 80–90 | to a tower of 9 ω | height of the ordinal tower: `slog n` for x = `hardy(n)` |
+| 80–90 | to a tower of 9 ω | height of the ordinal tower: `slog N` |
 | 90–100 | to `ε9.007e15` | digits of that height |
 
-- Above 60 the scale is Hardy-hierarchy style, not Hyper-E: `hardy(n)` reads the digits of `n` as an ordinal
-  (`10^k` is `ω^k`), so one ordinary number indexes every ordinal level, and `10^n` is one more layer. It never
-  decreased in the ranges scanned. Hyper-E past `#` needs a separate extension for each ordinal level.
+- Above 60 the coordinate is the level itself, read with ω = 10 (`ω·3 + 4.5` is 34.5, `ω²` is 100), so one
+  ordinary number indexes every ordinal level and fractions move the value. Until 2026-12-30 it went through
+  `hardy(n)`, which reads whole digits: the 70s moved in whole-number steps.
+- In the 50s each nesting starts with the values below `10{1e10}10`, which the score 0–50 already covers. They get
+  3% of each step; without that the text ran through every notation again at 50, 51.3, 52.6 and so on.
 - Values up to 1 score 0. From 50 up `score()` searches, about 10 ms; below that it takes microseconds.
 - **Straight by default.** `{ curve: true }` makes the rate equal on both sides of the first four joins, but the
   average rates differ by factors of 23 to 400, so each band then starts at three times its average rate and
@@ -43,21 +42,6 @@ bands.fromScore(100);         // the largest layer
 - The same scale is the fuzzer's value generator: a random score is a random value, and all sizes are equally
   likely. About 80% of the values from scores 0 to 50 have a fraction in their first entry, and 96% above.
   See [fuzzing.md](fuzzing.md).
-
-## Measured defects of the default curve
-
-From `npm run fuzz:scorer` (`node test_fuzz.js --scorer --seed=7 --n=800`, 2026-12-14):
-
-| Defect | Where | Measured |
-|---|---|---|
-| **Decreases** (larger value, smaller score) | `Aa100` scores 38.75, `1ε1` scores 37.25, although `Aa100 < 1ε1`; 10{k}10 for k ≈ 21..30 | 40 decreases on the 10{k}10 ladder, 70 out-of-order pairs among random values |
-| **Flat runs** (value rises, score does not) | G segment: `func` reads the integer `array[0][2]`, so 10↑↑↑h is a staircase; everything from G10 to about J10 scores exactly 35 | 386 of 400 steps flat on 10↑↑↑h (h 2..10); 317 of 400 on 10{k}10 |
-| **Jumps** | 10↑↑h (h 2..100): 6.2 points in one step; 10↑↑↑h: 1.5; 10{k}10: 2.25 | a 0.25 limit is exceeded on 4 of 6 ladders |
-| **Inverse off** | `score(fromScore(s))` in the G and ordinal segments: `invFunc` rounds the height and returns fixed points (`GRAHAMS_NUMBER`, `Aa100`) | up to 6.9 points off in a 5-point segment |
-| **Kinks** | each segment is scaled on its own, so the rate of score gain changes abruptly at 1e10, 1e1000, F100, G10 | visible as slope ratios far from 1 across joins |
-
-The first three segments (0..1e10, 1e10..1e1000, 1e1000..F100) are monotone with exact inverses. The
-problems are from F100 up.
 
 ## What "continuity" means here
 
@@ -69,18 +53,7 @@ problems are from F100 up.
    boundaries. A value growing at a steady pace in its natural coordinate should not suddenly speed up
    or stall on screen.
 
-## Target curve (first sketch, 2026-12-14)
-
-| Value range | Score | Natural coordinate |
-|---|---|---|
-| 1 → 1e10 | 0 → 10 | `log10 x` (one point per digit) |
-| 1e10 → F10 (10↑↑10) | 10 → 20 | super-logarithm `slog x` (2 → 10) |
-| F10 → F1e10 (10↑↑1e10) | 20 → 30 | `log10(slog x)` (1 → 10) |
-| F1e10 → N10 (10{10}10) | 30 → 40 | arrow level plus height (below) |
-| above N10 | to be decided | level, then ordinal coordinates |
-
-Open choice: "nine letters after F" would be O10 = 10{11}10. N10 = 10{10}10 is eight letters after F.
-Values below 1 (sub-unit, 0) need a rule too, e.g. score 0, or negative scores mirroring `log10`.
+## Coordinates
 
 ### A coordinate that works for every arrow level
 
@@ -101,31 +74,11 @@ carries the same coordinate through the ordinal levels below ω² as the letters
 against 42 published values. See [notation-builder.md](notation-builder.md) and the "Notation" section
 of [roadmap.md](roadmap.md).
 
-### Smoothing the rate (the "curve")
-
-Linear maps from each region's coordinate to its score range are continuous but have kinks: the slope
-jumps at 1e10, F10, F1e10. Two ways to curve it:
-
-- **One global coordinate, then a monotone spline.** Build `G(x)` from the coordinates above so it is
-  continuous and increasing everywhere (for example `G = log10 x` up to 1e10, then `10 + slog`-based,
-  then `L`-based). Then map `G` to the score with a monotone cubic (PCHIP, Fritsch–Carlson) through the
-  knots in the table. PCHIP is monotone by construction and has a continuous slope at the knots. Any
-  kink left *inside* `G` at a region boundary gets a knot placed on it, so the spline can absorb it.
-- **Blend windows.** Keep the per-region formulas and cross-fade neighbours over a short window with a
-  smoothstep weight. This is simpler, but it is monotone only if the two formulas are close inside the
-  window, so check it numerically.
-
-Either way, the inverse `fromScore` must be exact (spline inverse by bisection or closed form, then
-`G⁻¹`), because `sampleGrid` and game-balance curves depend on it.
-
 ## Acceptance checks
 
-`npm run fuzz:scorer` must report no failures for the new default curve:
-
-- `scorer.monotone` (dense ladders) and `scorer.monotone.random` (random values sorted by `cmp`): no decreases;
-- `scorer.jump`: no ladder step above `--max-jump` (default 0.25 points);
-- `scorer.flat`: under 5% of ladder steps flat;
-- `scorer.inverse`: `|score(fromScore(s)) − s| ≤ 1e-6` over the whole range.
-
-Add a ladder there for every new region (the `ladders` table in `scorerMode`). Add a slope check
-across each knot once the curve exists (for example, the ratio of mean slopes on either side within 1.5×).
+- `test_display.js` (gate): the text at every score from 0 to 100, read back by the README's rules, never steps down.
+  `node test_display.js 50 60 0.001` checks a finer stretch and `--list` prints the texts.
+- `test_scorer.js` (gate): no decrease and no tie from 0 to 100, and `score(fromScore(s))` close to `s`.
+- `npm run fuzz:scorer` (exploratory): ladders of values. It still reports flat stretches where MetaNum itself stores
+  neighbouring heights as one value (`epsilonate` with a fraction) and where a band covers a ladder in one step
+  (Ab10 to Ab30 all score 60.000).

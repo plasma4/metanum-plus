@@ -60,11 +60,12 @@ checked by the tests and against ExpantaNum (no pair ordered the other way round
 
 Issue #102 asks for required CI on `main` and offers `toExactString()`.
 
-Re-run on this code, still wrong in both libraries: E10, E15–E17, E19, T4, T7–T9, T12, W2, W3, W8, W10, W12–W14,
-O1, O3–O5, O7–O9, O12. Core only: E13, E14, T6, K02 (2.5.megote(3) overflows the stack), `ee-5`, finding 8.
+Fixed in MetaNum+ after that, on the same day, and to be carried upstream: E10, E13–E17, E19, T4, T6–T8, T12, W2, W3,
+W8, W10, W12–W14, O1, O3–O10, O12, K01, K02, `(e^7)1234`, letters above Z in `format()`, letters read in the order
+they are written (`FG10` is F(G10); it was read as G(F10)), and names over 10 letters.
 
-Left open on purpose: `format(x, precision)` ignoring its precision (T9; the user put it on hold), and `18ε3`
-printing garbled letters (T12; it needs a notation decision).
+Left open on purpose: `format(x, precision)` ignoring its precision (T9; the user put it on hold), `ee-5` (#78), and
+lossy core `toString()` for arrow levels past 20 (#102). Bases between 2 and 2.2 still have a few order errors at ordinal levels.
 
 ### Filed 2026-12-17
 

@@ -3,7 +3,7 @@
 /**
  * MetaNum+ Regime-Scored Test, Precision & Performance Matrix Generator.
  *
- * Uses `createDefaultScorer()` to label and sample across all value regimes
+ * Uses `createBandScorer()` to label and sample across all value regimes
  * (sub-unit -> plain -> E -> EE -> F -> G -> ordinal/epsilon), then measures:
  *   1. Latency (ns/op) & Speedup (TierNum vs MetaNum) across operand pairs
  *   2. Allocation / GC pressure (bytes/op)
@@ -24,7 +24,7 @@ const { createFormatter } = require("./metanum-format.js");
 const { megaLog, megaRoot, megaLevel } = TierNum;
 const { formatHierarchy, parseHierarchy } = require("./metanum-ordinals.js");
 const MetaNum = CoreMetaNum;
-const { createDefaultScorer } = require("./metanum-scorer.js");
+const { createBandScorer } = require("./metanum-scorer.js");
 
 const outIdx = process.argv.indexOf("--out");
 const outPath =
@@ -32,7 +32,7 @@ const outPath =
     ? path.resolve(process.argv[outIdx + 1])
     : path.resolve(__dirname, "perf-matrix-report.html");
 
-const scorer = createDefaultScorer();
+const scorer = createBandScorer();
 
 // 16 canonical regime points spanning tiny reciprocals (1/F100) through ε0
 const REGIMES = [

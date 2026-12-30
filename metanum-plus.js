@@ -1294,7 +1294,11 @@
     cube(y) { return y === undefined ? this.pow(3) : this.cuboiter(y); }
     sqrt() { return this.pow(0.5); }
     squareRoot() { return this.sqrt(); }
-    cbrt() { return this.sign < 0 ? this.abs().pow(1 / 3).neg() : this.pow(1 / 3); }
+    cbrt() {
+      if (this.sign < 0) return this.abs().cbrt().neg();
+      var root = this.pow(1 / 3), whole = Math.round(root.toNumber());
+      return whole > 0 && whole < 208065 && this.eq(whole * whole * whole) ? new MetaNum(whole) : root;
+    }
     cubeRoot() { return this.cbrt(); }
     root(other) {
       var o = coerce(other);
@@ -1473,7 +1477,7 @@
       return toCore(this).toJSON();
     }
 
-    // ── Guarded hyperop overrides (resolving K01, K02, K04, K05 in MetaNum+) ──
+    // ── Guarded hyperop overrides (resolving K04 and K05 in MetaNum+) ──
     arrow(arrows) {
       var self = this;
       var lev = coerce(arrows);
@@ -1544,25 +1548,12 @@
     expande(y) {
       var oy = coerce(y);
       if (this.eq(1) && !oy.isNaN() && !oy.isNegative()) return T_ONE;
-      var raw = fromCore(toCore(this).expande(toCoreArg(oy)));
-      // K01 guard: upstream expande(4, 2.5) collapses to 10; fall back to successor iteration
-      if (this.gt(2) && oy.gt(1) && !oy.isInteger() && raw.lte(10)) {
-        var m = Math.floor(oy.toNumber());
-        var f = oy.toNumber() - m;
-        var acc = this.pow(f);
-        for (var i = 0; i < Math.min(m, 10); i++) acc = this.aperiote(acc);
-        return acc;
-      }
-      return raw;
+      return fromCore(toCore(this).expande(toCoreArg(oy)));
     }
 
     megote(y) {
       var oy = coerce(y);
       if (this.eq(1) && !oy.isNaN() && !oy.isNegative()) return T_ONE;
-      // K02 guard: fractional base in (2, 3) overflows call stack in upstream _hyperopFromOrdinalRaw
-      if (!this.isInteger() && this.gt(2) && this.lt(3) && !oy.eq(1)) {
-        return fromCore(toCore(this.ceil()).megote(toCoreArg(oy)));
-      }
       return fromCore(toCore(this).megote(toCoreArg(oy)));
     }
 
@@ -1751,7 +1742,9 @@
   var ITERATED_LOG_LOOP_MAX = 100;
   function iteratedLog(x, base, times) {
     var n = plainNumber(times);
-    if (isNaN(n) || x.isNaN()) return T_NAN;
+    if (x.isNaN() || isNaN(n) && coerce(times).isNaN()) return T_NAN;
+    // a count past the doubles
+    if (isNaN(n)) return fromCore(toCore(x).iteratedlog(isBaseTen(base) ? 10 : toCoreArg(coerce(base)), toCoreArg(coerce(times))));
     if (n < 0) return T_POS_INF; // as in the core
     if (n === 0) return x;
     var ten = isBaseTen(base);
