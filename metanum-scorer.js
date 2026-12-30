@@ -321,7 +321,7 @@
     var level = c.level, h = c.height;
     while (h < 2 && level > 1) { h = Math.pow(10, h - 1); level--; }
     if (h > 10) {                         // 10{l}h = 10{l+1}(1 + z) with 10{l+1}z = h
-      var z = level === 1 ? Math.log10(h) : plainSlog(h);
+      var z = plainSlog(h);
       for (var i = 3; i <= level + 1 && i < 60; i++) z = 1 + Math.log10(z);
       h = 1 + z;
       level++;
@@ -343,6 +343,9 @@
   function hardyTower(h) {
     var layers = Math.max(0, Math.floor(h) - 2);
     var x = hardyPower(Math.pow(10, Math.pow(10, h - Math.floor(h))));
+    // hardy(10^10) itself is 10{9}11, just below the 10{10}10 = 10{w}10 that starts a layer
+    var start = MetaNum.Core(10).arrow(10)(10);
+    if (x.lt(start)) x = start;
     x.layer += layers;
     return x;
   }
@@ -366,7 +369,10 @@
     // From here on score() searches: these values have no closed form to invert.
     { label: "nesting of 10{w}y", from: 1, to: null,
       inverse: function (c, bands) {
-        var n = Math.floor(c), y = bands.fromScore(10 + 40 * (c - n)).toCore();
+        // y runs over scores 10 to 50. Only the last 3% of a step go to 40 to 50 (y = 10{L}10 with
+        // L from 10 to 1e10): one letter up, those are all the same argument.
+        var n = Math.floor(c), g = c - n;
+        var y = bands.fromScore(g < 0.97 ? 10 + 30 * g / 0.97 : 40 + 10 * (g - 0.97) / 0.03).toCore();
         while (n-- > 0) y = aa(y);
         return y;
       } },
