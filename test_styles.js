@@ -57,6 +57,61 @@ is("gradual letters", ["F12345.5", "F1234567.5"].map((v) => text(v, { gradualDec
 is("one more digit", text("9.9996e9999", { mantissa: false }), "e10,000.00");
 { const log = console.log; console.log = () => {}; try { require("./examples/formatter.js"); checks++; } finally { console.log = log; } } // throws where a text differs
 
+// 2c. The complete configs in README are the defaults
+const blocks = require("fs").readFileSync(__dirname + "/README.md", "utf8").match(/```js\n[^]*?```/g).map((b) => b.slice(6, -3));
+const config = (name) => {
+  const block = blocks.find((b) => b.includes("const " + name + " = MetaNum.createFormatter("));
+  return new Function("MetaNum", block + "\nreturn " + name + ";")(M);
+};
+const spelled = config("defaults"), letterSpelled = config("letters"), plain = M.createFormatter();
+const wide = [];
+for (let score = 0.05; score <= 100; score += 0.1) wide.push(bands.fromScore(score));
+for (let i = -400; i < 400; i++) wide.push(M(Math.pow(10, i / 20)), M(i * 1.37), M("1.5e" + i));
+const differ = (a, b) => wide.reduce((n, v) => n + [v, v.neg(), v.rec()].filter((x) => a(x) !== b(x)).length, 0);
+is("README: defaults", differ((x) => spelled.format(x), (x) => plain.format(x)), 0);
+const engine = require("./format-metanum.js").FORMAT_OPTIONS, was = engine.rounding;
+engine.rounding = "round"; // the one setting createFormatter() does not have is "default"
+try { is("README: letters", differ((x) => letterSpelled.format(x), (x) => x.format()), 0); } finally { engine.rounding = was; }
+
+// 2d. Suffixes: the formatter reads its own, whatever they look like, and refuses those nobody could read
+const near = (a, b) => M(a).div(b).sub(1).abs().lt(1e-3);
+for (const suffixes of [["", "K", "e", "B"], ["", "E", "F", "Aa"], ["", "k", "m", "M"], ["", " K", " million", " billion"], ["", "x10", "x2"], ["", "-k", ".M", "³"],
+  ["", "千", "万", "ω"], ["", ",k", "k,"], ["", "NaN", "Infinity"], ["", "e", "ee", "eee"], ["", "\u00a0k", "%", "(M)"], ["", "constructor", "__proto__"]]) {
+  const f = M.createFormatter({ suffixes });
+  for (let i = 1; i < suffixes.length; i++) for (const sign of [1, -1]) {
+    const v = M("1.5e" + 3 * i).mul(sign), t = f.format(v);
+    is(t + " with " + JSON.stringify(suffixes), t === (sign < 0 ? "-" : "") + "1.500" + suffixes[i] && near(f.parse(t), v) && near(f.parse(t, { mode: "suffix" }), v), true);
+  }
+  for (const v of ["1.5e50", "1.5e12345", "ee12.5", "F6.5", "1.5e-50"]) is(v + " with " + JSON.stringify(suffixes), Math.abs(bands.score(f.parse(f.format(M(v)))) - bands.score(M(v))) < 0.01, true);
+  is("count with " + JSON.stringify(suffixes), bands.score(f.parse(f.format(M("F2000000000")))).toFixed(4), bands.score(M("F2000000000")).toFixed(4));
+}
+for (const suffixes of [["", "K", "K"], ["", "K", " K"], ["", "e5"], ["", "E5"], ["", "K", "Ab3"], ["", "5x"], ["", ".5"], ["", "⁻¹"], ["", "ε5"], ["", " e5"]]) {
+  let threw = false;
+  try { M.createFormatter({ suffixes }); } catch (e) { threw = /^suffixes: /.test(e.message); }
+  is(JSON.stringify(suffixes) + " is an error", threw, true);
+}
+const cased = M.createFormatter({ suffixes: ["", "k", "m", "M", "Qa", "QA"] });
+is("exact case first", ["1.5m", "1.5M", "1.5K", "1.5Qa", "1.5qa"].map((t) => cased.parse(t).toString()).join(" "), "1500000 1500000000 1500 1500000000000 NaN");
+is("spaces and case", ["1.5k", "1.5 M", "1,234K", "1 / 1.5K", "1.5QA", "1.5 million", "1.5e", "1.5F", "1.5e3K"].map((t) => M.parseNotation(t).toString()).join(" "), "1500 1500000 1234000 0.0006666666666666666 1500000000000000 NaN NaN NaN NaN");
+const gap = { suffixes: ["", "", "M", "", "T"] };
+is("no name, no suffix", [1500, 1.5e6, 1.5e9, 999999999, 1.5e12, 1.5e15].map((v) => text(v, gap)).join(" "), "1.500e3 1.500M 1.500e9 1.000e9 1.500T 1.500e15");
+is("no name, plain until the first", text(123456, { suffixes: gap.suffixes, suffixCutoff: 1e6 }), "123,456");
+
+const step = +process.argv[2] || 0.1;
+// 2e. Options that clash: each text still reads back as its number, whatever the digits
+is("run-length text is not a name", ["FEE2463.168", "FE24.103", "GFFFEEE3250.843", "ee2463.168"].map((v) => text(v, { notation: "psi", psiVariant: "rle" })).join(" "), "FEE2,463.168 FE24.103 GFFFEEE3,250.843 ee2,463.168");
+for (const options of [{ precision: 0 }, { significantDigits: 1 }, { precision: 0, mantissa: false }, { notation: "psi", psiVariant: "rle" }, { notation: "psi", psiVariant: "rle", mantissa: false },
+  { suffixCutoff: 1e40 }, { sciCutoffExp: 6 }, { sciCutoffExp: 100 }, { suffixes: [] }, { eChainCutoff: 1 }, { eChainCutoff: 9 }, { useCommas: false, suffixes: ["", "e", "E"] }]) {
+  const f = M.createFormatter(options), room = options.precision === 0 || options.significantDigits === 1 ? 1 : 0.05;
+  // no mantissa and no decimals: "!I5" from the names on is base MetaNum's text for another number
+  const end = options.precision === 0 && options.mantissa === false ? 50 : 100;
+  for (let score = 0.07; score <= end; score += step * 2) {
+    const t = f.format(bands.fromScore(score)), back = bands.score(f.parse(t));
+    checks++;
+    if (!(Math.abs(back - score) < room) && failed++ < 15) console.log("FAIL | " + JSON.stringify(options) + " at " + score.toFixed(2) + ": " + t + " reads as " + back);
+  }
+}
+
 // 3. Levels from ω up
 const ordinal = { layers: "ordinal" }, beaf = { notation: "beaf" }, braces = { notation: "beaf", beafStyle: "braces" };
 [["Aa25", "10{ω}25", "{10, 10, 25}", "10{25}10"], ["Ab3", "10{ω+1}3", "{10, 3, 1, 2}", "10{{1}}3"], ["Bc4", "10{ω·2+2}4", "{10, 4, 2, 3}", "10{{{2}}}4"],
@@ -77,7 +132,6 @@ const digits = "1".repeat(400); // past the range of a double: not Infinity
 is("400 digits", M("1.000Ab" + digits).isNaN(), true);
 
 // 4. Over the whole range: every text reads back near its value, and a larger value never reads lower
-const step = +process.argv[2] || 0.1;
 for (const options of [ordinal, beaf, braces, { notation: "arrow", layers: "ordinal" }, { mantissa: false }, { mantissa: "scientific", rounding: "floor" }, { notation: "letter", layers: "epsilon", mantissa: false }]) {
   const f = M.createFormatter(options);
   let last = 0;

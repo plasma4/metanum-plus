@@ -58,7 +58,7 @@ MetaNum.fromHyperE("hello").isNaN();  // true (base MetaNum returns a number for
 
 `toString()` writes the same kind of text as MetaNum (`0.5`, `E500.39794000867204`, `E^98 10000000000`, `FFFE^8 10000000000⁻¹`), just without rounding anything off. A few values can't be written exactly that way, mostly very high arrow levels (around `10{40}3` and up) and some ordinal levels, so those come out as JSON instead; `fromString()` reads both. If you're using the core `metanum.js` directly, `toExactString()` does the same thing (its `toString()` still rounds, like upstream). `fromString()` (and `new MetaNum(text)`) also reads break_eternity.js's text: `1.5e500`, `ee1000`, `(e^7)1234`, and `eee-371` or `(e^7)-5` for reciprocals.
 
-The formatter takes one options object, either through `createFormatter(config)` or passed straight to `x.format(options)` / `MetaNum.format(x, options)`:
+The formatter takes one options object ([written out in full below](#the-defaults-written-out)), either through `createFormatter(config)` or passed straight to `x.format(options)` / `MetaNum.format(x, options)`:
 
 - `notation` (default `"auto"`) picks the style:
   - `auto` uses suffixes, then scientific, then letters as numbers grow
@@ -73,7 +73,7 @@ The formatter takes one options object, either through `createFormatter(config)`
 - `rounding` (default `"round"`) is `"floor"`, `"round"` or `"ceil"`, of the value, like `Math.floor`: the floor of -1.234 at two decimals is `-1.24`. See [Rounding](#rounding).
 - `layers` (default `"symbols"`) is how levels past the letters are written: `"symbols"` gives `!1.791J5` and `#1.000N10`, `"epsilon"` gives `5.253ε1` and `1.000ε4`, and `"ordinal"` writes the level itself from ω up: `10{ω·2+3}4.500`. See [Above the letters](#above-the-letters).
 - `beafStyle` (default `"array"`) is how `notation: "beaf"` writes levels: `"array"` gives `{10, 4.5, 2, 3}`, `"braces"` gives `10{{{2}}}4.500`.
-- `suffixes` (default `["", "K", "M", "B", "T", "Qa", ...]`) names each power of 1000, and `suffixCutoff` (default `1000`) is where they start; anything below prints plainly.
+- `suffixes` (default `["", "K", "M", "B", "T", "Qa", ...]`) names each power of 1000 (see [Suffixes and reading them back](#suffixes-and-reading-them-back)), and `suffixCutoff` (default `1000`) is where they start; anything below prints plainly.
 - `sciCutoffExp` (default `suffixes.length * 3`) is the exponent where suffixes give way to `e` notation.
 - `eChainCutoff` (default `4`) is how many `e`s (`e`, `ee`, `eee`) to write before switching to `F`.
 - `psiVariant` (default `"prefixed"`) picks the PsiCubed style: `prefixed` (`3.162F100`), `lazy` (`F100.500`), or run-length `rle` (`G{4}FFe{5}20`).
@@ -82,6 +82,90 @@ The formatter takes one options object, either through `createFormatter(config)`
 A misspelled `rounding`, `layers`, `beafStyle` or key of `decimals` is an error. The letter options `sciSignificantDigits` and `epsilonSignificantDigits` are now `sciDecimalPlaces` and `epsilonDecimalPlaces`, since they count decimals; the old names still work.
 
 Values past tetration (pentation and up, ordinal levels) fall back to the base letter-notation engine whenever a notation has no way to write them, so they always show at their real size.
+
+### The defaults, written out
+
+This gives exactly the text of `createFormatter()` and `MetaNum.format(x)`. Copy it and change what you need; anything you leave out keeps the value shown here.
+
+```js
+const defaults = MetaNum.createFormatter({
+  notation: "auto",          // plain, then suffixes, then e, then letters
+
+  // How many digits
+  precision: 3,              // decimals of every kind of number, unless `decimals` says otherwise
+  decimals: {
+    plain: 3,                // 12.346            (whole numbers show none: 12)
+    suffix: 3,               // 1.235M
+    scientific: 3,           // 1.568e50
+    letters: 3,              // 1.235F6           F to Z, and towers like ee1,234.500
+    names: 3,                // 3.950Aa275        Aa and later
+    epsilon: 3,              // 3.000ε12
+  },
+  significantDigits: 0,      // above 0: this many digits in all, instead of the decimals above
+  gradualDecimals: {         // fewer decimals in front of a long exponent; false keeps them all
+    after: 4,                // 1.568e9,999       all of them up to a 4-digit exponent
+    step: 1,                 // 1.57e10,000       then one fewer per digit
+    min: 0,                  // 2e1,000,000       down to none
+    letters: false,          // true: the same in front of F and later letters
+  },
+  rounding: "round",         // or "floor", "ceil"
+
+  // Mantissa or not: 1.235F6 (true) or F6.091 (false)
+  mantissa: { scientific: true, letters: true, names: true, epsilon: true },
+  useCommas: true,           // 1.57e12,345, F1,234,567.500
+
+  // Where each style starts
+  suffixCutoff: 1000,        // plain below this, suffixes from here
+  suffixes: ["", "K", "M", "B", "T", "Qa", "Qi", "Sx", "Sp", "Oc", "No", "Dc"], // 1000^0, 1000^1, 1000^2, ...
+  sciCutoffExp: 36,          // e from 10^36: 3 for each suffix. Change it along with the list, or leave it out
+  eChainCutoff: 4,           // e, ee, eee, and F instead of a fourth e
+
+  // Past the letters
+  layers: "symbols",         // !1.791J5; or "epsilon" (5.253ε1), "ordinal" (10{ω·2+3}4.500)
+  letter: {                  // the engine that writes G and later
+    repeatLetterThreshold: 3,      // G1.000G5 for two G's, 5.000H3 for three
+    multiLetterRepeatThreshold: 3, // the same for names, from Aa on
+    multiLetterLimit: 4,           // names of up to 4 letters, then symbols or ε
+  },
+
+  // Only for one notation
+  psiVariant: "prefixed",    // notation "psi": 3.162F100; or "lazy" (F100.500), "rle" (G{4}FFe{5}20)
+  beafStyle: "array",        // notation "beaf": {10, 4.5, 2, 3}; or "braces" (10{{{2}}}4.500)
+  fullPrecision: false,      // true is notation "full"
+});
+```
+
+`x.format()` without options is the other default: letters for everything, `1,234,567` and `1.500E12` instead of `1.235M` and `1.500T`. As a formatter:
+
+```js
+const letters = MetaNum.createFormatter({
+  notation: "letter",
+  precision: 3,
+  decimals: { epsilon: 6 },          // 3.000000ε12
+  letter: {
+    smallNotationUseE: true,         // 1.500E-5; false writes 66,667⁻¹
+    smallNotationThreshold: 3,       // from below 10^-3 on
+    decimalThreshold: 3,             // decimals below 10^3, whole numbers from there
+    sciThreshold: 9,                 // E from 10^9
+    sciDecimalThreshold: 4,          // decimals in front of E up to a 4-digit exponent, then gradualDecimals
+    repeatLetterThreshold: 3,
+    multiLetterRepeatThreshold: 3,
+    multiLetterLimit: 4,
+  },
+});
+```
+
+One thing differs: `x.format()` cuts numbers it shows without decimals (`1,234` for 1234.9), and a formatter rounds them (`1,235`).
+
+### Suffixes and reading them back
+
+`parse()` reads what the same formatter writes, so a suffix can be almost anything: `" million"`, `"千"`, `"x10"`, even `"e"` or `"F"`. Those two are safe because `e` and the letters need a number after them, and a suffix ends the text: `1.500e` is a suffix and `1.500e50` is scientific. (They are still hard on the reader.)
+
+- **A suffix that makes the text of another number is an error**, as are two that are the same. With `"e5"`, 1.5 thousand would print as `1.500e5`, which is 150,000.
+- **Upper and lower case count only where they have to.** `1.5k` reads as `1.5K`, but with both `"m"` and `"M"` in the list each reads as itself. If neither spelling is exact and more than one fits, the result is NaN.
+- **A space before the suffix is optional** when reading: `1.5 M` is `1.5M`.
+- **`""` in the middle of the list** means that power of 1000 has no name, and it prints as `1.500e3`. To print plain numbers up to the first name instead, raise `suffixCutoff`.
+- **Another formatter's suffixes are unknown.** `MetaNum.parseNotation("1.5 million")` is NaN; use the `parse()` of the formatter that wrote it. A short name can also mean something else there (`m` is a million by default), so save with `toString()` and not with display text.
 
 ### Decimals and commas
 
@@ -121,7 +205,7 @@ For any other rule, pass a function of the exponent's number of digits and the u
 | `{ letters: false }` | `1.500e50` | `F6.091` | `3.950Aa275` | `3.000ε12` |
 | `false` | `e50.176` | `F6.091` | `Aa275.423` | `ε12.477` |
 
-An object sets each kind (`scientific`, `letters` for F to Z, `names` for `Aa` and later, `epsilon`), and what you leave out keeps its mantissa. A function decides by letter: `mantissa: (letter) => letter === "e" || letter === "F"`. Numbers with a suffix (`1.235M`), towers (`ee12.500`) and counts from 10^9 (`F2.000B`) stay as they are. For letters ending in "a" the mantissa runs from 2 to 10 in powers of 5, so `Aa275.423` is also the easier one to read.
+An object sets each kind (`scientific`, `letters` for F to Z, `names` for `Aa` and later, `epsilon`), and what you leave out keeps its mantissa. A function decides by letter: `mantissa: (letter) => letter === "e" || letter === "F"`. Numbers with a suffix (`1.235M`), towers (`ee12.500`) and counts from 10^9 (`F2.000B`) stay as they are. For letters ending in "a" the mantissa runs from 2 to 10 in powers of 5, so `Aa275.423` is also the easier one to read. Keep at least one decimal for names if you turn their mantissa off: without either, `!I5` and `Ge8` are also the text of other numbers, and do not read back right.
 
 [examples/formatter.js](examples/formatter.js) has four complete setups: a game, every kind tuned on its own, numbers up to MetaNum's limit, and rules of your own.
 
@@ -181,9 +265,9 @@ Each module can also be loaded on its own by file name, like `require("metanum-p
 
 For the browser, there are single-file builds in `dist/` (rebuild them with `npm run build`):
 
-- `dist/metanum-plus.min.js` (~285 KB, ~87 KB gzipped) is a plain `<script>` that sets a global `MetaNum`. It also works with Node's `require`.
-- `dist/metanum-plus.min.mjs` (~286 KB) is the ES module version, for `<script type="module">`. It is a self-contained copy, so don't mix its values with ones from `"metanum-plus"`.
-- `dist/metanum-plus.js` and `dist/metanum-plus.mjs` (~610–635 KB) are the same two builds without minifying, which is nicer for debugging.
+- `dist/metanum-plus.min.js` (~295 KB, ~91 KB gzipped) is a plain `<script>` that sets a global `MetaNum`. It also works with Node's `require`.
+- `dist/metanum-plus.min.mjs` (~296 KB) is the ES module version, for `<script type="module">`. It is a self-contained copy, so don't mix its values with ones from `"metanum-plus"`.
+- `dist/metanum-plus.js` and `dist/metanum-plus.mjs` (~630–655 KB) are the same two builds without minifying, which is nicer for debugging.
 - `dist/metanum-compat.min.js` (~13 KB) is the break_eternity.js compatibility layer; see [Replacing break_eternity.js](#replacing-break_eternityjs).
 
 ### Browser (`<script>`)

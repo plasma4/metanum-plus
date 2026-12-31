@@ -1343,10 +1343,11 @@ var MetaNum = (() => {
         if (!s) return s;
         if (/\d\.\d/.test(s)) return s;
         if (/[A-Z]\d+E/.test(s)) return s;
+        let m2 = String(s).match(/^([!@#$%&~?]*)(\d+)([A-Z][a-z]*(?:[A-Z][a-z]*)*)([\d,].*)$/);
+        if (m2) return m2[1] + regularFormat(Number(m2[2]), precision) + m2[3] + m2[4];
+        if (/\d[A-Z]/.test(s)) return s;
         let m = String(s).match(/^([!@#$%&~?]*)((?:[A-Z][a-z]*)+)([\d,][\d,]*.*)$/);
         if (m) return m[1] + regularFormat(1, precision) + m[2] + m[3];
-        let m2 = String(s).match(/^([!@#$%&~?]*)(\d+)([A-Z][a-z]*(?:[A-Z][a-z]*)*)([\d,].*)$/);
-        if (m2) return m2[1] + m2[2] + "." + "0".repeat(precision) + m2[3] + m2[4];
         return s;
       }
       __name(ensureBinaryForm, "ensureBinaryForm");
@@ -13616,7 +13617,9 @@ var MetaNum = (() => {
           var cfg = userConfig || {};
           var precision = cfg.precision !== void 0 ? cfg.precision : 3;
           var smallCutoff;
-          var suffixes = Array.isArray(cfg.suffixes) ? cfg.suffixes.slice() : DEFAULT_SUFFIXES.slice();
+          var suffixes = (Array.isArray(cfg.suffixes) ? cfg.suffixes : DEFAULT_SUFFIXES).map(function(name) {
+            return name === void 0 || name === null || !String(name).trim() ? "" : String(name);
+          });
           var suffixCutoff = cfg.suffixCutoff !== void 0 ? cfg.suffixCutoff : 1e3;
           var sciCutoffExp = cfg.sciCutoffExp !== void 0 ? cfg.sciCutoffExp : suffixes.length * 3;
           var eChainCutoff = cfg.eChainCutoff !== void 0 ? cfg.eChainCutoff : 4;
@@ -13766,10 +13769,36 @@ var MetaNum = (() => {
             }
           }
           __name(engineText, "engineText");
-          var suffixMap = /* @__PURE__ */ Object.create(null);
-          for (var si = 1; si < suffixes.length; si++) {
-            if (suffixes[si]) suffixMap[suffixes[si].toLowerCase()] = si * 3;
+          var suffixMap = /* @__PURE__ */ Object.create(null), looseMap = /* @__PURE__ */ Object.create(null);
+          function readSuffixes() {
+            var names = suffixes.map(function(suffix) {
+              return suffix.trim();
+            });
+            function refuse(name, why) {
+              throw new Error("suffixes: " + JSON.stringify(name) + " " + why);
+            }
+            __name(refuse, "refuse");
+            if (cfg.suffixes) names.forEach(function(name, i) {
+              if (i === 0 || !name) return;
+              if (names.indexOf(name, 1) !== i) refuse(name, "is there twice, so 1.5" + name + " would be two numbers");
+              if (/^\d/.test(name) || !parse("10" + suffixes[i]).isNaN()) refuse(name, "after a number is the text of another number");
+            });
+            names.forEach(function(name, i) {
+              if (i === 0 || !name) return;
+              var low = name.toLowerCase();
+              suffixMap[name] = i * 3;
+              looseMap[low] = looseMap[low] === void 0 ? i * 3 : null;
+            });
           }
+          __name(readSuffixes, "readSuffixes");
+          function readSuffixed(text) {
+            var m = /^(-?\d+(?:\.\d+)?)(\D.*)$/.exec(text);
+            if (!m) return null;
+            var name = m[2].trim(), exp = suffixMap[name];
+            if (exp === void 0) exp = looseMap[name.toLowerCase()];
+            return exp === void 0 || exp === null ? null : MetaNum.fromMantissaExponent(Number(m[1]), exp);
+          }
+          __name(readSuffixed, "readSuffixed");
           function formatPlain(val) {
             if (val === 0) return notation === "beaf" ? "{0}" : "0";
             if (val < smallCutoff) return formatELevel(Math.log10(val));
@@ -13792,11 +13821,11 @@ var MetaNum = (() => {
           function formatSuffix(exp, val) {
             if (notation !== "auto" && notation !== "suffix" || !(exp < sciCutoffExp)) return null;
             var idx = Math.floor(exp / 3);
-            if (idx < 1 || idx >= suffixes.length) return null;
+            if (idx < 1 || !suffixes[idx]) return null;
             var scaled = val === null ? Math.pow(10, exp - idx * 3) : val / Math.pow(10, idx * 3);
             var text = trimFixed(scaled, suffixDecimals, val === null ? exp : 0);
             if (scaled < 999 && direction !== "ceil" || Number(text) < 1e3) return text + suffixes[idx];
-            if (idx + 1 < suffixes.length && (idx + 1) * 3 < sciCutoffExp) return trimFixed(1, suffixDecimals) + suffixes[idx + 1];
+            if (suffixes[idx + 1] && (idx + 1) * 3 < sciCutoffExp) return trimFixed(1, suffixDecimals) + suffixes[idx + 1];
             return withMantissa && !withMantissa("e") ? exponentText((idx + 1) * 3) : trimFixed(1, sciDecimals) + "e" + (idx + 1) * 3;
           }
           __name(formatSuffix, "formatSuffix");
@@ -14087,7 +14116,10 @@ var MetaNum = (() => {
                   tokens.push(formatRepeat(sym, cnt));
                 }
               }
-              return tokens.join("") + grouped(trimFixed(r0[0], letterDecimals));
+              var arg = grouped(trimFixed(r0[0], letterDecimals));
+              return tokens.join("").replace(/([A-Z])(e+)$/, function(all, letter, es) {
+                return arg.indexOf(".") < 0 ? all : letter + es.toUpperCase();
+              }) + arg;
             }
             var text = letterFormat(core);
             if (psiVariant === "lazy" && notation !== "letter") {
@@ -14233,6 +14265,16 @@ var MetaNum = (() => {
               return Codec.fromCanonicalString(s);
             }
             if (!/^-?(?:1\s*\/\s*\(?)?[{[]/.test(s) && !/\{\d+(?:\.\d+)?,\s?[\d{]/.test(s.replace(/10\{\d{1,3}(?:,\d{3})+\}/g, ""))) s = s.replace(/(\d),(?=\d{3}(?!\d))/g, "$1");
+            if (mode === "auto" || mode === "suffix") {
+              var suffixed = readSuffixed(s);
+              if (suffixed) return suffixed;
+              var count = mode === "auto" && /^(-?)(e+|F)(\d.*)$/.exec(s), inside = count ? readSuffixed(count[3]) : null;
+              if (inside) {
+                if (count[2] === "F") inside = MetaNum.TEN.tetrate(inside);
+                else for (var es = count[2].length; es > 0; es--) inside = MetaNum.TEN.pow(inside);
+                return count[1] ? inside.neg() : inside;
+              }
+            }
             if (Parse) {
               var recP = Parse.splitReciprocal(s);
               if (recP.reciprocal && recP.body) {
@@ -14246,29 +14288,7 @@ var MetaNum = (() => {
                 return recM[1] ? recOld.neg() : recOld;
               }
             }
-            if (mode === "auto") {
-              var autoSuffix = /^(-?\d+(?:\.\d+)?)([A-Za-z]+)$/.exec(s);
-              if (autoSuffix && suffixMap[autoSuffix[2].toLowerCase()] !== void 0) {
-                return MetaNum.fromMantissaExponent(Number(autoSuffix[1]), suffixMap[autoSuffix[2].toLowerCase()]);
-              }
-              var countSuffix = /^(-?)(e+|F)(\d+(?:\.\d+)?)([A-Za-z]+)$/.exec(s);
-              if (countSuffix && suffixMap[countSuffix[4].toLowerCase()] !== void 0) {
-                var inside = MetaNum.fromMantissaExponent(Number(countSuffix[3]), suffixMap[countSuffix[4].toLowerCase()]);
-                if (countSuffix[2] === "F") inside = MetaNum.TEN.tetrate(inside);
-                else for (var es = countSuffix[2].length; es > 0; es--) inside = MetaNum.TEN.pow(inside);
-                return countSuffix[1] ? inside.neg() : inside;
-              }
-            }
-            if (mode === "suffix") {
-              var sm = /^(-?\d+(?:\.\d+)?)([A-Za-z]+)$/.exec(s);
-              if (sm) {
-                var exp3 = suffixMap[sm[2].toLowerCase()];
-                if (exp3 !== void 0) {
-                  return MetaNum.fromMantissaExponent(Number(sm[1]), exp3);
-                }
-              }
-              return orNaN(new MetaNum(s), s);
-            }
+            if (mode === "suffix") return orNaN(new MetaNum(s), s);
             if (mode === "hypere" || mode === "auto" && /^-?E+[\d.]+#/.test(s)) {
               return MetaNum.fromHyperE(s);
             }
@@ -14335,6 +14355,7 @@ var MetaNum = (() => {
             return orNaN(new MetaNum(s), s);
           }
           __name(parse, "parse");
+          readSuffixes();
           return {
             format: format2,
             parse,

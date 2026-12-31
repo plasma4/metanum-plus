@@ -103,7 +103,9 @@
     var cfg = userConfig || {};
     var precision = cfg.precision !== undefined ? cfg.precision : 3;
     var smallCutoff;
-    var suffixes = Array.isArray(cfg.suffixes) ? cfg.suffixes.slice() : DEFAULT_SUFFIXES.slice();
+    var suffixes = (Array.isArray(cfg.suffixes) ? cfg.suffixes : DEFAULT_SUFFIXES).map(function (name) {
+      return name === undefined || name === null || !String(name).trim() ? "" : String(name);
+    });
     var suffixCutoff = cfg.suffixCutoff !== undefined ? cfg.suffixCutoff : 1000;
     var sciCutoffExp = cfg.sciCutoffExp !== undefined ? cfg.sciCutoffExp : suffixes.length * 3;
     var eChainCutoff = cfg.eChainCutoff !== undefined ? cfg.eChainCutoff : 4; // E, EE, EEE -> F4
@@ -231,10 +233,32 @@
       }
     }
 
-    // Precompute suffix lookup map for paired parse()
-    var suffixMap = Object.create(null);
-    for (var si = 1; si < suffixes.length; si++) {
-      if (suffixes[si]) suffixMap[suffixes[si].toLowerCase()] = si * 3;
+    // The exponent of each suffix for parse(): as written, and in lower case where only one suffix has that
+    // spelling ("m" and "M" can both be suffixes, and then only the exact one counts).
+    var suffixMap = Object.create(null), looseMap = Object.create(null);
+    function readSuffixes() {
+      var names = suffixes.map(function (suffix) { return suffix.trim(); });
+      function refuse(name, why) { throw new Error("suffixes: " + JSON.stringify(name) + " " + why); }
+      if (cfg.suffixes) names.forEach(function (name, i) {
+        if (i === 0 || !name) return;
+        if (names.indexOf(name, 1) !== i) refuse(name, "is there twice, so 1.5" + name + " would be two numbers");
+        // "e5" would turn 1.5 thousand into the text of 150,000 ("1.5e5"), and "Ab3" or "0" are no better
+        if (/^\d/.test(name) || !parse("10" + suffixes[i]).isNaN()) refuse(name, "after a number is the text of another number");
+      });
+      names.forEach(function (name, i) {
+        if (i === 0 || !name) return;
+        var low = name.toLowerCase();
+        suffixMap[name] = i * 3;
+        looseMap[low] = looseMap[low] === undefined ? i * 3 : null;
+      });
+    }
+    // "1.235M", "2.5 million", "3千" by this formatter's suffixes; null for other text
+    function readSuffixed(text) {
+      var m = /^(-?\d+(?:\.\d+)?)(\D.*)$/.exec(text);
+      if (!m) return null;
+      var name = m[2].trim(), exp = suffixMap[name];
+      if (exp === undefined) exp = looseMap[name.toLowerCase()];
+      return exp === undefined || exp === null ? null : MetaNum.fromMantissaExponent(Number(m[1]), exp);
     }
 
     function formatPlain(val) {
@@ -263,11 +287,11 @@
     function formatSuffix(exp, val) {
       if ((notation !== "auto" && notation !== "suffix") || !(exp < sciCutoffExp)) return null;
       var idx = Math.floor(exp / 3);
-      if (idx < 1 || idx >= suffixes.length) return null;
+      if (idx < 1 || !suffixes[idx]) return null; // "" is a power of 1000 without a name
       var scaled = val === null ? Math.pow(10, exp - idx * 3) : val / Math.pow(10, idx * 3);
       var text = trimFixed(scaled, suffixDecimals, val === null ? exp : 0);
       if (scaled < 999 && direction !== "ceil" || Number(text) < 1000) return text + suffixes[idx];
-      if (idx + 1 < suffixes.length && (idx + 1) * 3 < sciCutoffExp) return trimFixed(1, suffixDecimals) + suffixes[idx + 1];
+      if (suffixes[idx + 1] && (idx + 1) * 3 < sciCutoffExp) return trimFixed(1, suffixDecimals) + suffixes[idx + 1];
       return withMantissa && !withMantissa("e") ? exponentText((idx + 1) * 3) : trimFixed(1, sciDecimals) + "e" + (idx + 1) * 3;
     }
 
@@ -522,7 +546,9 @@
             tokens.push(formatRepeat(sym, cnt));
           }
         }
-        return tokens.join("") + grouped(trimFixed(r0[0], letterDecimals));
+        var arg = grouped(trimFixed(r0[0], letterDecimals));
+        // "Fee2.500" is the name Fee at 2.5, so an e right behind a letter is written E, as in the other styles
+        return tokens.join("").replace(/([A-Z])(e+)$/, function (all, letter, es) { return arg.indexOf(".") < 0 ? all : letter + es.toUpperCase(); }) + arg;
       }
       var text = letterFormat(core);
       if (psiVariant === "lazy" && notation !== "letter") {
@@ -653,6 +679,20 @@
       // Digit grouping, except where a comma separates (arrays)
       if (!/^-?(?:1\s*\/\s*\(?)?[{[]/.test(s) && !/\{\d+(?:\.\d+)?,\s?[\d{]/.test(s.replace(/10\{\d{1,3}(?:,\d{3})+\}/g, ""))) s = s.replace(/(\d),(?=\d{3}(?!\d))/g, "$1");
 
+      // 1a. This formatter's suffixes ("1.235M", "2.50Qa"). No other notation can write the same text:
+      // readSuffixes() refuses a suffix that would.
+      if (mode === "auto" || mode === "suffix") {
+        var suffixed = readSuffixed(s);
+        if (suffixed) return suffixed;
+        // "e1.000B" is 10^(1.000B), "F1.000B" is 10^^(1.000B)
+        var count = mode === "auto" && /^(-?)(e+|F)(\d.*)$/.exec(s), inside = count ? readSuffixed(count[3]) : null;
+        if (inside) {
+          if (count[2] === "F") inside = MetaNum.TEN.tetrate(inside);
+          else for (var es = count[2].length; es > 0; es--) inside = MetaNum.TEN.pow(inside);
+          return count[1] ? inside.neg() : inside;
+        }
+      }
+
       // 1b. Reciprocal spellings, in any notation: "1 / (X)" and "1 / 1e500.000"
       // as this formatter writes them, and "1/X", "X⁻¹", "X^-1" as typed.
       if (Parse) {
@@ -669,35 +709,8 @@
         }
       }
 
-      // 1c. Suffix form in auto mode ("1.235M", "2.50Qa"): digits then letters,
-      // nothing after. Letter notation always ends in a digit, so the two do
-      // not collide; the core parser reads these as 0.
-      if (mode === "auto") {
-        var autoSuffix = /^(-?\d+(?:\.\d+)?)([A-Za-z]+)$/.exec(s);
-        if (autoSuffix && suffixMap[autoSuffix[2].toLowerCase()] !== undefined) {
-          return MetaNum.fromMantissaExponent(Number(autoSuffix[1]), suffixMap[autoSuffix[2].toLowerCase()]);
-        }
-        // "e1.000B" is 10^(1.000B), "F1.000B" is 10^^(1.000B)
-        var countSuffix = /^(-?)(e+|F)(\d+(?:\.\d+)?)([A-Za-z]+)$/.exec(s);
-        if (countSuffix && suffixMap[countSuffix[4].toLowerCase()] !== undefined) {
-          var inside = MetaNum.fromMantissaExponent(Number(countSuffix[3]), suffixMap[countSuffix[4].toLowerCase()]);
-          if (countSuffix[2] === "F") inside = MetaNum.TEN.tetrate(inside);
-          else for (var es = countSuffix[2].length; es > 0; es--) inside = MetaNum.TEN.pow(inside);
-          return countSuffix[1] ? inside.neg() : inside;
-        }
-      }
-
-      // 2. Custom suffix mode (e.g. "1.500Qa", "25.4M")
-      if (mode === "suffix") {
-        var sm = /^(-?\d+(?:\.\d+)?)([A-Za-z]+)$/.exec(s);
-        if (sm) {
-          var exp3 = suffixMap[sm[2].toLowerCase()];
-          if (exp3 !== undefined) {
-            return MetaNum.fromMantissaExponent(Number(sm[1]), exp3);
-          }
-        }
-        return orNaN(new MetaNum(s), s);
-      }
+      // 2. Suffix mode: a suffix or plain text, no notation of its own
+      if (mode === "suffix") return orNaN(new MetaNum(s), s);
 
       // 3. Hyper-E mode (e.g. "E100#2", "E1#7.123", "E1#1#5", "E1#(E100)").
       // The core reads every form: E a#b is E applied b times to a, a run of
@@ -795,6 +808,8 @@
       // Fallback to core MetaNum parser
       return orNaN(new MetaNum(s), s);
     }
+
+    readSuffixes();
 
     return {
       format: format,
