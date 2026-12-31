@@ -84,8 +84,8 @@ for (const name of ["defaults", "letters"]) {
   is(name + ": switched-off lines", off.length > 5, true);
   for (const line of off) {
     const on = (src) => new Function("MetaNum", src + "\nreturn " + name + ";")(M);
-    // the 1/66,667 form needs the other switch as well
-    const base = /reciprocal/.test(line) ? block.replace("smallNotationUseE: true", "smallNotationUseE: false") : block;
+    // the 1/66,667 form needs the other switch as well, and hierarchyForm its notation
+    const base = /hierarchyForm/.test(line) ? block.replace(/notation: "\w+"/, 'notation: "fgh"') : /reciprocal/.test(line) ? block.replace("smallNotationUseE: true", "smallNotationUseE: false") : block;
     const a = on(base), b = on(base.replace(line, line.replace("// ", "")));
     is(line.trim().slice(0, 50) + " does something", wide.some((v) => [v, v.rec()].some((x) => a.format(x) !== b.format(x))), true);
   }

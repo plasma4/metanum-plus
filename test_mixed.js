@@ -6981,6 +6981,20 @@ console.log("\n=== G10.50: sub-unit values past 2^53 have one spelling ===");
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
+// G10.93: toString() of 10{58} applied a few times reads back
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.93: toString() of values with rows above Z on a 10 ===");
+(function () {
+  // "3Aa58" alone is 10{58}10{58}10, and "1Aa58" is 10 (README): these came back too small, the last one as 10
+  [[[2, 58]], [[3, 58]], [[1, 58]], [[1, 5559]], [[5, 57], [1, 58]], [[7, 300], [4, 301]]].forEach(function (rows) {
+    var x = MetaNum.fromArray([[10]].concat(rows), 1, 0), text = x.toString(), back = MetaNum(text), top = rows[rows.length - 1];
+    checkBool("G10.93 " + text + " keeps its top row", JSON.stringify(back.array[back.array.length - 1]) === JSON.stringify(top), true);
+    if (rows.length === 1) checkBool("G10.93 " + text + " reads back exactly", back.eq(x), true);
+  });
+  checkBool("G10.93 the sign", MetaNum(MetaNum.fromArray([[10], [1, 58]], -1, 0).toString()).eq(MetaNum.fromArray([[10], [1, 58]], -1, 0)), true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G10.92: a level with more than four digits keeps all of them
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G10.92: format() of 10{ω^5 + ...}10 ===");

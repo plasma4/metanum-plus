@@ -149,7 +149,7 @@ const defaults = MetaNum.createFormatter({
   psiVariant: "prefixed",    // notation "psi": 3.162F100; or "lazy" (F100.500), "rle" (G{4}FFe{5}20)
   beafStyle: "array",        // notation "beaf": {10, 4.5, 2, 3}; or "braces" (10{{{2}}}4.500)
   hierarchyFraction: true,   // notations "hh" and "fgh": H_{ω+2.219}(10); false gives H_{ω+2}(10)
-  // hierarchyForm: "one",   // also theirs: the largest function only, f_{3}(384.200)
+  // hierarchyForm: "one",   // also theirs: the largest function only, f_{2}^4(30.042)
   fullPrecision: false,      // true is notation "full"
 
   // The last word on every text
