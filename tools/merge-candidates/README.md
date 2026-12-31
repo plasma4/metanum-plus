@@ -9,7 +9,6 @@ returns MetaNum+ values. The notation viewer (`../notation-viewer`) loads them f
 node tools/merge-candidates/test-sgh.cjs                   # 1,453 checks
 node tools/merge-candidates/test-sgh-high.cjs              # 1,739 checks
 node tools/merge-candidates/test-sgh-plus.cjs              # 50 checks
-node tools/merge-candidates/test-hardy-read.cjs            # 34 checks
 node tools/merge-candidates/test-letter-string-parse.cjs   # 36 checks
 ```
 
@@ -31,18 +30,8 @@ node tools/merge-candidates/test-letter-string-parse.cjs   # 36 checks
   (kind `level`). Limits: the engine works on the core array representation, so the front end converts
   with `toCore()` / `MetaNum.fromCore()` (it uses `MetaNum.Core`); about 1,600 lines without the oracle; the layer
   names depend on what MetaNum's operators above ω^ω return (see SGH.md).
-- **Hardy reading at a fixed argument** (`hardy-read.tmp.js`). Adds `hardyRead(x)`: the ordinal β
-  with H_β(10) ≈ x, found by bisecting `MetaNum.hardy(y)` and reading y's digits, plus the FGH chain
-  (H_{ω^α·c + …} = f_α^c ∘ …). Also adds `hereditary(x, b)`, a hereditary base-b reading of MetaNum
-  values past 2^53 that stops at the digits double precision can resolve and marks the cut with `+…`.
-  Overlaps with `metanum-ordinals.js`: `formatHierarchy(x, { hierarchy: 'hh' })` gives the top
-  operator's level with the argument varying (`H_{ω³}(6)`), not the ordinal at argument 10;
-  `hereditaryOrdinal(n, b)` agrees below 2^53 but past it prints digits beyond the double's precision
-  (7e200 comes out with dozens of spurious terms). Should live in `metanum-ordinals.js`
-  (`MetaNum.hardyRead`, and `hereditaryOrdinal` taking a MetaNum). Limits: exact only on values
-  `hardy()` produced (`exact: false` otherwise, β then describes the nearest y); fractional y gives a
-  fractional last term (`ω^2+ω·5+0.12` for 1e100), which is what `hardy()` does with it; about 20 ms
-  per reading.
+- **Hardy reading at a fixed argument**: merged on 2026-12-30 as `metanum-hardy.js` (`MetaNum.readHardy`, and the
+  notations `hh` and `fgh`).
 - **Reader for format()'s letter strings** (`letter-string-parse.tmp.js`). Adds `parseLetterString`,
   which reads the forms `format()` prints and that `MetaNum.fromString` and `MetaNum.parseNotation`
   return 0 for: prefix stacks (`AaAa1.000N10`, `Bcc1.000Bcc9`), the ε layer suffix

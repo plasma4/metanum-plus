@@ -19,9 +19,9 @@ What it loads:
 
 - MetaNum+ through `index.js` (the package entry point), plus `format-metanum.js` (letter format) and
   `metanum-notation.js` (notation builder prototype: PsiCubed2 letters, arrows, Hyper-E rows). It
-  does not import any other root module directly.
-- From `../merge-candidates/`: `sgh.tmp.js` (SGH engine), `hardy-read.tmp.js` (Hardy reading,
-  hereditary base b) and `letter-string-parse.tmp.js` (reads format()'s prefix forms). When one of
+  also uses `metanum-hardy.js` (Hardy reading, hereditary base b) and no other root module directly.
+- From `../merge-candidates/`: `sgh.tmp.js` (SGH engine) and
+  `letter-string-parse.tmp.js` (reads format()'s prefix forms). When one of
   these moves into the library, switch `src/main.js` and `test-core.cjs` to the library call.
 
 Files:

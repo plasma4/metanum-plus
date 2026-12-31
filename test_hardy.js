@@ -1,0 +1,78 @@
+// node test_hardy.js — metanum-hardy.js: readHardy(), and the notations "hh" and "fgh"
+'use strict';
+const MetaNum = require('./index.js');
+const HR = require('./metanum-hardy.js');
+let pass = 0, fail = 0;
+function check(label, ok, detail) { if (ok) pass++; else { fail++; console.log('FAIL | ' + label + (detail ? ' | ' + detail : '')); } }
+const H = (o, b, maxTerms = 64) => HR.text(HR.hereditary(o, b, maxTerms));
+
+// hereditary base b, exact region: agrees with MetaNum.hereditaryOrdinal (after the superscript style)
+const sup = (s) => s.replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]+/g, (d) => '^' + [...d].map((c) => '⁰¹²³⁴⁵⁶⁷⁸⁹'.indexOf(c)).join(''));
+for (const [n, b] of [[0, 10], [7, 10], [10, 10], [345, 10], [1e10 + 5, 10], [123456789, 10], [27, 3], [100, 3], [2 ** 40 + 3, 2], [9e15, 10]]) {
+  const ours = H(n, b), lib = n === 0 ? '0' : sup(MetaNum.hereditaryOrdinal(n, b));
+  check('hereditary(' + n + ', ' + b + ') = hereditaryOrdinal', ours === lib.replace(/\(([^()+·]+)\)/g, '$1') || ours === lib, ours + ' vs ' + lib);
+}
+check('1e10 + 5 → ω^ω+5', H(1e10 + 5, 10) === 'ω^ω+5', H(1e10 + 5, 10));
+check('27 at b=3 → ω^ω', H(27, 3) === 'ω^ω');
+check('3↑↑3 at b=3 → ω^ω^ω', H(new MetaNum(3).tetr(3), 3) === 'ω^ω^ω', H(new MetaNum(3).tetr(3), 3));
+// past 2^53: leading digits only, marked with +…
+{
+  const o = HR.hereditary(new MetaNum('7e2000013'), 10);
+  check('7e2000013: leading term ω^(ω^6·2+ω+3)·7, truncated', o.trunc === true && HR.text(o).startsWith('ω^(ω^6·2+ω+3)·7'), HR.text(o));
+  // MetaNum.hereditaryOrdinal works on a double and prints digits past its precision; this reading stops
+  // at the digits log10 can resolve (about 16 − log10(exponent) of them)
+  check('7e2000013: only resolvable digits', o.terms.length <= 10, String(o.terms.length));
+}
+check('a tall tower collapses to ω↑↑h', /ω↑↑/.test(H(new MetaNum(10).tetr(9), 10)), H(new MetaNum(10).tetr(9), 10));
+
+// hardyRead inverts MetaNum.hardy: exact on values hardy() produced
+for (const y of [10, 99, 1234, 99999, 1e10, 1e11, 123456789012]) {
+  const v = MetaNum.hardy(y), r = HR.readHardy(v);
+  check('readHardy(hardy(' + y + ')) is exact', r && r.exact && r.at.eq(v), r && r.text);
+  check('readHardy(hardy(' + y + ')) = hereditary(' + y + '), 6 terms', r && r.text === H(y, 10, 6), r && r.text + ' vs ' + H(y, 10, 6));
+}
+check('hardy(1234) reads ω^3+ω^2·2+ω·3+4', HR.readHardy(MetaNum.hardy(1234)).text === 'ω^3+ω^2·2+ω·3+4');
+check('chain for hardy(1234)', MetaNum.format(MetaNum.hardy(1234), { notation: 'fgh' }) === 'f_{3}∘f_{2}^2∘f_{1}^3(14)');
+check('below 10 there is no reading', HR.readHardy(new MetaNum(9)) === null);
+// 10{ω}275: f_ω(n) with n = f_1^4(17) = 272
+check('10{ω}275 reads ω^ω+ω·4+7', HR.readHardy(new MetaNum(10).aperiote(275)).text.startsWith('ω^ω+ω·4+7'), HR.readHardy(new MetaNum(10).aperiote(275)).text);
+// order: a larger value never reads a smaller y
+{
+  const vals = ['1e20', '1e100', 'ee100', new MetaNum(10).tetr(5), new MetaNum(10).tetr(20), new MetaNum(10).arrow(3)(5), new MetaNum(10).aperiote(10),
+    new MetaNum(10).expande(10), new MetaNum(10).iterate(3)].map((v) => new MetaNum(v));
+  let prev = null, ok = true, at = '';
+  for (const v of vals) { const r = HR.readHardy(v); if (!r) { ok = false; at = String(v); break; } if (prev && r.y.lt(prev)) { ok = false; at = String(v); } prev = r.y; }
+  check('y is non-decreasing along a ladder', ok, at);
+}
+
+// The formatter: each form of the same reading. The constant is one number, 5 + 0.0212, and part of the argument in a chain
+const show = (v, options) => MetaNum.format(MetaNum.parseNotation(String(v)), options);
+const HH = { notation: 'hh' }, FGH = { notation: 'fgh' };
+for (const [v, options, want] of [
+  ['F5', HH, 'H_{ω^2·4+ω+5.021}(10)'], ['F5', { ...HH, hierarchyFraction: false }, 'H_{ω^2·4+ω+5}(10)'],
+  ['F5', { ...HH, hierarchyForm: 'functions' }, 'H_{ω^2·4}(H_{ω}(15.021))'], ['F5', { ...HH, hierarchyForm: 'one' }, 'H_{ω^2·4}(30.042)'],
+  ['F5', FGH, 'f_{2}^4∘f_{1}(15.021)'], ['F5', { ...FGH, hierarchyFraction: false }, 'f_{2}^4∘f_{1}(15)'], ['F5', { ...FGH, hierarchyForm: 'one' }, 'f_{2}^4(30.042)'],
+  ['F5', { ...HH, precision: 1 }, 'H_{ω^2·4+ω+5}(10)'], [20, HH, 'H_{ω}(10)'], [20, FGH, 'f_{1}(10)'],
+  [10, HH, 'H_{0}(10)'], [10, FGH, '10'], [10.5, HH, 'H_{0.500}(10)'], [12.219, FGH, '12.219'], [5.5, HH, '5.500'], [19.99999, HH, 'H_{9.999}(10)'],
+  ['-F5', FGH, '-f_{2}^4∘f_{1}(15.021)'], ['1/F500', FGH, '1/' + show('F500', FGH)], ['1e-20', HH, '1.000e-20'], [Infinity, HH, 'Infinity'], ['F5', { ...HH, reciprocal: 'power' }, 'H_{ω^2·4+ω+5.021}(10)'],
+]) check(v + ' ' + JSON.stringify(options), show(v, options) === want, show(v, options) + ' not ' + want);
+check('no fraction behind digits that are left out', !/\.\d+\+…|…\+/.test(show('Ab9', HH)), show('Ab9', HH));
+const bands = MetaNum.createBandScorer();
+for (const options of [HH, FGH, { ...HH, hierarchyForm: 'functions' }, { ...HH, hierarchyForm: 'one' }, { ...FGH, hierarchyForm: 'one' }, { ...HH, hierarchyFraction: false }]) {
+  const f = MetaNum.createFormatter(options);
+  let last = 0;
+  for (let score = 0.5; score < 100; score += 3.07) {
+    const v = bands.fromScore(score), text = f.format(v), back = bands.score(f.parse(text));
+    // (hardy() has a flat piece just below 10{ω}10, at score 40)
+    check(JSON.stringify(options) + ' at ' + score.toFixed(2) + ' reads back', Math.abs(back - score) < (options.hierarchyFraction === false || Math.abs(score - 39.7) < 0.4 ? 0.7 : 0.05), text + ' -> ' + back);
+    check('and does not go down', back >= last - 1e-3, text); last = back;
+  }
+}
+for (const [text, want] of [['H_{ω+2}(10)', 24], ['f_1(12)', NaN], ['f_{1}(12)', 24], ['H_{ω}(12)', 24], ['f_{1}(f_{1}(12))', 48], ['f_{1}^2(12)', 48], ['f_{1}∘f_{1}(12)', 48], ['-H_{3}(10)', -13], ['1/H_{ω}(10)', 0.05],
+  ['H_{ω}(5)', NaN], ['H_{}(10)', NaN], ['H_{x}(10)', NaN], ['H_{ω^}(10)', NaN], ['f_{1}', NaN], ['f_{1}(', NaN], ['H_{ω', NaN], ['f_{ω·}(10)', NaN]]) {
+  const got = MetaNum.parseNotation(text).toNumber();
+  check('reads ' + text, Number.isNaN(want) ? Number.isNaN(got) : Math.abs(got - want) < 1e-9, String(got));
+}
+
+console.log('GATE | PASS=' + pass + ' FAIL=' + fail + ' => exit code ' + (fail ? 1 : 0));
+process.exitCode = fail ? 1 : 0;

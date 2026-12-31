@@ -3,7 +3,7 @@
 // Usage: const core = makeCore(MetaNum, Letter, deps)
 //   MetaNum  the MetaNum+ class (index.js)
 //   Letter   format-metanum.js (format, formatFull, gammaArgOf); called on core values
-//   deps     { SGH, HR, LP, Notation }: tools/merge-candidates/sgh.tmp.js, hardy-read.tmp.js and
+//   deps     { SGH, HR, LP, Notation }: tools/merge-candidates/sgh.tmp.js, metanum-hardy.js and
 //            letter-string-parse.tmp.js, each already applied to MetaNum, and metanum-notation.js
 'use strict';
 (function (root, factory) {
@@ -233,14 +233,27 @@
   function rebase(v, from, to) { return sghEvalOrd(hereditary(v, from, 64), to); }
 
   // ───────────────────────── Hardy / FGH reading H_β(10) ≈ v ─────────────────────────
-  // merge candidate hardy-read.tmp.js: bisects y in metanum.hardy(y) = v and reads y's digits as β
-  const hardyRead = (v) => HR.hardyRead(num(v));
-  const fghChain = HR.fghChain;
+  // metanum-hardy.js: bisects y in metanum.hardy(y) = v and reads y's digits as β
+  function hardyRead(v) {
+    const h = HR.readHardy(num(v));
+    if (h) h.chain = fghChain(h.beta);
+    return h;
+  }
+  // β as function applications, H_{ω^α·c + …} = f_α^c ∘ …; the constant, if any, last with f = null
+  function fghChain(beta) {
+    if (beta.k === 'n') return beta.v > 0 ? [{ f: null, c: beta.v }] : [];
+    if (beta.k !== 'sum') return [{ f: beta, c: 1 }];
+    const chain = beta.terms.filter((s) => s.e !== null).map((s) => ({ f: s.e, c: s.c }));
+    const last = beta.terms[beta.terms.length - 1];
+    const constant = (last && last.e === null ? last.c : 0) + (beta.frac || 0);
+    if (constant > 0 && !beta.trunc) chain.push({ f: null, c: constant });
+    return chain;
+  }
   function fghChainHTML(chain, trunc) {
     let s = '';
     let tail = '10';
     for (const step of chain) {
-      if (step.f === null) { tail = '10 + ' + roundNice(step.c, 4); continue; }
+      if (step.f === null) { tail = roundNice(10 + step.c, 6); continue; }
       const lvl = ordHTML(step.f);
       const pow = step.c === null ? '<sup>?</sup>' : step.c === 1 ? '' : '<sup>' + step.c + '</sup>';
       s += 'f<sub>' + lvl + '</sub>' + pow + '∘';

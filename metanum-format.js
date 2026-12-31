@@ -142,6 +142,20 @@
     var exponentLetter = choice(cfg, "exponentLetter", ["e", "E"], "e");
     // How "one divided by X" is written: "1/X", "X⁻¹", or by a function of the text of X
     var inverse = inverseRule(cfg.reciprocal), inverseAround = inverse.around;
+    // Notations "hh" and "fgh" (metanum-hardy.js): how much is written as functions, and whether constants have a fraction
+    var hierarchy = notation === "hh" || notation === "fgh" ? {
+      hierarchy: notation,
+      form: choice(cfg, "hierarchyForm", ["ordinal", "functions", "one"], notation === "hh" ? "ordinal" : "functions"),
+      fraction: cfg.hierarchyFraction !== false,
+      places: cfg.decimals && cfg.decimals.plain !== undefined ? cfg.decimals.plain : precision,
+      number: function (value) { return hierarchyNumber.format(value); }
+    } : null, hierarchyNumber = null;
+    if (hierarchy) {
+      if (!MetaNum._hierarchy) throw new Error("notation: \"" + notation + "\" needs metanum-hardy.js");
+      // an argument as a plain number up to a million, then with e and the letters
+      hierarchyNumber = createFormatter(Object.assign({}, cfg, { notation: "scientific", suffixCutoff: 1e6, transform: undefined },
+        hierarchy.fraction ? null : { decimals: Object.assign({}, cfg.decimals, { plain: 0 }), rounding: "floor" }));
+    }
     var useCommas = cfg.useCommas !== false;
     // Decimals by kind of number; `precision` is the one for all of them.
     var kinds = cfg.decimals || {};
@@ -623,6 +637,10 @@
       return formatPositive(m);
     }
     function formatPositive(m) {
+      if (hierarchy) {
+        var small = m.tier !== 0 && m.inner.sign === 2, reading = MetaNum._hierarchy.write(small ? m.rec() : m, hierarchy);
+        if (reading !== null) return small ? inverse(reading) : reading;
+      }
       if (m.tier === 0) {
         if (m.eLayer === 0) return formatPlain(m.mag);
         if (m.eLayer === 1) return formatELevel(m.mag);
@@ -719,6 +737,12 @@
       if (s === "Infinity") return MetaNum.POSITIVE_INFINITY;
       if (s === "-Infinity") return MetaNum.NEGATIVE_INFINITY;
       if (s === "0") return MetaNum.ZERO;
+
+      // 0. "H_{ω^3+2.5}(10)", "f_{3}∘f_{1}^5(12.5)"
+      if (MetaNum._hierarchy && /^-?[Hf]_\{/.test(s)) {
+        var named = MetaNum._hierarchy.read(s.replace(/^-/, ""), function (inner) { return parse(inner, parseOpts); });
+        return named === null ? MetaNum.NaN : s[0] === "-" ? named.neg() : named;
+      }
 
       // 1. Lossless canonical strings
       if (mode === "canonical" || s.indexOf("M0:") === 0 || s.indexOf("M1:") === 0) {

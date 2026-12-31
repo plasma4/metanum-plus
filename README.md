@@ -64,6 +64,7 @@ The formatter takes one options object ([written out in full below](#the-default
   - `auto` uses suffixes, then scientific, then letters as numbers grow
   - `suffix`, `scientific`, `psi`, `hypere`, `beaf`, and `arrow` force one style
   - `letter` uses base MetaNum's letter notation for every value
+  - `hh` and `fgh` write the number in the Hardy or the fast-growing hierarchy: `H_{ω^3+ω·5+2.219}(10)`, `f_{3}∘f_{1}^5(12.219)`. See [Hardy and fast-growing](#hardy-and-fast-growing).
   - `full` prints the exact canonical string (`M0:1:98:10000000000` for `F100`)
 - `precision` (default `3`) is the number of decimals shown, and `decimals` sets it by kind of number: `{ plain, suffix, scientific, letters, names, epsilon }`. See [Decimals and commas](#decimals-and-commas).
 - `significantDigits` (off by default) shows that many digits in all instead: with 4, `1.234K`, `12.35K` and `123.5K`. Digits before the point are never cut.
@@ -147,6 +148,8 @@ const defaults = MetaNum.createFormatter({
   // Only for one notation
   psiVariant: "prefixed",    // notation "psi": 3.162F100; or "lazy" (F100.500), "rle" (G{4}FFe{5}20)
   beafStyle: "array",        // notation "beaf": {10, 4.5, 2, 3}; or "braces" (10{{{2}}}4.500)
+  hierarchyFraction: true,   // notations "hh" and "fgh": H_{ω+2.219}(10); false gives H_{ω+2}(10)
+  // hierarchyForm: "one",   // also theirs: the largest function only, f_{3}(384.200)
   fullPrecision: false,      // true is notation "full"
 
   // The last word on every text
@@ -314,6 +317,24 @@ With this pair, something that looks affordable is. The other way round it can l
 
 `x.format()` without options keeps base MetaNum's way: the nearest value, but numbers shown without decimals are cut (`123,456` for 123456.9). Base MetaNum writes a capital E, drops all decimals at once (`1,234` from 1000 on and `1E1,000`), and shows six in front of ε. To get that back, set these in the letter engine's `FORMAT_OPTIONS`: `exponentLetter: "E"`, `gradualDecimals: false`, `sciDecimalThreshold: 3`, `epsilonDecimalPlaces: 6`.
 
+### Hardy and fast-growing
+
+`notation: "hh"` and `"fgh"` say where a number stands in these hierarchies. 10^^5 (`F5`) is:
+
+| `notation` | `hierarchyForm` | |
+|---|---|---|
+| `"hh"` | `"ordinal"` (default) | `H_{ω^2·4+ω+5.021}(10)` |
+| `"hh"` | `"functions"` | `H_{ω^2·4}(H_{ω}(15.021))` |
+| `"hh"` | `"one"` | `H_{ω^2·4}(30.042)` |
+| `"fgh"` | `"functions"` (default) | `f_{2}^4∘f_{1}(15.021)` |
+| `"fgh"` | `"one"` | `f_{2}^4(30.042)` |
+
+These all say the same, by two rules: H of a sum is one function after the other, `H_{α+β}(n) = H_α(H_β(n))`, and `H_{ω^α}` is `f_α`. A plain constant only adds to the 10 first: `H_{ω+5}(10)` is `H_ω(15)`.
+
+An ordinal is always whole, so the fraction in `5.021` is not part of the usual definition. It is added to the 10 like the rest of the constant, `H_ω(15.021)`, and shows how far the number is on its way to `H_{…+6}`. With `hierarchyFraction: false` you get the largest whole ordinal that is not above the number.
+
+Numbers below 10 stay plain, and so do 10 to 20 in `"fgh"`. Long ordinals end in `…`. `parseNotation()` reads all of it back, and typed ones like `f_{1}(f_{2}(12))`. A text takes 1 to 20 ms, sometimes more above 10{ω^ω}10, so this is for a detail view and not for every number on a page. `MetaNum.readHardy(x)` gives the ordinal in parts.
+
 ### Above the letters
 
 `αεβ` is `10{ω^ω^...^ω^α}10` with β ω's, as base MetaNum's README defines it, and `εx` is `10{ω^^x}10` for any real x: `1.234ε5` is `ε5.0913`, and the symbols are the same thing with the count written out (`!Aa3` = `3ε1`, `%Aa2` = `2ε5`). `fromString()` reads all of these. With `layers: "epsilon"` one number rises steadily from there to MetaNum's limit; add `letter: { multiLetterLimit: 2 }` to start at ω² instead of ω⁴.
@@ -355,9 +376,9 @@ Each module can also be loaded on its own by file name, like `require("metanum-p
 
 For the browser, there are single-file builds in `dist/` (rebuild them with `npm run build`):
 
-- `dist/metanum-plus.min.js` (~298 KB, ~92 KB gzipped) is a plain `<script>` that sets a global `MetaNum`. It also works with Node's `require`.
-- `dist/metanum-plus.min.mjs` (~299 KB) is the ES module version, for `<script type="module">`. It is a self-contained copy, so don't mix its values with ones from `"metanum-plus"`.
-- `dist/metanum-plus.js` and `dist/metanum-plus.mjs` (~630–655 KB) are the same two builds without minifying, which is nicer for debugging.
+- `dist/metanum-plus.min.js` (~299 KB, ~94 KB gzipped) is a plain `<script>` that sets a global `MetaNum`. It also works with Node's `require`.
+- `dist/metanum-plus.min.mjs` (~301 KB) is the ES module version, for `<script type="module">`. It is a self-contained copy, so don't mix its values with ones from `"metanum-plus"`.
+- `dist/metanum-plus.js` and `dist/metanum-plus.mjs` (~640–665 KB) are the same two builds without minifying, which is nicer for debugging.
 - `dist/metanum-compat.min.js` (~13 KB) is the break_eternity.js compatibility layer; see [Replacing break_eternity.js](#replacing-break_eternityjs).
 
 ### Browser (`<script>`)
@@ -423,6 +444,7 @@ In Node, `require("metanum-plus/compat")` returns the same class. Loading it cha
 - `metanum-format.js`: Formatter and parser (`createFormatter`, `MetaNum.format`, `MetaNum.parseNotation`, `x.format(options)`).
 - `format-metanum.js`: The base MetaNum letter-notation engine (`x.format()`), also used for values above tetration.
 - `metanum-compat.js`: break_eternity.js compatibility layer ([docs/break-eternity-compat.md](docs/break-eternity-compat.md)).
+- `metanum-hardy.js`: where a number stands in the Hardy hierarchy at 10: `readHardy()` and the notations `hh` and `fgh`.
 - `metanum-ordinals.js`: FGH, Hardy, and SGH formatting/parsing (ASCII, Unicode, LaTeX) plus Ordinal Markup `maximize`.
 - `metanum-notation.js`: Notation builder prototype: one config gives `format`, `parse` and `check()` ([docs/notation-builder.md](docs/notation-builder.md)). Not loaded by `index.js` or the build yet.
 - `tools/notation-viewer/`: A browser workbench that shows one value in every notation, with a calculator, the stored array, hierarchy readings, and an SGH engine (`node tools/notation-viewer/build.mjs`, then open `tools/notation-viewer/dist/notation-viewer.html`).

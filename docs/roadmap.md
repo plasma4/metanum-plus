@@ -101,8 +101,9 @@ Open:
 - **Fixed here, not upstream:** `1/EeEe1.366Eb3` was `E-eEe1.366Eb3`: the E of a name was taken for a power of ten.
 - **Fixed here:** `toString()` gave JSON for a third of the values between scores 40 and 50, because the short text (`1Aa58`) does not read
   back; it now writes all rows (`1Aa58 5Aa57 ... 10`). JSON is left for levels past 11 ω's, about score 90 up.
-- **Open upstream:** base `toString()` (here `toRoundedString()`) writes that short text, and `1Aa58` is 10 by the README's rule. 7 of 200
-  values between scores 40 and 50 read back as 10. `1Aa58 10` would be right.
+- **Upstream in #116 (merged):** base `toString()` (here `toRoundedString()`) wrote that short text too; it now writes `1Aa58 10`, which reads back.
+- **Added:** the notations `hh` and `fgh` (`metanum-hardy.js`). The fraction in `H_{ω+2.219}(10)` is `hardy()`'s own way of filling the gap between whole
+  ordinals; `hierarchyFraction: false` leaves it out. SGH readings are whole ordinals and stay in `tools/merge-candidates`.
 - **Open, minor:** `x.format()` of 1/10^^10.5 is `E-F9`, without the fraction. The scorer's `fromScore()` can be off by up to 0.01
   between scores 50 and 70 (about 1 value in 30 by more than 0.001) and within a millionth of ω^4; it never goes down.
 - MetaNum+ style, decided 2026-12-30: `e` in exponents, `1/X`, fewer decimals for longer plain numbers and in front of ε. The engine

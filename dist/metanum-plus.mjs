@@ -13767,6 +13767,24 @@ var require_metanum_format = __commonJS({
         var beafStyle = choice(cfg, "beafStyle", ["array", "braces"], "array");
         var exponentLetter = choice(cfg, "exponentLetter", ["e", "E"], "e");
         var inverse = inverseRule(cfg.reciprocal), inverseAround = inverse.around;
+        var hierarchy = notation === "hh" || notation === "fgh" ? {
+          hierarchy: notation,
+          form: choice(cfg, "hierarchyForm", ["ordinal", "functions", "one"], notation === "hh" ? "ordinal" : "functions"),
+          fraction: cfg.hierarchyFraction !== false,
+          places: cfg.decimals && cfg.decimals.plain !== void 0 ? cfg.decimals.plain : precision,
+          number: /* @__PURE__ */ __name(function(value) {
+            return hierarchyNumber.format(value);
+          }, "number")
+        } : null, hierarchyNumber = null;
+        if (hierarchy) {
+          if (!MetaNum2._hierarchy) throw new Error('notation: "' + notation + '" needs metanum-hardy.js');
+          hierarchyNumber = createFormatter2(Object.assign(
+            {},
+            cfg,
+            { notation: "scientific", suffixCutoff: 1e6, transform: void 0 },
+            hierarchy.fraction ? null : { decimals: Object.assign({}, cfg.decimals, { plain: 0 }), rounding: "floor" }
+          ));
+        }
         var useCommas = cfg.useCommas !== false;
         var kinds = cfg.decimals || {};
         function kind(name, fallback) {
@@ -14305,6 +14323,10 @@ var require_metanum_format = __commonJS({
         }
         __name(format2, "format");
         function formatPositive(m) {
+          if (hierarchy) {
+            var small = m.tier !== 0 && m.inner.sign === 2, reading = MetaNum2._hierarchy.write(small ? m.rec() : m, hierarchy);
+            if (reading !== null) return small ? inverse(reading) : reading;
+          }
           if (m.tier === 0) {
             if (m.eLayer === 0) return formatPlain(m.mag);
             if (m.eLayer === 1) return formatELevel(m.mag);
@@ -14420,6 +14442,12 @@ var require_metanum_format = __commonJS({
           if (s === "Infinity") return MetaNum2.POSITIVE_INFINITY;
           if (s === "-Infinity") return MetaNum2.NEGATIVE_INFINITY;
           if (s === "0") return MetaNum2.ZERO;
+          if (MetaNum2._hierarchy && /^-?[Hf]_\{/.test(s)) {
+            var named = MetaNum2._hierarchy.read(s.replace(/^-/, ""), function(inner) {
+              return parse(inner, parseOpts);
+            });
+            return named === null ? MetaNum2.NaN : s[0] === "-" ? named.neg() : named;
+          }
           if (mode === "canonical" || s.indexOf("M0:") === 0 || s.indexOf("M1:") === 0) {
             return Codec.fromCanonicalString(s);
           }
@@ -14909,6 +14937,258 @@ var require_metanum_ordinals = __commonJS({
   }
 });
 
+// metanum-hardy.js
+var require_metanum_hardy = __commonJS({
+  "metanum-hardy.js"(exports, module) {
+    (function(root, factory) {
+      var node = typeof module === "object" && module.exports;
+      var MetaNum2 = node ? require_metanum_plus() : root.MetaNum;
+      var api = factory(MetaNum2);
+      MetaNum2.readHardy = api.readHardy;
+      MetaNum2._hierarchy = api;
+      if (node) module.exports = api;
+    })(typeof globalThis !== "undefined" ? globalThis : typeof self !== "undefined" ? self : exports, function(MetaNum2) {
+      "use strict";
+      const M = MetaNum2;
+      const MSI = Number.MAX_SAFE_INTEGER;
+      const TWO53 = 9007199254740992;
+      const num = /* @__PURE__ */ __name((x) => x instanceof M ? x : new M(x), "num");
+      const N = /* @__PURE__ */ __name((v) => ({ k: "n", v }), "N");
+      const roundNice = /* @__PURE__ */ __name((x, d = 4) => Number.isInteger(x) ? String(x) : String(+x.toPrecision(d)), "roundNice");
+      function hereditaryInt(n, b, maxTerms) {
+        if (n < b) return N(n);
+        const digits = [];
+        let k = 0, m = n;
+        while (m > 0) {
+          const d = m % b;
+          if (d) digits.push([k, d]);
+          m = Math.floor(m / b);
+          k++;
+        }
+        digits.reverse();
+        const terms = [];
+        let trunc = false;
+        for (const [e, d] of digits) {
+          if (terms.length >= maxTerms) {
+            trunc = true;
+            break;
+          }
+          terms.push({ e: e === 0 ? null : hereditaryInt(e, b, maxTerms), c: d });
+        }
+        return { k: "sum", terms, trunc };
+      }
+      __name(hereditaryInt, "hereditaryInt");
+      function hereditary(v, b, maxTerms = 8, depth = 0) {
+        v = num(v);
+        if (v.lt(TWO53)) {
+          const n = v.toNumber();
+          const i = Math.floor(n);
+          const r = hereditaryInt(i, b, maxTerms);
+          const f = n - i;
+          if (f > 1e-9 && n < 1e12) {
+            if (r.k === "n") return N(n);
+            r.frac = f;
+          }
+          return r;
+        }
+        if (depth >= 5) {
+          let h = null;
+          try {
+            h = v.slog(b);
+          } catch (e) {
+            h = null;
+          }
+          return { k: "tower", h: h ? h.lt(1e15) ? roundNice(h.toNumber(), 6) : h.toString() : "?" };
+        }
+        const L = v.log10().div(Math.log10(b));
+        if (L.lt(TWO53)) {
+          const Ln = L.toNumber();
+          const E = Math.floor(Ln);
+          let m = Math.pow(b, Ln - E);
+          const relErr = Math.max(Ln, 1) * 23e-17 * Math.log(b);
+          const trust = Math.max(1, Math.floor(-Math.log(relErr) / Math.log(b)));
+          const terms = [];
+          for (let i = 0; i < trust && terms.length < maxTerms && E - i >= 0; i++) {
+            let d = Math.floor(m + 1e-9);
+            if (d >= b) d = b - 1;
+            m = (m - d) * b;
+            if (d > 0) terms.push({ e: E - i === 0 ? null : hereditary(E - i, b, maxTerms, depth + 1), c: d });
+          }
+          return { k: "sum", terms, trunc: E >= trust };
+        }
+        return { k: "sum", terms: [{ e: hereditary(L, b, maxTerms, depth + 1), c: null }], trunc: true };
+      }
+      __name(hereditary, "hereditary");
+      function simple(o) {
+        if (!o || o.k === "n") return true;
+        if (o.k === "sum") return o.terms.length === 1 && !o.frac && !o.trunc && (o.terms[0].c === null || o.terms[0].c === 1) && o.terms[0].e !== null;
+        return true;
+      }
+      __name(simple, "simple");
+      function text(o) {
+        if (!o) return "?";
+        if (o.k === "n") return roundNice(o.v, 6);
+        if (o.k === "tower") return "\u03C9\u2191\u2191" + o.h;
+        if (o.k !== "sum") return "?";
+        const parts = o.terms.map((t) => {
+          if (t.e === null) return String(t.c);
+          const base = t.e.k === "n" && t.e.v === 1 ? "\u03C9" : simple(t.e) ? "\u03C9^" + text(t.e) : "\u03C9^(" + text(t.e) + ")";
+          if (t.c === null) return base;
+          return t.c === 1 ? base : base + "\xB7" + t.c;
+        });
+        if (o.trunc) parts.push("\u2026");
+        return parts.join("+") || "0";
+      }
+      __name(text, "text");
+      function constantText(c, places) {
+        const unit = Math.pow(10, places), cut = Math.floor(c * unit * (1 + 1e-12) + 1e-9) / unit;
+        return Number.isInteger(cut) ? String(cut) : cut.toFixed(places);
+      }
+      __name(constantText, "constantText");
+      function split(beta) {
+        if (beta.k === "n") return { terms: [], constant: beta.v, trunc: false };
+        if (beta.k !== "sum") return { terms: [{ e: null, tower: beta }], constant: 0, trunc: false };
+        let constant = 0;
+        const terms = beta.terms.filter((t) => {
+          if (t.e === null) constant = t.c;
+          return t.e !== null;
+        });
+        return { terms, constant: constant + (beta.trunc ? 0 : beta.frac || 0), trunc: beta.trunc };
+      }
+      __name(split, "split");
+      const power = /* @__PURE__ */ __name((e) => e.k === "n" && e.v === 1 ? "\u03C9" : simple(e) ? "\u03C9^" + text(e) : "\u03C9^(" + text(e) + ")", "power");
+      const termText = /* @__PURE__ */ __name((t) => t.tower ? text(t.tower) : power(t.e) + (t.c === null || t.c === 1 ? "" : "\xB7" + t.c), "termText");
+      function valueOf(o) {
+        if (o.k === "n") return num(o.v);
+        if (o.k === "tower") return new M(10).tetr(num(o.h));
+        return o.terms.reduce((sum, t) => sum.add(t.e === null ? t.c : new M(10).pow(valueOf(t.e)).mul(t.c === null ? 1 : t.c)), new M(o.frac || 0));
+      }
+      __name(valueOf, "valueOf");
+      function write(x, options) {
+        const reading = readHardy2(x);
+        if (reading === null) return null;
+        const hh = options.hierarchy === "hh", s = split(reading.beta);
+        const c = options.fraction ? s.constant : Math.floor(s.constant + 1e-9);
+        const places = options.fraction ? options.places : 0;
+        if (hh && options.form === "ordinal") {
+          const parts = s.terms.map(termText);
+          if (c > 0 || !parts.length) parts.push(constantText(c, places));
+          if (s.trunc) parts.push("\u2026");
+          return "H_{" + parts.join("+") + "}(10)";
+        }
+        let terms = s.terms, inner = constantText(10 + c, places);
+        if (options.form === "one" && terms.length > 1) {
+          const rest = terms.slice(1).reduce((sum, t) => sum.add(valueOf({ k: "sum", terms: [t] })), new M(c));
+          inner = options.number(M.hardy(rest));
+          terms = terms.slice(0, 1);
+        } else if (s.trunc) inner = "\u2026";
+        if (!terms.length) return inner;
+        if (hh) return terms.map((t) => "H_{" + termText(t) + "}(").join("") + inner + ")".repeat(terms.length);
+        return terms.map((t) => "f_{" + (t.tower ? "log " + text(t.tower) : text(t.e)) + "}" + (t.c === null || t.c === 1 ? "" : "^" + t.c)).join("\u2218") + "(" + inner + ")";
+      }
+      __name(write, "write");
+      function read(s, number) {
+        const y = index(s, number);
+        return y === null || y.isNaN() ? null : M.hardy(y);
+      }
+      __name(read, "read");
+      function index(s, number) {
+        const m = /^([Hf])_\{/.exec(s);
+        if (!m) {
+          if (s === "\u2026") return new M(0);
+          const inner = number(s);
+          if (inner.isNaN() || inner.lt(10)) return null;
+          return readHardy2(inner).y;
+        }
+        let depth = 1, i = 3;
+        for (; i < s.length && depth > 0; i++) depth += s[i] === "{" ? 1 : s[i] === "}" ? -1 : 0;
+        if (depth > 0) return null;
+        const level = ordinal(s.slice(3, i - 1)), rest = /^(?:\^(\d+))?(∘|\()(.*)$/.exec(s.slice(i));
+        if (level === null || !rest || m[1] === "H" && (rest[1] || rest[2] === "\u2218")) return null;
+        if (rest[2] === "(" && rest[3].slice(-1) !== ")") return null;
+        const below = index(rest[2] === "\u2218" ? rest[3] : rest[3].slice(0, -1), number);
+        if (below === null) return null;
+        return (m[1] === "H" ? level : new M(10).pow(level).mul(Number(rest[1] || 1))).add(below);
+      }
+      __name(index, "index");
+      function ordinal(s) {
+        let sum = new M(0), depth = 0, from = 0;
+        for (let i = 0; i <= s.length; i++) {
+          if (s[i] === "(") depth++;
+          else if (s[i] === ")") depth--;
+          if (i < s.length && (s[i] !== "+" || depth > 0)) continue;
+          const part = s.slice(from, i);
+          from = i + 1;
+          if (part === "\u2026") continue;
+          let m, value;
+          if (/^\d+(?:\.\d+)?$/.test(part)) value = new M(Number(part));
+          else if (m = /^ω↑↑([\d.e+]+|\S*\d)$/.exec(part)) value = new M(10).tetr(m[1]);
+          else {
+            m = /^ω(?:\^(\(.*\)|[^·()]*(?:\(.*\))?))?(?:·(\d+))?$/.exec(part);
+            if (!m || m[1] === "") return null;
+            const e = m[1] === void 0 ? new M(1) : ordinal(m[1][0] === "(" ? m[1].slice(1, -1) : m[1]);
+            if (e === null) return null;
+            value = new M(10).pow(e).mul(Number(m[2] || 1));
+          }
+          sum = sum.add(value);
+        }
+        return depth === 0 ? sum : null;
+      }
+      __name(ordinal, "ordinal");
+      let last = null, lastX = null;
+      function readHardy2(x) {
+        x = num(x);
+        if (x.isNaN() || !x.isFinite() || x.lt(10)) return null;
+        if (last === null || !x.eq(lastX)) {
+          last = find(x);
+          lastX = x;
+        }
+        return last;
+      }
+      __name(readHardy2, "readHardy");
+      function find(x) {
+        if (x.lt(20)) {
+          const y2 = new M(x.toNumber() - 10), beta2 = N(y2.toNumber());
+          return { t: NaN, y: y2, beta: beta2, text: constantText(beta2.v, 6), exact: true, at: x };
+        }
+        const H = /* @__PURE__ */ __name((t) => M.hardy(new M(10).tetr(t)), "H");
+        let lo = 0, hi = 4;
+        while (H(hi).lt(x)) {
+          lo = hi;
+          if (hi >= MSI) return null;
+          hi = Math.min(hi * 8, MSI);
+        }
+        for (let i = 0; i < 64; i++) {
+          const mid = (lo + hi) / 2;
+          if (mid === lo || mid === hi) break;
+          if (H(mid).lt(x)) lo = mid;
+          else hi = mid;
+        }
+        let y = new M(10).tetr(hi);
+        let exact = M.hardy(y).eq(x);
+        if (y.lt(1e300) && !(exact && Number.isInteger(y.toNumber()))) {
+          const ys = [y.toNumber(), new M(10).tetr(lo).toNumber()];
+          search: for (let d = 1; d <= 16; d++) for (const yy of ys) {
+            const c = Number(yy.toPrecision(d));
+            if (c >= 10 && M.hardy(c).eq(x)) {
+              y = new M(c);
+              exact = true;
+              break search;
+            }
+          }
+        }
+        const beta = hereditary(y, 10, 6);
+        const parts = split(beta), whole = parts.terms.map(termText);
+        if (parts.constant > 0 || !whole.length) whole.push(constantText(parts.constant, 6));
+        if (parts.trunc) whole.push("\u2026");
+        return { t: hi, y, beta, text: whole.join("+"), exact, at: M.hardy(y) };
+      }
+      __name(find, "find");
+      return { hereditary, hereditaryInt, text, readHardy: readHardy2, write, read };
+    });
+  }
+});
+
 // index.js
 var require_index = __commonJS({
   "index.js"(exports, module) {
@@ -14917,6 +15197,7 @@ var require_index = __commonJS({
     require_metanum_scorer();
     require_metanum_format();
     require_metanum_ordinals();
+    require_metanum_hardy();
     module.exports = MetaNum2;
   }
 });
@@ -14935,6 +15216,7 @@ var toBinary = import_index.default.toBinary;
 var fromBinary = import_index.default.fromBinary;
 var toBase64 = import_index.default.toBase64;
 var fromBase64 = import_index.default.fromBase64;
+var readHardy = import_index.default.readHardy;
 var formatHierarchy = import_index.default.formatHierarchy;
 var parseHierarchy = import_index.default.parseHierarchy;
 var maximize = import_index.default.maximize;
@@ -14962,6 +15244,7 @@ export {
   megaRoot,
   parseHierarchy,
   parseNotation,
+  readHardy,
   toBase64,
   toBinary,
   toCanonicalString,

@@ -13,7 +13,10 @@
   #demo h2 { font-size: 15px; font-weight: 600; margin: 28px 0 8px; }
   #demo .dim { color: var(--d-dim); }
   #demo .now { display: flex; flex-wrap: wrap; gap: 4px 32px; align-items: baseline; }
-  #demo .now b { font-size: 30px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  #demo .now b, #demo #s { font: 600 30px/1.5 var(--font-sans, system-ui, sans-serif); font-variant-numeric: tabular-nums; }
+  #demo #s { box-sizing: content-box; width: 6ch; color: inherit; background: transparent; border: 1px solid var(--d-line); border-radius: var(--d-r); padding: 0 8px; margin: 0 0 0 -9px; appearance: textfield; -moz-appearance: textfield; }
+  #demo #s::-webkit-inner-spin-button, #demo #s::-webkit-outer-spin-button { appearance: none; margin: 0; }
+  @media (max-width: 700px) { #demo .now { flex-direction: column; } }
   #demo .now span { display: block; font-size: 12px; color: var(--d-dim); }
   #demo input[type=range] { width: 100%; margin: 12px 0 4px; accent-color: var(--d-hue); }
   #demo .strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(76px, 1fr)); gap: 2px; }
@@ -22,6 +25,8 @@
   #demo .strip button span { display: block; color: var(--d-dim); }
   #demo .row { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
   #demo .row input[type=text] { font: inherit; color: inherit; background: transparent; border: 1px solid var(--d-line); border-radius: var(--d-r); padding: 6px 10px; width: 160px; }
+  #demo .row input[type=number] { font: inherit; color: inherit; background: transparent; border: 1px solid var(--d-line); border-radius: var(--d-r); padding: 5px 8px; width: 5.5em; }
+  #demo .play { margin: 4px 0 16px; } #demo .play .act { min-width: 5.5em; }
   #demo .act { font: inherit; color: inherit; background: var(--d-soft); border: 1px solid var(--d-line); border-radius: var(--d-r); padding: 6px 12px; cursor: pointer; }
   #demo .note { margin: 0 0 8px; font-size: 13px; max-width: 70ch; }
   #demo .names td:first-child { color: var(--d-dim); white-space: nowrap; width: 1%; padding-right: 20px; }
@@ -41,16 +46,17 @@
 <body>
 <div id="demo">
   <div class="now">
-    <div><span>Score</span><b id="s"></b></div>
+    <div><span>Score, 0 to 100</span><input id="s" type="number" min="0" max="100" step="0.01" aria-label="Score"></div>
     <div><span>Number, rounded: x.format()</span><b id="v"></b></div>
   </div>
   <input id="r" type="range" min="0" max="100" step="0.01" value="23.7" aria-label="Score">
+  <div class="row play"><button class="act" id="play">Play</button><label>every <input id="every" type="number" min="10" step="10" value="50"> ms</label><label>add <input id="step" type="number" step="0.01" value="0.01"></label><span class="dim">A negative step goes down. It stops at 0 and 100.</span></div>
   <div class="strip" id="strip"></div>
   <h2>The same number in each notation</h2>
   <p class="dim note">Only the last row is exact. From about score 90 it is JSON, since letters cannot write those numbers to the last digit.</p>
   <div class="scroll"><table class="names"><tbody id="names"></tbody></table></div>
   <h2>Where it stands in the hierarchies</h2>
-  <p class="dim note">The largest ordinal whose value at 10 is not above the number. H and f are the same reading: H<sub>ω^a·c</sub> is f<sub>a</sub> applied c times. Long texts stay on one line; select one to see all of it.</p>
+  <p class="dim note">The largest ordinal whose value at 10 is not above the number. H and f are the same reading: H<sub>ω^a·c</sub> is f<sub>a</sub> applied c times, and a constant only adds to the 10: H<sub>ω+2</sub>(10) = H<sub>ω</sub>(12). The usual ordinals are whole. A fraction, as in H<sub>ω+2.219</sub>(10) = H<sub>ω</sub>(12.219), shows how far the number is on the way to the next one. Long texts stay on one line; select one to see all of it.</p>
   <div class="scroll"><table class="names"><tbody id="ord"></tbody></table></div>
   <h2>Number to score</h2>
   <div class="row"><input id="t" type="text" value="1e100" aria-label="Number"><span>scores <b id="ts"></b></span><button class="act" id="go">Show it above</button><span class="dim">Try 5000, F5, F1e6, G3, 10{{1}}4, {10,3,2,2}, 10{ω·2+3}5, 3.000Ad98 or 1ε100.</span></div>
@@ -64,7 +70,6 @@
   <div class="scroll"><table><thead><tr><th>Random score</th><th>Number</th><th>Scored again</th></tr></thead><tbody id="rand"></tbody></table></div>
 </div>
 <script src="../../dist/metanum-plus.min.js"></script>
-<script src="../merge-candidates/hardy-read.tmp.js"></script>
 <script src="../merge-candidates/sgh-engine.tmp.js"></script>
 <script src="../merge-candidates/sgh-veblen.tmp.js"></script>
 <script src="../merge-candidates/sgh-inverse.tmp.js"></script>
@@ -89,31 +94,66 @@
   $("strip").innerHTML = INFO.map(function (b, i) { return '<button data-i="' + i + '">' + i * 10 + "–" + (i * 10 + 10) + "<span>" + b[0] + "</span></button>"; }).join("");
   var STYLES = [["Default: MetaNum.format(x)", {}], ["Letters", { notation: "letter" }], ["Letters, no mantissa", { notation: "letter", mantissa: false }], ["Letters, then ε", { notation: "letter", layers: "epsilon" }], ["Ordinal arrows", { layers: "ordinal" }],
     ["BEAF, arrays", { notation: "beaf" }], ["BEAF, braces", { notation: "beaf", beafStyle: "braces" }]].map(function (p) { return [p[0], MetaNum.createFormatter(p[1])]; });
-  var hardy = makeHardyRead(MetaNum), slow = makeSGH(MetaNum), timer = 0;
-  function rows(list) { return list.map(function (r) { return "<tr><td>" + r[0] + "</td>" + r[1] + "</tr>"; }).join(""); }
-  function cut(text) { // on one line, whatever its length; a click shows all of it
-    return '<td class="pick" tabindex="0" title="Show all of it, or one line again">' + esc(text) + "</td>";
+  var HIER = [["Fast-growing (FGH)", { notation: "fgh" }], ["FGH, whole ordinal", { notation: "fgh", hierarchyFraction: false }], ["FGH, one function", { notation: "fgh", hierarchyForm: "one" }],
+    ["Hardy (HH)", { notation: "hh" }], ["HH, whole ordinal", { notation: "hh", hierarchyFraction: false }], ["HH, as functions", { notation: "hh", hierarchyForm: "functions" }]].map(function (p) { return [p[0], MetaNum.createFormatter(p[1])]; });
+  var slow = makeSGH(MetaNum);
+  // The rows are made once and only their text changes, so an opened row stays open while the score runs
+  function table(id, labels) {
+    $(id).innerHTML = labels.map(function (label) { return "<tr><td>" + label + '</td><td class="pick" tabindex="0" title="Show all of it, or one line again"></td></tr>'; }).join("");
+    var cells = $(id).querySelectorAll(".pick");
+    return function (texts) { texts.forEach(function (text, i) { if (cells[i].textContent !== text) cells[i].textContent = text; }); };
   }
-  function ordinals(x) {
-    var h = null, g = null;
-    try { h = hardy.hardyRead(x); } catch (e) {}
+  var first = function (p) { return p[0]; };
+  var names = table("names", STYLES.map(first).concat("Exact: x.toString()")), levels = table("ord", HIER.map(first).concat("Slow-growing (SGH)"));
+  // A reading usually takes a few ms, and then it follows every change at once. For some numbers it takes up to 0.4 s: after a slow
+  // one the page waits as long as it took, and then reads the newest number only.
+  var newest, cost = 0, waiting = false;
+  function ordinalsSoon(x) {
+    newest = x;
+    if (waiting) return;
+    if (cost <= 12) return ordinals();
+    waiting = true; setTimeout(function () { waiting = false; ordinals(); }, cost);
+  }
+  function ordinals() {
+    var x = newest, start = performance.now(), g = null, small = x.lt(10);
     try { g = slow.read(x, 10); } catch (e) {}
-    var level = h ? h.chainText.replace(/ ∘ …$/, " …").replace(/\^\?/g, "") : "below f_0: the number is under 10";
-    $("ord").innerHTML = rows([["Fast-growing (FGH)", cut(level)], ["Hardy (HH)", cut(h ? "H_{" + h.text + "}(10)" : "the number is under 10")],
-      ["Slow-growing (SGH)", cut(g && g.text ? "g_{" + g.text + "}(10)" : "no reading")]]);
+    levels(HIER.map(function (p) { return small ? "the number is under 10" : p[1].format(x); }).concat(g && g.text ? "g_{" + g.text + "}(10)" : "no reading"));
+    cost = performance.now() - start;
   }
   $("names").onclick = $("names").onkeydown = $("ord").onclick = $("ord").onkeydown = function (e) { var c = e.target.closest(".pick"); if (c && (e.type === "click" ? !String(getSelection()) : e.key === "Enter")) c.classList.toggle("all"); };
-  function show() { var s = Number($("r").value); put(s, scale.fromScore(s)); }
-  function put(s, x) {
-    $("s").textContent = s.toFixed(2); $("v").textContent = x.format();
-    $("names").innerHTML = rows(STYLES.map(function (p) { return [p[0], "<td>" + esc(p[1].format(x)) + "</td>"]; }).concat([["Exact: x.toString()", cut(x.toString())]]));
-    clearTimeout(timer); timer = setTimeout(function () { ordinals(x); }, 60); // up to 0.3 s for some numbers
+  var score = 23.7, timer = 0, due = 0;
+  var clamp = function (s) { return Math.min(100, Math.max(0, Math.round(s * 1e6) / 1e6)); };
+  var amount = function () { return Number($("step").value) || 0; };
+  function show(s) { put(clamp(s), scale.fromScore(clamp(s))); }
+  function put(s, x, typing) {
+    score = s; $("r").value = s;
+    var places = Math.min(6, Math.max(2, ($("step").value.split(".")[1] || "").length));
+    $("s").style.width = 4 + places + "ch"; if (!typing) $("s").value = s.toFixed(places);
+    $("v").textContent = x.format();
+    names(STYLES.map(function (p) { return p[1].format(x); }).concat(x.toString()));
+    ordinalsSoon(x);
     [].forEach.call($("strip").children, function (b, i) { b.className = i === Math.min(9, Math.floor(s / 10)) ? "on" : ""; });
   }
-  $("r").oninput = show;
-  $("strip").onclick = function (e) { var b = e.target.closest("button"); if (b) { $("r").value = b.dataset.i * 10 + 5; show(); } };
+  function stop() { clearTimeout(timer); timer = 0; $("play").textContent = "Play"; }
+  function tick() {
+    var next = clamp(score + amount());
+    show(next);
+    if (next === (amount() < 0 ? 0 : 100) || amount() === 0) return stop();
+    due = Math.max(performance.now(), due + Math.max(10, Number($("every").value) || 50));
+    timer = setTimeout(tick, due - performance.now());
+  }
+  $("play").onclick = function () {
+    if (timer) return stop();
+    if (amount() > 0 && score >= 100) show(0); else if (amount() < 0 && score <= 0) show(100); // from the start again
+    $("play").textContent = "Pause"; due = performance.now(); tick();
+  };
+  $("r").oninput = function () { stop(); show(Number($("r").value)); };
+  $("s").onfocus = stop;
+  $("s").oninput = function () { var s = parseFloat($("s").value); if (s >= 0 && s <= 100) put(s, scale.fromScore(s), true); };
+  $("s").onchange = function () { var s = parseFloat($("s").value); show(isFinite(s) ? s : score); };
+  $("strip").onclick = function (e) { var b = e.target.closest("button"); if (b) show(b.dataset.i * 10 + 5); };
   function typed() { try { return MetaNum.parseNotation($("t").value.trim()); } catch (e) { return MetaNum.NaN; } }
-  $("go").onclick = function () { var x = typed(), s = scale.score(x); if (isFinite(s)) { $("r").value = s; put(s, x); $("s").scrollIntoView({ block: "nearest" }); } };
+  $("go").onclick = function () { var x = typed(), s = scale.score(x); if (isFinite(s)) { stop(); put(s, x); $("s").scrollIntoView({ block: "nearest" }); } };
   $("t").oninput = function () { var s = NaN; try { s = scale.score(typed()); } catch (e) {} $("ts").textContent = isFinite(s) ? s.toFixed(3) : "nothing: not a number"; };
   $("bands").innerHTML = INFO.map(function (b, i) { var m = i * 10 + 5; return "<tr><td>" + i * 10 + "–" + (i * 10 + 10) + "</td><td>" + b[0] + "</td><td>" + b[1] + "</td><td>" + m + " = " + esc(scale.fromScore(m).format()) + "</td></tr>"; }).join("");
   $("panels").innerHTML = INFO.slice(0, 5).map(function (b, i) {
@@ -127,7 +167,7 @@
     var rows = []; for (var i = 0; i < 8; i++) rows.push(100 * Math.random()); rows.sort(function (a, b) { return a - b; });
     $("rand").innerHTML = rows.map(function (s) { var v = scale.fromScore(s); return "<tr><td>" + s.toFixed(4) + "</td><td>" + esc(v.format()) + "</td><td>" + scale.score(v).toFixed(4) + "</td></tr>"; }).join("");
   }
-  $("again").onclick = pick; show(); pick(); $("t").oninput();
+  $("again").onclick = pick; show(score); pick(); $("t").oninput();
 })();
 </script>
 </body>

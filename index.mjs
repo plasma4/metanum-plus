@@ -21,6 +21,7 @@ export const toBinary = MetaNum.toBinary;
 export const fromBinary = MetaNum.fromBinary;
 export const toBase64 = MetaNum.toBase64;
 export const fromBase64 = MetaNum.fromBase64;
+export const readHardy = MetaNum.readHardy;
 export const formatHierarchy = MetaNum.formatHierarchy;
 export const parseHierarchy = MetaNum.parseHierarchy;
 export const maximize = MetaNum.maximize;
