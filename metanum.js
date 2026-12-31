@@ -8598,6 +8598,11 @@
       var bangAaMatch = rem.match(/^!Aa(\d+\.\d+)$/);
       if (bangAaMatch) {
         var baA = Number(bangAaMatch[1]);
+        if (isFinite(baA) && baA >= MetaNum.maxCols - 1) { // ω^19.5 has no row: up a layer, as !Aa20
+          var baUp = bangAaInteger(baA, 0);
+          if (negateIt) baUp.sign = -1;
+          return baUp;
+        }
         if (isFinite(baA) && baA > 0) {
           var baN = Math.max(1, Math.floor(baA));
           var baTok = "A" + new Array(baN + 1).join("a");
@@ -8622,7 +8627,7 @@
         if (!aaSkipLegacy && isFinite(aaMant) && aaMant > 0 &&
             isFinite(aaBeta) && aaBeta >= 0) {
           var aaX = aaBeta + Math.log(aaMant / 2) / Math.log(5);
-          if (aaX >= 1 && aaX === Math.floor(aaX)) {
+          if (aaX >= 1 && aaX === Math.floor(aaX) || aaX >= MetaNum.maxCols - 1) {
             // #19: an INTEGER !Aa<n> is the full rule-3 cascade of 10{ω^n}10
             // (layer 0) — "!" adds one ω^ to the level.  Past the row budget
             // bangAaInteger goes one layer up with the de-!-ed compact.
@@ -8633,7 +8638,7 @@
           }
           var aaK = Math.max(1, Math.floor(aaX));
           var aaVal = new MetaNum();
-          if (aaX >= 1 && aaK + 2 <= MetaNum.maxCols) {
+          if (aaX >= 1) {
             var aaRow = [1];
             for (var ai = 0; ai < aaK; ai++) aaRow.push(0);
             aaRow.push(1);
@@ -8641,7 +8646,7 @@
             aaVal.layer = 0;
           } else {
             aaVal.array = [[aaX], [1, 0, 1]];
-            aaVal.layer = (aaX >= 1) ? 1 : 0;
+            aaVal.layer = 0;
           }
           aaVal.sign = 1;
           aaVal.normalize();
@@ -8758,11 +8763,11 @@
       // same rule-3 cascade is stored and `layer` carries the extra ω^'s.
       // Mantissa 2 (or 2.000) is the diagonal anchor (2·5^0 = 2); other
       // mantissas keep the smooth decision-1B path below.
-      var aaSymMatch = rem.match(/^([!@#\$%&~<>?])(2(?:\.0+)?)?Aa(\d+)$/);
+      var aaSymMatch = rem.match(/^([!@#\$%&~<>?])(2(?:\.0+)?)?Aa(\d+(?:\.\d+)?)$/);
       if (aaSymMatch) {
         var asIdx = "!@#$%&~<>?".indexOf(aaSymMatch[1]);
         var asN = Number(aaSymMatch[3]);
-        if (asIdx >= 0 && isFinite(asN) && asN >= 1 && asN === Math.floor(asN)) {
+        if (asIdx >= 0 && isFinite(asN) && asN >= 1 && (asN === Math.floor(asN) || asN >= MetaNum.maxCols - 1)) {
           var asVal = bangAaInteger(asN, asIdx);   // "!" → layer 0, "@" → 1, …
           asVal.sign = 1;
           if (negateIt) asVal.sign = -1;
@@ -10014,9 +10019,11 @@
   // While the ω^n expansion fits the row budget — the cascade's top row
   // [8, 9×n] needs n+1 ≤ maxCols columns — store the full rule-3 cascade at
   // `layer` (0 for "!", 1 for "@", …).  Past the budget the cascade would
-  // silently truncate ω^n down to ω^(maxCols-1), so instead go ONE LAYER UP
-  // and keep the de-!-ed compact [[n],[1,0,1]] — the de-layer rule's
-  // over-budget form, which preserves n in r0 (e.g. !Aa300).
+  // silently truncate ω^n down to ω^(maxCols-1), so instead go ONE LAYER UP:
+  // 10{ω^n}10 = 10{ω^ω}n is "!" of 10{ω}n, and that is 10{n}10 = Aa<n> written
+  // out as everywhere else. (Kept as [[n],[1,0,1]] it was the value of
+  // itermult, 10{ω^ω+1}, and stood above !Aa1e10.)  A real n takes the letters'
+  // rule, 10{n+f}10 = 10{n+1}(2·5^f).
   function bangAaInteger(n, layer) {
     if (n + 1 <= MetaNum.maxCols) {
       var coeffs = [];
@@ -10026,7 +10033,10 @@
       v.layer = layer || 0;
       return v;
     }
-    return new MetaNum({ sign: 1, layer: (layer || 0) + 1, array: [[n], [1, 0, 1]] });
+    var whole = Math.floor(n), f = n - whole;
+    var up = f > 0 ? MetaNum.TEN.arrow(whole + 1)(2 * Math.pow(5, f)) : MetaNum.TEN.arrow(whole)(10);
+    up.layer += (layer || 0) + 1;
+    return up;
   }
 
   // Build the error thrown when a value has no faithful BEAF text form.

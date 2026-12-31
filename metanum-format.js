@@ -334,9 +334,7 @@
       var one = oneLevel ? oneLetter(core) : towerText(core);
       if (one !== null) return one;
       var text = engineText(core);
-      // "!Aa39" is 10{ω^39}10 for a reader, and "!2.000Aa39" the same. This is ! of 10{39}10.
-      if (layers === "symbols" && core.layer > 0 && core.array.length > 1) text = text.replace(/^([^\dA-Za-z(]+)((?:2(?:\.0*)?)?Aa\d[\d,]*)$/, "$1($2)");
-      if (!withMantissa || /\)$/.test(text)) return text;
+      if (!withMantissa) return text;
       // Rewrite the αΓβ at the end from its argument x = β + log α, read off 12 decimals
       var TAIL = /(\d[\d.,]*)([A-Z][a-z]*|[εω])(-?)(\d[\d,]*)$/, tail = TAIL.exec(text);
       if (tail === null || withMantissa(tail[2])) return text;

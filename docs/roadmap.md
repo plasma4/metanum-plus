@@ -132,11 +132,12 @@ Open:
   - Core: `AaAa50` and `Aa^2 50` are equal; 10{ω+k}y with k past 100 and a huge y was 10{ω·2}y; `tetr` at heights -2 to 0; `layeradd` and `iteratedlog` with a negative count;
     `fact` and `gamma` of negative numbers, NaN at the poles; `slog` of a number the base never reaches is NaN; `1/1` printed `1E-0`; `toNumber()` of 1e-310.
   - Text: styles with one level (`ordinal`, `beaf`, `omega`, `nesting: 1`) went backwards just past a new level at any precision. They now show more decimals or
-    what the level is applied to, `10{ω×2}6.932F8`. ε2 is in order at every precision. `layers: "symbols"` writes `!(2.000Aa39)` for ! of 10{39}10, since `!2.000Aa39` is read as 10{ω^39}10.
+    what the level is applied to, `10{ω×2}6.932F8`. ε2 is in order at every precision.
   - `formatHierarchy()`: 10{ω+1}10 is `f_{ω+1}(10)` (was `f_{ω·8}(10)`), and `H_{ω^(ω+1)}(10)`.
 - **Open, small:** without decimals (`precision: 0`) `names` and `symbols` go back by up to 0.1 of a score in three places (`AaAaAa1e9`, then `1Ab4`); `notation: "beaf"` by 0.005 where the text
   would need an array in an array.
-- **Open, needs a decision:** `MetaNum("!Aa19")` is 10{ω^19}10, but `!Aa20` to `!Aa9999999999` are stored as a marker that is smaller than it (the stored form is written down in notation-semantics.md, 1B).
+- **Fixed 2026-12-31 (the user's decision), not upstream yet:** `!Aa20` to `!Aa9999999999` were stored as a marker that means 10{ω^ω+1}, above `!Aa1e10`, and `!Aa19.5` as a small number.
+  They are ! of `Aa20` written out now, as from `!Aa1e6` on, and rise throughout (`test_mixed.js`). Values saved as JSON before keep the old rows. Left: fractions below 19, `!Aa1.3` under `!Aa1` (decision 1B).
 - How exact the scores are, and what "promotion boundary" and "decimal step" mean: [scorer.md](scorer.md).
 - For a few hours before that the default was `layers: "omega"`, also for `x.format()`: one letter `αωβ` = `10{ω^β·α}10` in place of stacked
   names and symbols up to ω^ω, then `αεβ`. It is `layerStyle: "omega"` in the shared engine, off there. The suggestion to limit repeated names to two

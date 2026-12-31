@@ -9574,6 +9574,11 @@ var require_metanum = __commonJS({
           var bangAaMatch = rem.match(/^!Aa(\d+\.\d+)$/);
           if (bangAaMatch) {
             var baA = Number(bangAaMatch[1]);
+            if (isFinite(baA) && baA >= MetaNum2.maxCols - 1) {
+              var baUp = bangAaInteger(baA, 0);
+              if (negateIt) baUp.sign = -1;
+              return baUp;
+            }
             if (isFinite(baA) && baA > 0) {
               var baN = Math.max(1, Math.floor(baA));
               var baTok = "A" + new Array(baN + 1).join("a");
@@ -9589,7 +9594,7 @@ var require_metanum = __commonJS({
             var aaSkipLegacy = aaMant === 1 && aaBinMatch[1].indexOf(".") >= 0;
             if (!aaSkipLegacy && isFinite(aaMant) && aaMant > 0 && isFinite(aaBeta) && aaBeta >= 0) {
               var aaX = aaBeta + Math.log(aaMant / 2) / Math.log(5);
-              if (aaX >= 1 && aaX === Math.floor(aaX)) {
+              if (aaX >= 1 && aaX === Math.floor(aaX) || aaX >= MetaNum2.maxCols - 1) {
                 var anVal = bangAaInteger(aaX, 0);
                 anVal.sign = 1;
                 if (negateIt) anVal.sign = -1;
@@ -9597,7 +9602,7 @@ var require_metanum = __commonJS({
               }
               var aaK = Math.max(1, Math.floor(aaX));
               var aaVal = new MetaNum2();
-              if (aaX >= 1 && aaK + 2 <= MetaNum2.maxCols) {
+              if (aaX >= 1) {
                 var aaRow = [1];
                 for (var ai = 0; ai < aaK; ai++) aaRow.push(0);
                 aaRow.push(1);
@@ -9605,7 +9610,7 @@ var require_metanum = __commonJS({
                 aaVal.layer = 0;
               } else {
                 aaVal.array = [[aaX], [1, 0, 1]];
-                aaVal.layer = aaX >= 1 ? 1 : 0;
+                aaVal.layer = 0;
               }
               aaVal.sign = 1;
               aaVal.normalize();
@@ -9683,11 +9688,11 @@ var require_metanum = __commonJS({
               return alsVal;
             }
           }
-          var aaSymMatch = rem.match(/^([!@#\$%&~<>?])(2(?:\.0+)?)?Aa(\d+)$/);
+          var aaSymMatch = rem.match(/^([!@#\$%&~<>?])(2(?:\.0+)?)?Aa(\d+(?:\.\d+)?)$/);
           if (aaSymMatch) {
             var asIdx = "!@#$%&~<>?".indexOf(aaSymMatch[1]);
             var asN = Number(aaSymMatch[3]);
-            if (asIdx >= 0 && isFinite(asN) && asN >= 1 && asN === Math.floor(asN)) {
+            if (asIdx >= 0 && isFinite(asN) && asN >= 1 && (asN === Math.floor(asN) || asN >= MetaNum2.maxCols - 1)) {
               var asVal = bangAaInteger(asN, asIdx);
               asVal.sign = 1;
               if (negateIt) asVal.sign = -1;
@@ -10662,7 +10667,10 @@ var require_metanum = __commonJS({
           v.layer = layer || 0;
           return v;
         }
-        return new MetaNum2({ sign: 1, layer: (layer || 0) + 1, array: [[n], [1, 0, 1]] });
+        var whole = Math.floor(n), f = n - whole;
+        var up = f > 0 ? MetaNum2.TEN.arrow(whole + 1)(2 * Math.pow(5, f)) : MetaNum2.TEN.arrow(whole)(10);
+        up.layer += (layer || 0) + 1;
+        return up;
       }
       __name(bangAaInteger, "bangAaInteger");
       function unrepresentableToBeaf(x) {
@@ -14828,8 +14836,7 @@ var require_metanum_format = __commonJS({
           var one = oneLevel ? oneLetter(core) : towerText(core);
           if (one !== null) return one;
           var text = engineText(core);
-          if (layers === "symbols" && core.layer > 0 && core.array.length > 1) text = text.replace(/^([^\dA-Za-z(]+)((?:2(?:\.0*)?)?Aa\d[\d,]*)$/, "$1($2)");
-          if (!withMantissa || /\)$/.test(text)) return text;
+          if (!withMantissa) return text;
           var TAIL = /(\d[\d.,]*)([A-Z][a-z]*|[εω])(-?)(\d[\d,]*)$/, tail = TAIL.exec(text);
           if (tail === null || withMantissa(tail[2])) return text;
           var before = letterOpts, way = direction, exact;

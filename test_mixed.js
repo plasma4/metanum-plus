@@ -537,12 +537,17 @@ console.log("\n=== G1.4 D05 !Aa(real alpha) ===");
   ok("!Aa1.5 < !Aa2.5 (smooth curve below the diagonal)",
     MetaNum("!Aa1.5").lt(MetaNum("!Aa2.5")));
   // past the row budget (n ≥ maxCols) the cascade would silently truncate
-  // ω^n down to ω^(maxCols−1): go ONE LAYER UP with the de-!-ed compact
-  // [[n],[1,0,1]] instead (the 300 stays in r0 and the display round-trips)
+  // ω^n down to ω^(maxCols−1): go ONE LAYER UP instead, with Aa<n> written out.
+  // (It was the marker [[n],[1,0,1]], which is itermult's 10{ω^ω+1}: too large.)
   var ob = MetaNum("!Aa300");
-  ok("!Aa300 = [[300],[1,0,1]] at layer 1 (over-budget)",
-    ob.layer === 1 && ob.array.length === 2 &&
-    JSON.stringify(ob.array[0]) === "[300]" && JSON.stringify(ob.array[1]) === "[1,0,1]");
+  ok("!Aa300 = the rows of Aa300 at layer 1 (over-budget)",
+    ob.layer === 1 && JSON.stringify(ob.array) === JSON.stringify(MetaNum("Aa300").array));
+  ["!", "@", "#"].forEach(function (symbol) {
+    var steps = ["17", "18", "19", "19.5", "20", "20.5", "21", "25", "99.5", "100", "300", "999999", "1000000", "9999999999", "1e10", "1e16", "1e25"], down = [];
+    for (var i = 1; i < steps.length; i++) if (!MetaNum(symbol + "Aa" + steps[i]).gt(symbol + "Aa" + steps[i - 1])) down.push(steps[i]);
+    ok(symbol + "Aa17 to " + symbol + "Aa1e25 only go up " + down.join(), down.length === 0);
+  });
+  ok("!Aa20 to !Aa9999999999 stay under 10{ω^ω+1}11", MetaNum("!Aa20").lt(MetaNum(10).itermult(11)) && MetaNum("!Aa9999999999").lt(MetaNum(10).itermult(11)));
   ok("!Aa300 > !Aa19 (no truncation to ω^19)",
     ob.gt(MetaNum("!Aa19")));
   ok("!Aa300 format/parse round-trip",

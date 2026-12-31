@@ -402,8 +402,8 @@ for (const options of [ordinal, beaf, braces, { notation: "arrow", layers: "ordi
   is("one more decimal", F({ layers: "ordinal", precision: 1 }).format(scorer.fromScore(61)).replace(/2\.\d+$/, "2.0x"), "10{ω+2}2.0x");
   is("(1,152)|M151 reads as 10{{152}}10{{151}}10", M.createFormatter({ notation: "psicubed" }).parse("(1,152)|M151").lt(u.parse("10{{153}}3")), true);
   const inner = u.parse("ε2(Aa39)"), symbols = F({ layers: "symbols" });
-  is("! of 10{39}10 has brackets, !Aa39 is 10{ω^39}10", symbols.format(inner), "!(2.000Aa39)");
-  is("and reads back", [symbols.parse("!(2.000Aa39)").eq(inner), M("!(Aa39)").eq(inner), symbols.parse("1/!(Aa39)").eq(inner.rec())].join(), "true,true,true");
+  is("!Aa39 is ! of Aa39", symbols.format(inner), "!2.000Aa39");
+  is("and reads back", [symbols.parse("!2.000Aa39").eq(inner), M("!(Aa39)").eq(inner), symbols.parse("1/!(Aa39)").eq(inner.rec())].join(), "true,true,true");
   is("4 decimals of ε2 keep the order", F({ precision: 6 }).format(u.parse("ε2(Aa1e10)")) < F({ precision: 6 }).format(u.parse("ε2(Aa1e25)")), true);
   for (const options of [{ nesting: 1 }, { nesting: 1, precision: 0 }, { layers: "ordinal" }, { layers: "omega" }, { notation: "psicubed" }, { notation: "beaf", beafStyle: "braces" }]) {
     const f = F(options), fell = [];
