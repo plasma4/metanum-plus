@@ -44,12 +44,15 @@
       // (a level-1/2 count past 32 steps was extrapolated); others go to the several-argument one,
       // which may return { marker: true, note } when only MetaNum's marker for the level fits.
       g(a) {
-        a = ord(a);
+        try { a = ord(a); } catch (error) {
+          if (!error.psi) throw error;
+          return { value: fromCore(inv.psiLevel(error.psi)), marker: true, approx: true, note: 'past the large Veblen ordinal MetaNum stores the level only: this is the marker of the level of the first term, and a lower bound' };
+        }
         const r = V.isBinary(a) ? eng.g(a) : Object.assign({ approx: false }, ve.g(a));
         return Object.assign({}, r, { value: fromCore(r.value) });
       },
       // the largest ordinal α with g_α(b) ≤ x, up to MetaNum's ceiling. `opts.trace` (an array) is
-      // filled with the greedy steps below Γ₀. Result: { ord, text, kind, fgh, trunc, psi?, note? }.
+      // filled with the greedy steps below Γ₀. Result: { ord, text, psi, kind, fgh, trunc, note? }: `psi` is the ordinal with Buchholz's ψ.
       read(x, opts) {
         const c = toCore(x);
         if (opts && opts.trace && c.isFinite() && c.lt(eng.limit()) && V.top(c).kind !== 'layer') {
@@ -62,6 +65,8 @@
         }
         return inv.read(c, opts);
       },
+      // about where x stands as one ψ with a fraction: 'ψ(2.500)' for 316, 'ψ(Ω^(Ω + 4.50))'. Null below 1 and in bases other than 10
+      near: (x) => inv.near(toCore(x)),
       // a rough fast-growing-hierarchy level for x ("f_{ω+1}(11)")
       fgh: (x) => inv.fgh(toCore(x)),
       explain: (a) => (V.isBinary(ord(a)) ? eng.explain(ord(a)) : []),
@@ -81,7 +86,10 @@
     forBase,
     g: (a, b) => forBase(b === undefined ? 10 : b).g(a),
     read: (x, b, opts) => forBase(b === undefined ? 10 : b).read(x, opts),
+    near: (x) => forBase(10).near(x),
     parse: V.parse,
+    plain: V.plain, // 'ψ(Ω^2·3)' as 'psi(W^2*3)', which parse() reads too
+    psi: (a) => V.psiText(ord(a), true),
     text: V.text,
     html: V.html,
     cmp: V.cmp,

@@ -35,12 +35,24 @@
   }
   function letterEngine() {
     if (Letter) return Letter;
-    /* global format, FORMAT_OPTIONS, roundDecimals */
+    /* global format, FORMAT_OPTIONS, ordinalPosition, leadingLevel, roundDecimals */
     if (typeof format === "function" && typeof FORMAT_OPTIONS !== "undefined") {
-      Letter = { format: format, FORMAT_OPTIONS: FORMAT_OPTIONS, roundDecimals: roundDecimals };
+      Letter = { format: format, FORMAT_OPTIONS: FORMAT_OPTIONS, ordinalPosition: ordinalPosition, leadingLevel: leadingLevel, roundDecimals: roundDecimals };
     }
     return Letter;
   }
+
+  // ascii: true. "10{w^2*6.309}10", "2.858eps8", "f_{3} o f_{1}^5(12.219)" and "1.000F100^-1", which parse() reads in every formatter
+  var ASCII = { "ω": "w", "·": "*", "ε": "eps", "⁻¹": "^-1", "∘": " o ", "…": "...", "↑": "^" };
+  function toAscii(text) { return text.replace(/⁻¹|[ω·ε∘…↑]/g, function (sign) { return ASCII[sign]; }); }
+  function fromAscii(text) {
+    if (text.indexOf("eps") >= 0) text = text.replace(/eps(?=[\d.])/, "ε");
+    if (!/^-?(?:1\/)?(?:[Hf]_\{|10\{)/.test(text)) return text;
+    return text.replace(/w/g, "ω").replace(/\*/g, "·").replace(/ o /g, "∘").replace(/\.\.\./g, "…").replace(/\^\^/g, "↑↑");
+  }
+
+  // The engine's E-… for 1/10^… : 1/10{{2}}2.778 and not E-10{{2}}2.778, which is the same number at that size
+  function overLevel(text) { return text.replace(/^(-?)E-(?=10\{|\{)/, "$11/"); }
 
   var DEFAULT_SUFFIXES = ["", "K", "M", "B", "T", "Qa", "Qi", "Sx", "Sp", "Oc", "No", "Dc"];
   var ARROW_LETTERS = "EFGHIJKLMNOPQRSTUVWXYZ"; // index 0 -> E (level 1), 1 -> F (level 2), ..., 21 -> Z (level 22)
@@ -136,8 +148,11 @@
     var fullPrecision = cfg.fullPrecision === true || notation === "full";
     var rounding = choice(cfg, "rounding", ["floor", "round", "ceil"], "round");
     var significantDigits = cfg.significantDigits > 0 ? cfg.significantDigits : 0;
-    var layers = choice(cfg, "layers", ["omega", "symbols", "epsilon", "ordinal"], "omega");
+    var layers = choice(cfg, "layers", ["braces", "omega", "symbols", "epsilon", "ordinal"], "braces");
     var beafStyle = choice(cfg, "beafStyle", ["array", "braces"], "array");
+    // One level with one argument, 10{ω·3+1}2.992, which moves evenly while a number grows. false: every level that is in the
+    // number, 10{ω·3}10{ω·2+9}6.191, which is closer. In letters false is the usual text and true is the trial: 4.112G2 for FEE1.147e19
+    var oneLevel = cfg.oneLevel !== undefined ? cfg.oneLevel === true : notation !== "letter";
     // "e" or "E" in front of an exponent: 1.500e50
     var exponentLetter = choice(cfg, "exponentLetter", ["e", "E"], "e");
     // How "one divided by X" is written: "1/X", "X⁻¹", or by a function of the text of X
@@ -215,7 +230,7 @@
     // `cfg.letter` overrides any FORMAT_OPTIONS key (useCommas, sciThreshold, …).
     // They are applied around each call and restored, so formatters with
     // different settings do not disturb each other or the global defaults.
-    var letterOpts = { epsilonDecimalPlaces: epsilonDecimals, layerStyle: layers === "ordinal" ? "epsilon" : layers, significantDigits: significantDigits };
+    var letterOpts = { epsilonDecimalPlaces: epsilonDecimals, layerStyle: layers === "ordinal" ? "epsilon" : layers === "braces" ? braceLevel : layers, significantDigits: significantDigits };
     if (cfg.precision !== undefined || cfg.decimals) {
       letterOpts.decimalPlaces = plainDecimals;
       letterOpts.sciDecimalPlaces = sciDecimals;
@@ -233,6 +248,8 @@
       for (var lk in cfg.letter) if (Object.prototype.hasOwnProperty.call(cfg.letter, lk)) letterOpts[lk] = cfg.letter[lk];
     }
     function letterFormat(core) {
+      var one = oneLevel && cfg.oneLevel ? oneLetter(core) : null;
+      if (one !== null) return one;
       var text = engineText(core);
       if (!withMantissa) return text;
       // Rewrite the αΓβ at the end from its argument x = β + log α, read off 12 decimals
@@ -249,6 +266,16 @@
       // a larger argument is a smaller value after a minus sign, and in "E-…"
       return (core.sign < 0) !== (core.sign === 2 || core.sign === -2) ? turned(write) : write();
     }
+    // oneLevel: true. The value as Γ(x) with one letter Γ, or null where it has one already or stands past the names
+    function oneLetter(core) {
+      if (core.sign !== 1 || core.layer > 0) return null;
+      var eng = letterEngine(), top = finiteTop(core), at = top ? null : eng && eng.leadingLevel ? eng.leadingLevel(core) : null;
+      if (top && top.level > 2 && top.level <= 10 && top.height <= 1e9) return tailText(letterForLevel(top.level), top.height, "");
+      var height = top && top.level > 10 ? finiteLevel(core) : 0; // 10{11.5}10 is Aa at 11.5
+      if (height > 10 && height <= 1e9) return tailText("Aa", nearWhole(height), "");
+      if (at === null || at.level.length !== 2 || at.level[1] !== 1 || at.level[0] !== 1 || at.x > 10) return null;
+      return tailText("Ab", nearWhole(at.x), "");
+    }
     var EXACT_DIGITS = { sciDecimalPlaces: 12, singleLetterDigits: 12, multiLetterDigits: 12, epsilonDecimalPlaces: 12, useCommas: false, significantDigits: 0,
       gradualDecimals: function (digits, decimals) { return decimals; } };
     // Γ(x) as "F5.500" or as "3.162F5"
@@ -256,7 +283,7 @@
       var region = regionOf(letter), rule = region === "scientific" ? gradual : region === "epsilon" ? gradualEpsilon : gradualLetters;
       var decimals = region === "scientific" ? sciDecimals : region === "letters" ? letterDecimals : region === "names" ? nameDecimals : epsilonDecimals;
       if (letter === "ω" && x < 2) decimals = Math.max(2, decimals + 1); // below ω^2, as in the engine
-      if (letter === "Ab" && x < 3 && layers === "omega") decimals = Math.max(2, decimals);
+      if (letter === "Ab" && x < 3 && (layers === "omega" || layers === "braces")) decimals = Math.max(2, decimals);
       var places = function (n) { return rule ? rule(String(Math.floor(n)).length, decimals, region) : decimals; };
       if (withMantissa && !withMantissa(letter)) {
         // x carries an error of about 3e-11, more for a large count or a name: that much is not a reason to round
@@ -460,6 +487,12 @@
       try { text = engineText(core); } finally { letterOpts = before; }
       var front = [], m;
       while ((m = /^[A-Z][a-z]+/.exec(text))) { front.push(coefficients(m[0])); text = text.slice(m[0].length); }
+      // One level for all of it: 10{ω·3}10{ω·2+9}6.191 is 10{ω·3+1}2.992. (Not 10{ω}631, which is 10{631}10.)
+      // And the whole levels from 10{ω^2}10 up, which the letters write with a symbol.
+      if (/^[^\dA-Z]/.test(text) || oneLevel && front.length && !(front.length === 1 && front[0].join() === "0,1" && /^[\d.]+$/.test(text))) {
+        var one = eng.leadingLevel ? eng.leadingLevel(core) : null;
+        if (one && (oneLevel || one.x === 10)) return { front: [], level: one.level, x: nearWhole(one.x) };
+      }
       m = /^([\d.]+)([A-Z][a-z]+)(\d+)$/.exec(text);
       if (m) {
         var level = coefficients(m[2]), x = Number(m[3]) + (level[0] === 0 ? Math.log(Number(m[1]) / 2) / Math.log(5) : Math.log10(Number(m[1])));
@@ -521,12 +554,24 @@
       return "10{" + ["", "ω^(", "ω^ω^("][towers - 1] + (power === 1 ? "ω" : "ω^" + power) + "·" + c + (towers > 1 ? ")" : "") + "}10";
     }
 
+    // layers: "braces". From 10{ω+1}10 to 10{ω^2}10, "10{{6}}4.472" and "{10, 2.587, 5, 6}"; from there "10{ω^2·6.309}10".
+    // The letter engine calls it for the levels it has no one name for.
+    function braceLevel(core, digits) {
+      var before = nameDecimals, style = beafStyle, one = oneLevel, eng = letterEngine();
+      nameDecimals = digits;
+      oneLevel = cfg.oneLevel !== false;
+      beafStyle = "braces";
+      try { return eng.ordinalPosition(core).index < 100 && beafFormat(core) || ordinalFormat(core); } finally { nameDecimals = before; beafStyle = style; oneLevel = one; }
+    }
+
     // {10, b, c, d, e…} is 10{c + ω(d-1) + ω²(e-1) + …}b, and with d-1 = 1, 2… it is also written 10{{c}}b, 10{{{c}}}b.
     var insideArray = false;
     function beafText(level, b) {
       if (beafStyle === "braces" && !insideArray && level.length <= 2 && (level[1] || 0) < 4) {
         var depth = (level[1] || 0) + 1;
-        return "10" + "{".repeat(depth) + grouped(level[0]) + "}".repeat(depth) + (/^[\d.]+$/.test(b) ? grouped(b) : b);
+        // a long count as in the names: 10{{1}}1.500e11
+        var count = depth > 1 && Number(b) >= 1e9 ? exponentText(Math.log10(Number(b))) : /^[\d.]+$/.test(b) ? grouped(b) : b;
+        return "10" + "{".repeat(depth) + grouped(level[0]) + "}".repeat(depth) + count;
       }
       return "{10, " + b + ", " + level.map(function (c, i) { return i ? c + 1 : c; }).join(", ") + "}";
     }
@@ -628,7 +673,7 @@
       if (m.isNaN()) return "NaN";
       if (notation === "letter") {
         // the letter engine has its own ⁻¹ (smallNotationUseE: false)
-        var letterText = exponentStyle(letterFormat(m.toCore()), "e"), over = /^(-?)(.+)⁻¹$/.exec(letterText);
+        var letterText = overLevel(exponentStyle(letterFormat(m.toCore()), "e")), over = /^(-?)(.+)⁻¹$/.exec(letterText);
         return over ? over[1] + inverse(over[2]) : letterText;
       }
       if (m.isZero()) return "0";
@@ -732,7 +777,7 @@
     // ── Disambiguated Parser ──────────────────────────────────────────────
     function parse(str, parseOpts) {
       if (typeof str !== "string") return MetaNum.from(str);
-      var s = str.trim();
+      var s = fromAscii(str.trim());
       var mode = (parseOpts && parseOpts.mode) || "auto";
 
       if (s === "NaN") return MetaNum.NaN;
@@ -900,10 +945,12 @@
     readSuffixes();
 
     // `transform` has the last word: (text, x) => text, with x as a MetaNum. Nothing returned keeps the text.
-    var transform = cfg.transform, write = exponentLetter === "e" ? format : function (x) { return exponentStyle(format(x), "E"); };
+    var transform = cfg.transform, plain = exponentLetter === "e" ? format : function (x) { return exponentStyle(format(x), "E"); };
+    var write = cfg.ascii !== true ? plain : function (x) { return toAscii(plain(x)); };
     if (transform !== undefined && typeof transform !== "function") throw new Error("transform must be a function of the text and the number, like (text, x) => x.gte(\"F10\") ? \"huge\" : text");
 
     return {
+      _levels: braceLevel, // for x.format()
       format: !transform ? write : function (x) {
         var value = MetaNum.from(x), text = write(value), changed = transform(text, value);
         return changed === undefined || changed === null ? text : String(changed);
@@ -940,6 +987,13 @@
   MetaNum.format = function (x, config) { return formatterFor(config).format(x); };
   // MetaNum.parseNotation(text, { mode }, options): read display text back.
   MetaNum.parseNotation = function (text, parseOpts, config) { return formatterFor(config).parse(text, parseOpts); };
+  // For MetaNum("10{{2}}3"). parse() hands what it cannot read back to the constructor, which must not ask again.
+  var readingLevel = false;
+  Parse.levelText = function (text) {
+    if (readingLevel) return MetaNum.NaN;
+    readingLevel = true;
+    try { return MetaNum.parseNotation(text); } finally { readingLevel = false; }
+  };
 
   // x.format() keeps the base MetaNum call — x.format(precision, small) prints
   // letter notation, with the "e" of FORMAT_OPTIONS.exponentLetter — and also takes an options object or a formatter:
@@ -948,12 +1002,18 @@
   if (engineOptions && engineOptions.exponentLetter === undefined) { // what x.format() does differently from base MetaNum
     engineOptions.exponentLetter = "e";
     engineOptions.gradualPlain = engineOptions.gradualEpsilon = engineOptions.gradualLetters = true;
-    engineOptions.layerStyle = "omega";     // 1.096ω5 where base MetaNum has !IG8.194G1
+    // 10{{6}}4.472 where base MetaNum has 2.966Ag4
+    var levelWriters = {};
+    engineOptions.layerStyle = function (value, digits) {
+      var way = engineOptions.rounding === "floor" || engineOptions.rounding === "ceil" ? engineOptions.rounding : "round", key = way + engineOptions.significantDigits;
+      var writer = levelWriters[key] || (levelWriters[key] = createFormatter({ rounding: way, significantDigits: engineOptions.significantDigits }));
+      return writer._levels(value, digits);
+    };
     engineOptions.epsilonDecimalPlaces = 3; // (the sixth decimal is already noise: 1.499997ε12,345)
   }
   MetaNum.prototype.format = function (arg, small) {
     if (arg !== null && typeof arg === "object") return formatterFor(arg).format(this);
-    return exponentStyle(legacyFormat.call(this, arg, small), engineOptions ? engineOptions.exponentLetter : "e");
+    return overLevel(exponentStyle(legacyFormat.call(this, arg, small), engineOptions ? engineOptions.exponentLetter : "e"));
   };
 
   var api = {

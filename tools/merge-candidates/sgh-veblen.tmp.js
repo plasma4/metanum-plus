@@ -232,11 +232,11 @@
     return a.map((t) => {
       if (isOneTerm(t)) return String(t.c);
       let s;
-      if (isGamma(t)) s = 'Γ_' + wrap(t.arg);
+      if (isGamma(t)) s = 'Γ_' + index(wrap(t.arg));
       else if (atForm(t)) s = 'φ(' + atParts(t, wrap).join(', ') + ')';
       else if (hasHi(t)) s = 'φ(' + levelArgs(t).reverse().map(text).join(', ') + ', ' + text(t.arg) + ')';
       else if (isZero(t.lam)) s = isNat(t.arg) && natVal(t.arg) === 1 ? 'ω' : 'ω^' + wrap(t.arg);
-      else if (isNat(t.lam) && natVal(t.lam) <= 3) s = NAMES[natVal(t.lam)] + '_' + wrap(t.arg);
+      else if (isNat(t.lam) && natVal(t.lam) <= 3) s = NAMES[natVal(t.lam)] + '_' + index(wrap(t.arg));
       else s = 'φ(' + text(t.lam) + ', ' + text(t.arg) + ')';
       return t.c === 1 ? s : s + '·' + t.c;
     }).join(' + ');
@@ -248,11 +248,120 @@
     if (!isZero(t.arg)) parts.push(w(t.arg) + '@0');
     return parts;
   }
+  const index = (s) => (/\^/.test(s) && !/^(?:\(|φ\(.*\)$)/.test(s) ? '(' + s + ')' : s); // ε_(ω^2), since ε_ω^2 reads as (ε_ω)^2
   function wrap(a) {
     if (!a.length) return '0';
     const s = text(a);
     return a.length === 1 && (a[0].c === 1 || isOneTerm(a[0])) && !/[ ,]/.test(s) ? s : '(' + s + ')';
   }
+
+  // ── the same ordinals with Buchholz's ψ (ψ_0), an ordinal collapsing function ──
+  // ψ(0) = 1, ψ(1) = ω and ψ(α) = ω^α up to ε₀ = ψ(Ω); then ζ₀ = ψ(Ω^2), Γ₀ = ψ(Ω^Ω), and the small Veblen ordinal is
+  // ψ(Ω^Ω^ω). A term φ(…, a_1, a_0, η) of level Λ = … + Ω·a_1 + a_0 is
+  //   ψ(Ω^Λ·(1+η))       where it has no fixed point below it,
+  //   ψ(A + Ω^Λ·δ)       where Z = ψ(A) is the largest one, and η = Z + δ  (ε_(ζ₀+1) = ψ(Ω^2 + Ω), ω^(ε₀·2) = ψ(Ω + ψ(Ω)))
+  // The argument of ψ is kept as { big: [{ level: slots, c }, …] for Ω^level·c, highest first; rest: countable }.
+  function largestFixed(t) { // the largest term inside t whose level is above that of t
+    let best = null;
+    const look = (a) => a.forEach((u) => {
+      if (isOneTerm(u)) return;
+      if (levelAbove(u, t) !== null && (best === null || cmpTerm(u, best) > 0)) best = u;
+      look(u.arg);
+      for (const s of slots(u)) look(s[1]);
+    });
+    look(t.arg);
+    for (const s of slots(t)) look(s[1]);
+    return best;
+  }
+  function psiArgument(t) {
+    const level = slots(t), Z = largestFixed(t);
+    let big = [], count = t.arg;
+    if (Z !== null) {
+      big = psiArgument(Z).big;
+      const first = count[0], start = cmpTerm(phiTerm(levelArgs(t), ZERO, t.tf), Z); // φ(…, 0) against Z
+      if (start > 0) count = add(nat(1), count);                                       // Z is in the level, φ(Γ₀+1, η)
+      else if (start < 0 && first && cmpTerm(first, Z) === 0) count = first.c > 1 ? [Object.assign({}, first, { c: first.c - 1 }), ...count.slice(1)] : count.slice(1);
+    } else if (level.length) count = add(nat(1), count);
+    if (!level.length) return { big, rest: count };
+    return { big: count.length ? big.concat([{ level, c: count }]) : big, rest: ZERO };
+  }
+  // and back: { big: [{ e: such an argument, c }, …], rest }, with Ω^e·c, as parse() reads it. Throws past the large Veblen
+  // ordinal, with that argument in `error.psi`.
+  function fromPsi(A) {
+    let Z = null;
+    for (const b of A.big) {
+      if (b.e.big.some((x) => x.e.big.length)) throw Object.assign(new Error('ψ of this argument is past the large Veblen ordinal'), { psi: A });
+      const tf = b.e.big.map((x) => ({ p: x.e.rest.length && !isNat(x.e.rest) ? x.e.rest : add(x.e.rest, nat(1)), a: x.c }));
+      if (b.e.rest.length) tf.push({ p: nat(1), a: b.e.rest });
+      const start = Z === null ? 1 : cmpTerm(phiTerm([], ZERO, tf), Z);
+      Z = phiTerm([], start > 0 ? (isNat(b.c) ? nat(natVal(b.c) - 1) : b.c) : start < 0 ? add(asOrd(Z), b.c) : b.c, tf);
+    }
+    return Z !== null && !A.rest.length ? Z : phiTerm([ZERO], Z === null ? A.rest : add(asOrd(Z), A.rest));
+  }
+  const bigOf = (rest) => ({ big: [], rest });
+  function cmpBig(A, B) {
+    for (let i = 0; i < Math.max(A.big.length, B.big.length); i++) {
+      if (!A.big[i] || !B.big[i]) return A.big[i] ? 1 : -1;
+      const c = cmpBig(A.big[i].e, B.big[i].e) || cmp(A.big[i].c, B.big[i].c);
+      if (c) return c;
+    }
+    return cmp(A.rest, B.rest);
+  }
+  function addBig(A, B) {
+    if (!B.big.length) return { big: A.big, rest: add(A.rest, B.rest) };
+    const e = B.big[0].e, same = A.big.find((x) => cmpBig(x.e, e) === 0), over = A.big.filter((x) => cmpBig(x.e, e) > 0);
+    return { big: over.concat([{ e, c: same ? add(same.c, B.big[0].c) : B.big[0].c }], B.big.slice(1)), rest: B.rest };
+  }
+
+  // Plain ASCII, which parse() reads as well: ψ(Ω^2·3 + ε_0) is psi(W^2*3 + e_0)
+  const PLAIN = { 'φ': 'phi', 'ψ': 'psi', 'ω': 'w', 'Ω': 'W', 'ε': 'e', 'ζ': 'z', 'η': 'eta', 'Γ': 'G', '·': '*', '…': '...', '∞': 'Infinity', '₀': '_0' };
+  const plain = (s) => String(s).replace(/[φψωΩεζηΓ·…∞₀]/g, (c) => PLAIN[c]);
+
+  function cmpLevel(s, t) {
+    for (let i = 0; i < Math.max(s.length, t.length); i++) {
+      if (!s[i] || !t[i]) return s[i] ? 1 : -1;
+      const c = keyCmp(s[i][0], t[i][0]) || cmp(s[i][1], t[i][1]);
+      if (c) return c;
+    }
+    return 0;
+  }
+  function cmpPsi(A, B) { // ψ(A) < ψ(B) exactly when A < B
+    for (let i = 0; i < Math.max(A.big.length, B.big.length); i++) {
+      if (!A.big[i] || !B.big[i]) return A.big[i] ? 1 : -1;
+      const c = cmpLevel(A.big[i].level, B.big[i].level) || cmp(A.big[i].c, B.big[i].c);
+      if (c) return c;
+    }
+    return cmp(A.rest, B.rest);
+  }
+  const plainOmega = (a) => a.every((t) => !slots(t).length && plainOmega(t.arg)); // below ε₀
+  // Below ε₀ an ordinal inside a ψ is written with ω. outer: ω^a is ψ(a) as well. Texts are cut at about `room` characters.
+  function psiText(a, outer, room = 1500) {
+    if (!a.length) return '0';
+    if (room <= 0) return '…';
+    if (!outer && plainOmega(a)) return text(a);
+    return a.map((t) => {
+      if (isOneTerm(t)) return String(t.c);
+      const s = !outer && plainOmega([t]) ? text(asOrd(t)) : 'ψ(' + psiArgumentText(psiArgument(t), room - 3) + ')';
+      return t.c === 1 ? s : s + '·' + t.c;
+    }).join(' + ');
+  }
+  const psiWrap = (s) => (/^(?:[^ +·^,@()]+|ψ\([^()]*\))$/.test(s) ? s : '(' + s + ')');
+  function psiArgumentText(A, room) {
+    const parts = [], left = () => room - parts.reduce((n, s) => n + s.length, 0);
+    for (const b of A.big) {
+      const level = b.level.map(([k, d]) => {
+        const digit = psiText(d, false, left()), key = typeof k === 'number' ? String(k) : psiText(k, false, left());
+        if (key === '0') return digit;
+        const base = key === '1' ? 'Ω' : 'Ω^' + psiWrap(key);
+        return digit === '1' ? base : base + '·' + psiWrap(digit);
+      }).join(' + ');
+      const c = psiText(b.c, false, left()), base = level === '1' ? 'Ω' : 'Ω^' + psiWrap(level);
+      parts.push(c === '1' ? base : base + '·' + psiWrap(c));
+    }
+    if (A.rest.length || !parts.length) parts.push(psiText(A.rest, false, left()));
+    return parts.join(' + ');
+  }
+
   const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   function html(a, depth = 0) {
     if (depth > 2) { const s = text(a); return '<span class="flat">' + esc(s.length > 60 ? s.slice(0, 58) + '…' : s) + '</span>'; }
@@ -299,12 +408,49 @@
       }
       return sum();
     }
+    // inside ψ( ): the same with Ω, W or Omega
+    function bigSum() { let a = bigProduct(); while (peek() === '+') { p++; a = addBig(a, bigProduct()); } return a; }
+    function bigProduct() {
+      let a = bigPower();
+      while (peek() === '*') {
+        p++;
+        const b = bigPower();
+        if (!a.big.length && !b.big.length) { a = bigOf(mul(a.rest, b.rest)); continue; }
+        if (b.big.length || a.big.length !== 1 || a.rest.length) throw new Error('inside ψ, write a product as Ω^a·c with c below Ω');
+        a = b.rest.length ? { big: [{ e: a.big[0].e, c: mul(a.big[0].c, b.rest) }], rest: ZERO } : bigOf(ZERO);
+      }
+      return a;
+    }
+    function bigPower() {
+      const m = s.slice(p).match(/^\((?:Ω|W|Omega)\^\)\^(\d+)/); // (Ω^)^311 (…) is Ω^ 311 times in front of (…)
+      if (m) {
+        p += m[0].length;
+        let a = bigAtom(), n = Number(m[1]);
+        if (n > 64) throw Object.assign(new Error('ψ of this argument is past the large Veblen ordinal'), { psi: { big: [{ e: a, c: nat(1) }], rest: ZERO, more: n - 1 } });
+        for (; n > 0; n--) a = { big: [{ e: a, c: nat(1) }], rest: ZERO };
+        return a;
+      }
+      const a = bigAtom();
+      if (peek() !== '^') return a;
+      p++;
+      const e = bigPower();
+      if (!a.big.length && !e.big.length) return bigOf(pow(a.rest, e.rest));
+      if (a.big.length !== 1 || a.rest.length || cmp(a.big[0].c, nat(1)) !== 0 || cmpBig(a.big[0].e, bigOf(nat(1))) !== 0) throw new Error('inside ψ only Ω itself takes a power: Ω^a');
+      return e.big.length || e.rest.length ? { big: [{ e, c: nat(1) }], rest: ZERO } : bigOf(nat(1));
+    }
+    function bigAtom() {
+      const m = s.slice(p).match(/^(Ω|W|Omega)/);
+      if (m) { p += m[0].length; return { big: [{ e: bigOf(nat(1)), c: nat(1) }], rest: ZERO }; }
+      if (peek() === '(') { p++; const a = bigSum(); expect(')'); return a; }
+      return bigOf(atom());
+    }
     function atom() {
       const rest = s.slice(p);
       let m;
       if ((m = rest.match(/^\d+/))) { p += m[0].length; return nat(+m[0]); }
       if (peek() === '(') { p++; const a = sum(); expect(')'); return a; }
       if (rest[0] === 'ω' || rest[0] === 'w') { p++; return W; }
+      if ((m = rest.match(/^(psi|ψ)(_?0)?\(/))) { p += m[0].length; const A = bigSum(); expect(')'); return [fromPsi(A)]; }
       if ((m = rest.match(/^(phi|φ)\(/))) {
         p += m[0].length;
         const items = [];
@@ -579,7 +725,7 @@
     return { b, eng, g: gOut, gTerm, base, stepN, lower, isLimit, unit, fixedBelow, maxIndex: MAXIDX };
   }
 
-  return {
+  return { psiText, psiArgument, cmpPsi, fromPsi, plain,
     ZERO, nat, W, phi, phiTerm, omegaPow, add, mul, mulNat, pow, cmp, cmpTerm, isSucc, isBinary, asOrd, isOneTerm, isFixedOf, levelArgs,
     text, html, parse, forBase, engine: E, slots, keyCmp,
     top, applyLevel, peel, floorOf, clip, cmpLv, succLv, lvText, rowLevel, trim, small,

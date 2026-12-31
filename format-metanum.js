@@ -50,7 +50,8 @@ const FORMAT_OPTIONS = {
   rounding: "default",          //"floor", "round" or "ceil", of the value: the floor of -1.5 is -2.
                                 //"default" is "round", but numbers shown without decimals are cut (1,234 for 1234.9)
   significantDigits: 0,         //0~15: above 0, this many digits in all replace the decimal places above
-  layerStyle: "symbols"         //"symbols" (!2.000Aa4) or "epsilon" (4.000ε1) for levels past the letters, or "omega" (1.000ω4)
+  layerStyle: "symbols"         //"symbols" (!2.000Aa4) or "epsilon" (4.000ε1) for levels past the letters, or "omega" (1.000ω4),
+                                //or a function (value, digits) that writes the levels from ω+1 up to ω^ω
                                 //for every level from ω+1 up, in place of stacked names too (MetaNum+: "omega")
 }
 // The names before 2026-12-30: both options always counted decimals, not significant digits.
@@ -690,6 +691,16 @@ function ordinalPosition(num) {
     return { layer: num.layer, index: level <= 10 ? level : 10 + 0.01 * (level - 10) / (level + 90) }
 }
 
+// The value as 10{level}x with one level for all of it: 10{ω·3}10{ω·2+9}6 is 10{ω·3+1}2.99. Null below 10{ω}10 and past ω^ω.
+function leadingLevel(num) {
+    if (num.sign !== 1 || num.layer > 0 || num.array[num.array.length - 1].length < 3) return null
+    let finiteRows = num.array.slice(1).filter(r => r.length === 2)
+    let rows = num.array.slice(1).filter(r => r.length > 2).map(r => ({ n: r[0], A: r.slice(1) })).reverse()
+    let below = rows[0].A, level = [below[0] + 1].concat(below.slice(1)), x = letterArgument(level, rows, num.array[0], finiteRows)
+    // 10{β+1}(1+h) is 10{β}(10^h) up to 10{β}10
+    return x <= 2 ? { level: below.slice(), x: Math.pow(10, x - 1) } : { level: level, x: x }
+}
+
 function levelLetter(A) {
     if (A.length === 1) return letterName(A[0])
     let out = String.fromCharCode(64 + A[A.length - 1])
@@ -1035,12 +1046,13 @@ function omegaText(num, precision, small) {
     if (at === null || num.layer === 0 && num.array.length === 2 && num.array[0].length === 1 && num.array[1].join() === "1,0,1") return null
     if (num.layer > 0 || at.index >= 1e10) return tidyTail(epsilonText(num))
     if (num.array[num.array.length - 1].some(function (count) { return count >= 9 })) {
-        let one = /^(\d[\d.]*)?[A-Z][a-z]+(\d[\d,]*|\d(?:\.\d+)?E[\d,]+)$/.exec(formatCanonical(num, precision, small))
+        let one = (typeof FORMAT_OPTIONS.layerStyle === "function" ? /^(\d[\d.]*)?(?:[A-Z][a-z]*a)(\d[\d,]*|\d(?:\.\d+)?E[\d,]+)$/ : /^(\d[\d.]*)?[A-Z][a-z]+(\d[\d,]*|\d(?:\.\d+)?E[\d,]+)$/).exec(formatCanonical(num, precision, small))
         if (one !== null && (/E/.test(one[2]) || Number(one[2].replace(/,/g, "")) > 10)) return null
     }
     let digits = FORMAT_OPTIONS.multiLetterDigits | 0, name = "Ab", x = 2 * Math.pow(5, at.index - 10), beta = Math.floor(x + 1e-9), alpha = Math.pow(10, Math.max(0, x - beta))
     // Below ω+1 the level hardly moves, so there it is one Ab: 10{ω+f}10 = 10{ω+1}(2·5^f)
     if (at.index >= 11) {
+        if (typeof FORMAT_OPTIONS.layerStyle === "function") return FORMAT_OPTIONS.layerStyle(num, digits)
         // Just past a whole level the engine's fractions run a little behind: take the level that reads back as this value
         let build = (MetaNum.Core || MetaNum)._atLevel, low = at.index, high = low + 0.05
         if (build && low < 100 && low % 1 < 0.05 && build(low, 0).lt(num) && build(high, 0).gt(num)) {
@@ -1770,7 +1782,7 @@ function format(num, precision, small) {
     if (v.layer > 0 || v.array.length > 1) roundingNoise = 3e-6
     else roundingNoise = v.array[0].length > 1 ? Math.min(3e-6, 3e-11 + 1e-12 * largest) : 3e-14
     try {
-        let level = FORMAT_OPTIONS.layerStyle === "omega" && v.sign === 1 ? omegaText(v, p, small) : null
+        let level = (FORMAT_OPTIONS.layerStyle === "omega" || typeof FORMAT_OPTIONS.layerStyle === "function") && v.sign === 1 ? omegaText(v, p, small) : null
         if (level !== null) return level
         let text = formatCanonical(v, p, small)
         if (FORMAT_OPTIONS.gradualLetters) text = shortenLetter(text, v, p, small)
@@ -2497,5 +2509,5 @@ function formatSmall(num, precision=2) {
 // ─── Exports ─────────────────────────────────────────────────────
 
 if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { format, formatFull, formatWhole, formatSmall, formatSingleLetterType, metaPolarize, letterName, symbolName, getOrdinalLetter, formatR0AsChain, FORMAT_OPTIONS, polarizeFiniteChain, gammaArgOf, formatGammaBinary, ordinalPosition, roundDecimals }
+    module.exports = { format, formatFull, formatWhole, formatSmall, formatSingleLetterType, metaPolarize, letterName, symbolName, getOrdinalLetter, formatR0AsChain, FORMAT_OPTIONS, polarizeFiniteChain, gammaArgOf, formatGammaBinary, ordinalPosition, leadingLevel, roundDecimals }
 }

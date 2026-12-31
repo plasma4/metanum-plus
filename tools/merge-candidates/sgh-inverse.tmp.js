@@ -12,7 +12,7 @@
 //                               rows below it as far as they are visible (several-argument Veblen).
 //   level   above level ω^ω     MetaNum stores a marker here, not a number with digits. The reader
 //                               names the level the marker stands for, as a Veblen function with
-//                               positions (`text`, the @ notation) and in ψ notation (`psi`). Past 8 more
+//                               positions (`text`, the @ notation) and in ψ notation (`psi`, which every reading has). Past 8 more
 //                               ω^ both are ψ((Ω^)^311 (…)): Ω^ 311 times in front of what follows.
 // Positions are written in base b like every other number: at base 10 the 10th position is ω, so a
 // row with ten level digits reads φ(…@ω, …) and the small Veblen ordinal φ(1@ω) is such a row.
@@ -255,7 +255,75 @@
       r.html = V.html(r.ord) + (r.trunc ? ' <span class="dim">+ …</span>' : '');
       return finish(r, v);
     }
-    function finish(r, v) { r.fgh = fgh(v); return r; }
+    function finish(r, v) {
+      r.fgh = fgh(v);
+      // the same ordinal with ψ, made when it is asked for (a long one takes a millisecond or two)
+      if (r.ord) {
+        let made = null;
+        Object.defineProperty(r, 'psi', { enumerable: true, configurable: true, get: () => made || (made = (V.cmp(r.ord, V.nat(1)) === 0 ? 'ψ(0)' : V.psiText(r.ord, true)) + (r.trunc ? ' + …' : '')) });
+      }
+      return r;
+    }
+
+    // ───────────── one ψ with a fraction ─────────────
+    // About where v stands, in few characters, for base 10. Ordinals have no fractions: this fills the gaps between
+    // them as MetaNum does. Null below 1, and in other bases.
+    //   up to 10↑↑10:  10^a is ψ(a), and an `a` past 10^10 is written the same way: 316 is ψ(2.5), 10^316 is ψ(ψ(2.5))
+    //   from there on: 10{1+k}10 is ψ(Ω^k), with k read in base 10 and Ω for 10: ψ(Ω^1.5), ψ(Ω^(Ω·3 + 4.5))
+    //   and 10{ω^…^(1+k)}10 has as many Ω^ more
+    function near(v) {
+      v = num(v);
+      if (b !== 10 || typeof M._atLevel !== 'function' || !v.isFinite() || v.lt(1)) return null;
+      const t = V.top(v);
+      if (t.kind !== 'layer' && v.lt(eng.base(1))) {
+        let a = v.log10(), n = 1;
+        while (a.gte(1e10)) { a = a.log10(); n++; }
+        a = a.toNumber();
+        if (a >= 10) { a = Math.log10(a); n++; }
+        return 'ψ('.repeat(n) + digits(a, 3) + ')'.repeat(n);
+      }
+      const layer = t.kind === 'layer' ? v.toJSON().layer : 0;
+      if (layer) {
+        const whole = readLayer(v).psi;
+        if (whole.length < 60 && !/ \+ /.test(whole)) return whole;
+      }
+      const k = levelNumber(layer ? M.fromObject({ sign: 1, layer: 0, array: v.toJSON().array }) : v) - 1;
+      if (!(k >= 0 && k < 1e15)) return null;
+      const whole = Math.floor(k + 1e-6), size = String(whole), tree = [];
+      for (let i = 0; i < size.length - 1; i++) if (size[i] !== '0') tree.push({ e: NAT(size.length - 1 - i), c: Number(size[i]) });
+      const places = Math.max(0, 4 - size.length), last = digits(Math.max(0, k - whole) + Number(size[size.length - 1]), places);
+      if (Number(last) > 0 || !tree.length) tree.push({ e: [], c: last });
+      if (tree.length > 3) tree.splice(3, tree.length, { e: [], c: '…' });
+      return 'ψ(' + (layer < WRITTEN ? 'Ω^' + paren(towerText(tree, layer, 'Ω')) : towerText(tree, layer + 1, 'Ω')).replace(/^Ω\^1$/, 'Ω') + ')';
+    }
+    // ψ(A) past the large Veblen ordinal, for the first term Ω^E·c of A (parse() hands it over as { big, rest, more }): the
+    // level 1 + E with Ω read as 10. MetaNum stores no more than the level there, so this is a marker, and not above the value.
+    function psiLevel(A) {
+      if (b !== 10 || typeof M._atLevel !== 'function') throw new Error('ψ past the large Veblen ordinal is read at base 10 only');
+      const count = (a) => (a.length ? num(e.g(a).value) : M(0));
+      const at = (E) => E.big.reduce((sum, t) => sum.add(M(10).pow(at(t.e)).mul(count(t.c))), count(E.rest));
+      let level = at(A.big[0].e), layer = A.more || 0;
+      for (; layer > 0 && level.lt(10); layer--) level = M(10).pow(level); // (A.more: that many 10^ in front of the level)
+      if (!layer) level = level.add(1);
+      for (; level.gte(1e10); layer++) level = level.log10();
+      level = level.toNumber();
+      return M._atLevel(Math.abs(level - Math.round(level)) < 1e-9 * level ? Math.round(level) : level, layer);
+    }
+    function digits(x, places) { // cut, not rounded: 9.9999 is not yet 10
+      const s = Math.pow(10, places), n = Math.floor(x * s + 1e-3);
+      return n % s === 0 ? String(n / s) : (n / s).toFixed(places);
+    }
+    // the l of v = 10{l}10, with ω read as 10
+    function levelNumber(v) {
+      const lv = V.top(v).lv, at = (l) => M._atLevel(l, 0);
+      let low = Math.max(1, lv.reduceRight((sum, d) => sum * 10 + d, 0)), step = 1;
+      if (low >= 1e4 && lv.every((d) => d < 10)) return low + 1; // the digits past the third are not shown
+      while (low > 1 && at(low).gt(v)) low = Math.max(1, low - step), step *= 2;
+      let high = low + 1;
+      for (step = 1; high < 1e10 && at(high).lte(v); step *= 2) { low = high; high = Math.min(1e10, high + step); }
+      while (high - low > low * 2e-6) { const middle = (low + high) / 2; if (at(middle).lte(v)) low = middle; else high = middle; }
+      return at(high).lte(v) ? high : Math.abs(high - Math.round(high)) < 4e-6 * high && at(Math.round(high)).lte(v) ? Math.round(high) : low;
+    }
 
     // ───────────── fast-growing hierarchy, roughly ─────────────
     // k arrows is about f_{k+1}; a level β ≥ ω is about f_β; the argument is the count on top.
@@ -278,7 +346,7 @@
       return 'f_{' + V.lvText(V.succLv(t.lv)) + '}(' + n(t.count + 2) + ')';
     }
 
-    return { b, read, fgh, limit, veblen: e };
+    return { b, read, near, psiLevel, fgh, limit, veblen: e };
   }
 
   return { forBase, veblen: V };

@@ -75,7 +75,15 @@ The formatter takes one options object ([written out in full below](#the-default
 - `transform` (none by default) is a function that gets every finished text and the number, and can return another text. See [Changing the finished text](#changing-the-finished-text).
 - `useCommas` (default `true`) groups digits everywhere: `1.57e12,345`, `3.16F12,345`, `E1#12,345.50`. BEAF arrays stay ungrouped, since a comma ends an entry there.
 - `rounding` (default `"round"`) is `"floor"`, `"round"` or `"ceil"`, of the value, like `Math.floor`: the floor of -1.234 at two decimals is `-1.24`. See [Rounding](#rounding).
-- `layers` (default `"omega"`) is how the levels from ω+1 up are written, where base MetaNum stacks names and symbols: `"omega"` has one letter for the level, `1.096ω5`, and goes on with `2.858ε8`. `"symbols"` is base MetaNum's way (`Ac1.807Ac4`, `!IG8.194G1`), `"epsilon"` the same with ε in place of the symbols (`5.040ε1`), and `"ordinal"` writes the level out: `10{ω·2+3}4.500`. See [Above the letters](#above-the-letters).
+- `layers` (default `"braces"`) is how the levels from ω+1 up are written, where base MetaNum stacks names and symbols:
+  - `"braces"` is BEAF up to ω², `10{{6}}4.472` and `{10, 2.587, 5, 6}`, then `10{ω^2·6.309}10`, and `2.858ε8` from ω^ω
+  - `"omega"` has one letter for the level: `1.5500ω1`, `6.309ω2`, `2.858ε8`
+  - `"ordinal"` writes the level out from ω on: `10{ω·2+3}4.500`
+  - `"symbols"` is base MetaNum's way (`Ac1.807Ac4`, `!IG8.194G1`), and `"epsilon"` the same with ε in place of the symbols (`5.040ε1`)
+
+  See [Above the letters](#above-the-letters).
+- `ascii` (default `false`) writes plain characters only: `10{w^2*6.309}10` for `10{ω^2·6.309}10`, `2.858eps8` for `2.858ε8`. `parse()` reads these whatever the setting.
+- `oneLevel` (default `true` for braces, BEAF and ordinals) writes a number with its highest level only, so the text changes evenly as the number grows. `false` writes every level that is in the number, which is closer but keeps changing shape. For letters it is off, and `true` turns `FEE1.147e19` into `4.107G2`. See [One level or all of them](#one-level-or-all-of-them).
 - `beafStyle` (default `"array"`) is how `notation: "beaf"` writes levels: `"array"` gives `{10, 4.5, 2, 3}`, `"braces"` gives `10{{{2}}}4.500`.
 - `suffixes` (default `["", "K", "M", "B", "T", "Qa", ...]`) names each power of 1000 (see [Suffixes and reading them back](#suffixes-and-reading-them-back)), and `suffixCutoff` (default `1000`) is where they start; anything below prints plainly.
 - `sciCutoffExp` (default `suffixes.length * 3`) is the exponent where suffixes give way to `e` notation.
@@ -138,8 +146,11 @@ const defaults = MetaNum.createFormatter({
   eChainCutoff: 4,           // e, ee, eee, and F instead of a fourth e
 
   // Past the letters
-  layers: "omega",           // 1.096ω5: one letter for the level, 10{ω^5·1.096}10
+  layers: "braces",          // 10{{6}}4.472, 10{ω^5·1.096}10
+  // layers: "omega",        // 1.5500ω1, 1.096ω5: one letter for the level
   // layers: "symbols",      // !IG8.194G1, base MetaNum's names and symbols. Also "epsilon" (5.040ε1) and "ordinal" (10{ω·2+3}4.500)
+  // ascii: true,            // 10{w^5*1.096}10 and 2.858eps8, without ω, · and ε
+  // oneLevel: true,         // one letter and one number: 4.107G2 instead of FEE1.147e19. false: every level, also in BEAF
   letter: {                  // the engine that writes G and later
     repeatLetterThreshold: 3,      // G1.000G5 for two G's, 5.000H3 for three
     multiLetterRepeatThreshold: 3, // the same for names, from Aa on
@@ -175,7 +186,8 @@ const letters = MetaNum.createFormatter({
   // significantDigits: 4,           // 1.234, 12.34 and 123.4: always four digits
   // rounding: "floor",
   // mantissa: false,                // e12.176 and F6.091 instead of 1.500e12 and 1.235F6
-  // layers: "symbols",              // !2.000Aa4 instead of 1.000ω4
+  // layers: "symbols",              // !2.000Aa4 instead of 10{ω^4·1.000}10
+  // oneLevel: true,                 // 4.107G2 instead of FEE1.147e19
   // reciprocal: "power",            // 66,666.7⁻¹ instead of 1/66,666.7 (see smallNotationUseE)
   letter: {
     smallNotationUseE: true,         // 0.000015 is 1.500e-5
@@ -338,54 +350,63 @@ Numbers below 10 stay plain, and so do 10 to 20 in `"fgh"`. Long ordinals end in
 
 ### Above the letters
 
-`Aa79` is `10{79}10`, a number with 79 arrows. Past that, arrows are counted with ordinals: `10{ω}n` is `10{n}10`, `10{ω+1}n` repeats that n times, and so on through ω·2, ω² and ω^ω. MetaNum+ writes all of these with two letters, ω and then ε. Both show the level, and both follow the rule of the other letters: in `αωβ` the big step is β, and α from 1 to 10 says how far it is to the next one.
+`Aa79` is `10{79}10`, a number with 79 arrows. Past that, arrows are counted with ordinals: `10{ω}n` is `10{n}10`, `10{ω+1}n` repeats that n times, and so on through ω·2, ω² and ω^ω. This is what the default writes for them:
 
-**`αωβ` is `10{ω^β·α}10`.** The number behind ω is a power, so `1.000ω2` is the level ω², not ω·2. The digits of α are the lower powers of ω:
-
-| Text | Read the digits | Level |
+| From | Text | Level |
 |---|---|---|
-| `1.1000ω1` | 1, 1 | ω + 1 |
-| `2.0000ω1` | 2, 0 | ω·2 |
-| `3.4017ω1` | 3, 4 | ω·3 + 4 (and a bit) |
-| `1.000ω2` | 1, 0, 0 | ω² |
-| `7.204ω2` | 7, 2, 0 | ω²·7 + ω·2 (and a bit) |
-| `2.500ω3` | 2, 5, 0, 0 | ω³·2 + ω²·5 |
+| ω | `2.000Aa79`, `2.083Ab3` | ω and ω+1, with base MetaNum's names |
+| ω+1 | `10{{1}}10`, `10{{6}}4.472` | two braces: ω + the number inside |
+| ω·2 | `10{{{5}}}8.418` | three braces: ω·2 + 5 |
+| ω·3 | `10{{{{1}}}}3.112` | four braces: ω·3 + 1 |
+| ω·4 | `{10, 2.587, 5, 6}` | an array: ω·(6-1) + 5, and 2.587 behind it |
+| ω² | `10{ω^2·7.204}10` | the digits are lower powers of ω: ω²·7 + ω·2 (and a bit) |
+| ω^ω | `1.000ε2`, `2.858ε8` | a tower of ω's |
 
-This works because everything is measured at 10, where ω counts as 10: `10{ω+10}10` is the same number as `10{ω·2}10`, and `10{ω·10}10` the same as `10{ω²}10`.
+**Braces and arrays are BEAF.** `10{{c}}b` is `10{ω+c}b`, and each further pair of braces adds one more ω. `{10, b, c, d}` is the same thing with the braces counted: `10{ω·(d-1)+c}b`.
 
-**`αεβ` is `10{ω^ω^...^ω^α}10` with β ω's**, as base MetaNum's README defines it. It takes over at ω^ω, `1.000ε2`, and goes on to MetaNum's limit: `2.858ε8` is a tower of 8 ω's with 2.858 on top.
+**`10{ω^β·α}10` reads α digit by digit**, as if ω were 10: `ω^3·2.5` is ω³·2 + ω²·5. This works because everything is measured at 10, where `10{ω+10}10` is the same number as `10{ω·2}10`, and `10{ω·10}10` the same as `10{ω²}10`.
 
-What base MetaNum writes for the same numbers (`layers: "symbols"`):
-
-| MetaNum+ | `layers: "symbols"` |
-|---|---|
-| `2.083Ab3` | `AaAa5F341,995,678` |
-| `1.2170ω1` | `Ac1.807Ac4` |
-| `7.204ω2` | `GcaGca1.341Gbk5` |
-| `1.096ω5` | `!IG8.194G1` |
-| `2.858ε8` | `~GcaGca1.341Gbk5` |
+**`αεβ` is `10{ω^ω^...^ω^α}10` with β ω's**, as base MetaNum's README defines it, and goes on to MetaNum's limit: `2.858ε8` is a tower of 8 ω's with 2.858 on top.
 
 Good to know:
 
-- A larger number never gets a text that reads smaller, and there is only ever one letter.
-- Up to ω+1 the level hardly moves, so there it is `Ab`: `2.083Ab3`. Names also stay where they count something past 10, which the level would not show: `1.000Ab1,000` is `10{ω+1}1000`.
+- A larger number never gets a text that reads smaller.
+- The number behind the braces can pass 10: `10{{1}}1,000` is `10{ω+1}1000`.
 - The price is detail. Two numbers at nearly the same level can have the same text, as `1.235M` can stand for 1,234,567 and 1,234,568. Use `toString()` to save a number.
-- `mantissa: false` writes `ω3.398` and `ε8.456`: `ωx` is `10{ω^x}10` and `εx` is `10{ω^^x}10`, for any real x.
-- `MetaNum("1.096ω5")` and `parseNotation()` read all of this, and the names and symbols too (`!Aa3` = `3ε1`, `%Aa2` = `2ε5`). Base MetaNum reads ε but not ω.
+- `MetaNum("10{{6}}4.472")` and `parseNotation()` read all of this, and every form below. Base MetaNum reads the names, symbols and ε.
 - To get the old texts back everywhere, pass `layers: "symbols"`. For `x.format()` without options, set `layerStyle: "symbols"` in `FORMAT_OPTIONS` of `format-metanum.js`.
 
-`layers: "epsilon"` keeps the names and replaces only the symbols: `5.040ε1` for `!IG8.194G1`. Add `letter: { multiLetterLimit: 2 }` to start ε at ω² instead of ω⁴.
+The same numbers in each style:
 
-`layers: "ordinal"` replaces everything from `Aa` up, so the only letters left are single ones:
+| `"braces"` | `"omega"` | `"ordinal"` | `"symbols"` | `notation: "beaf"` |
+|---|---|---|---|---|
+| `1.000Ab6` | `1.000Ab6` | `10{ω+1}6` | `1.000Ab6` | `{10, 6, 1, 2}` |
+| `10{{6}}4.472` | `1.5500ω1` | `10{ω+6}4.472` | `2.965Ag4` | `{10, 4.472, 6, 2}` |
+| `10{{{5}}}8.418` | `2.4893ω1` | `10{ω·2+5}8.418` | `2.619Bf8` | `{10, 8.418, 5, 3}` |
+| `{10, 4, 1, 6}` | `5.0431ω1` | `10{ω·5+1}4` | `EaEaEa6.000Cc7` | `{10, 4, 1, 6}` |
+| `10{ω^2·7.204}10` | `7.204ω2` | `10{ω^2·7.204}10` | `GcaGca1.159Gbh3` | `{10, 3.797, 1, 3, 8}` |
+| `2.858ε8` | `2.858ε8` | `2.858ε8` | `~Gcb1.666Gcb2` | `2.858ε8` |
 
-| `layers: "symbols"` | `layers: "ordinal"` | `notation: "beaf"` | with `beafStyle: "braces"` |
-|---|---|---|---|
-| `2.024Ab6` | `10{ω+1}6.306` | `{10, 6.306, 1, 2}` | `10{{1}}6.306` |
-| `2.619Bf8` | `10{ω·2+5}8.418` | `{10, 8.418, 5, 3}` | `10{{{5}}}8.418` |
-| `EaEaEa6.000Cc7` | `10{ω·5+1}4` | `{10, 4, 1, 6}` | `{10, 4, 1, 6}` |
-| `!1.769K7` | `10{ω^6·6.310}10` | a 9-entry array | a 9-entry array |
+`"omega"` is the shortest and always has exactly one letter: `αωβ` is `10{ω^β·α}10`. The number behind ω is a power, so `1.000ω2` is the level ω², not ω·2 (that is `2.0000ω1`). With `mantissa: false` it writes `ω3.398`, which is `10{ω^3.398}10`.
 
-From ω² up it is one rising number, with the digits read as if ω were 10: `10{ω^2·3.250}10` stands for ω²·3+ω·2+5. After three ω's in a tower it goes on as `2.000ε4`. `parseNotation()` reads all of these, and any `10{ω^2+ω·3+2}5` you type.
+`"epsilon"` keeps the names and replaces only the symbols: `5.040ε1` for `!IG8.194G1`. Add `letter: { multiLetterLimit: 2 }` to start ε at ω² instead of ω⁴.
+
+`"ordinal"` replaces everything from `Aa` up, so the only letters left are single ones. After three ω's in a tower it goes on as `2.000ε4`. You can type any `10{ω^2+ω·3+2}5`.
+
+### One level or all of them
+
+A number like `10{ω·3}(10{ω·2+9}6.191)` has more than one level in it. BEAF can write all of them, or only the highest one with a decimal argument:
+
+| | just below | just above |
+|---|---|---|
+| `oneLevel: false` | `{10, 10, {10, 6.191, 9, 3}, 3}` | `10{{{{1}}}}3.112` |
+| `oneLevel: true` | `10{{{{1}}}}2.940` | `10{{{{1}}}}3.112` |
+
+The first is closer to the number, the second is what you want on a screen where the number moves. Over the whole range of the scorer in steps of 0.01, BEAF with braces changes its shape 386 times with `false` and 8 times with `true`. So `true` is the default for braces, arrays and ordinals.
+
+Letters nest in the same way, `G3G261,714,728` and `JJII2.418e250`. Their default is still to show it all. `oneLevel: true` gives them one letter up to `Ab`, `4.107G2` for `FEE1.147e19`, and takes the changes from 398 to 25. Both forms read back.
+
+### BEAF
 
 BEAF's `{a, b, c, d}` is `a{ω·(d-1)+c}b`, so `10{{1}}b` is `{10, b, 1, 2}`. Linear arrays end at ω^ω, and values past that fall back to the letters. A fractional `b` in a text follows the letters' rule, so `{10, 3.5, 2, 3}` can differ from `MetaNum.BEAF(10, 3.5, 2, 3)`; whole numbers agree.
 

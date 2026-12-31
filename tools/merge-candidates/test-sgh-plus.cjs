@@ -42,5 +42,72 @@ const tr = [];
 SGH.read(T(10).add(5), 10, { trace: tr });
 check('trace filled with MetaNum+ values', tr.length >= 1 && tr.every((t) => t.g instanceof MetaNum), JSON.stringify(tr.map((t) => t.term)));
 
+// ψ: known values, both ways, in Unicode and in ASCII
+const V = SGH.engines.veblen, same = (a, c) => SGH.cmp(SGH.parse(a), SGH.parse(c)) === 0;
+for (const [o, psi] of [['1', 'ψ(0)'], ['w', 'ψ(1)'], ['w^w', 'ψ(ω)'], ['e_0', 'ψ(Ω)'], ['e_0*w', 'ψ(Ω + 1)'], ['e_0^2', 'ψ(Ω + ψ(Ω))'], ['e_1', 'ψ(Ω·2)'], ['e_w', 'ψ(Ω·ω)'],
+  ['e_(e_0)', 'ψ(Ω·ψ(Ω))'], ['z_0', 'ψ(Ω^2)'], ['e_(z_0+1)', 'ψ(Ω^2 + Ω)'], ['e_(z_0*2)', 'ψ(Ω^2 + Ω·ψ(Ω^2))'], ['z_1', 'ψ(Ω^2·2)'], ['phi(w,0)', 'ψ(Ω^ω)'], ['phi(e_0,0)', 'ψ(Ω^ψ(Ω))'],
+  ['G_0', 'ψ(Ω^Ω)'], ['phi(G_0,1)', 'ψ(Ω^Ω + Ω^ψ(Ω^Ω))'], ['phi(G_0+1,G_0)', 'ψ(Ω^Ω + Ω^(ψ(Ω^Ω) + 1)·ψ(Ω^Ω))'], ['e_(G_0+1)', 'ψ(Ω^Ω + Ω)'], ['G_1', 'ψ(Ω^Ω·2)'], ['phi(1,1,0)', 'ψ(Ω^(Ω + 1))'],
+  ['phi(2,0,0)', 'ψ(Ω^(Ω·2))'], ['phi(1,0,0,0)', 'ψ(Ω^(Ω^2))'], ['SVO', 'ψ(Ω^(Ω^ω))']]) {
+  if (o !== '1') check('ψ of ' + o, SGH.psi(o) === psi, SGH.psi(o));
+  check(psi + ' reads as ' + o, same(psi, o) && same(SGH.plain(psi), o));
+  check(SGH.plain(psi) + ' is ASCII', /^[ -~]+$/.test(SGH.plain(psi)));
+}
+check('terms that are absorbed', same('psi(W+W^2)', 'z_0') && same('psi(W*psi(W^2))', 'z_0') && same('psi(W^psi(W^W))', 'G_0'));
+for (const bad of ['psi(W^2', 'psi(W^W*W)', 'psi((W+1)^2)', 'psi()', 'W', 'psi(W^(W^))']) {
+  let threw = false; try { SGH.g(bad); } catch (e) { threw = true; }
+  check(bad + ' is refused', threw);
+}
+{ // random ordinals: ψ text and back, and ψ(A) < ψ(B) exactly when A < B
+  let seed = 7; const R = (k) => (seed = (seed * 1103515245 + 12345) % 2147483648) % k;
+  const make = (d) => {
+    if (d <= 0) return ['1', '2', 'w'][R(3)];
+    const x = () => make(d - 1 - R(2));
+    return [() => 'w^(' + x() + ')', () => 'phi(' + x() + ',' + x() + ')', () => 'phi(' + x() + ',' + x() + ',' + x() + ')', () => x() + '+' + x(), () => 'G_(' + x() + ')',
+      () => 'phi(' + x() + '@w,' + x() + '@1,' + x() + ')', () => 'e_(' + x() + ')'][R(7)]();
+  };
+  const list = Array.from({ length: 1500 }, () => SGH.parse(make(4)));
+  let back = '', order = '';
+  list.forEach((a, i) => {
+    const psi = V.psiText(a, true, 1e9), q = list[(i * 7 + 3) % list.length];
+    if (SGH.cmp(SGH.parse(psi), a) || SGH.cmp(SGH.parse(SGH.plain(V.text(a))), a)) back = back || V.text(a) + ' → ' + psi;
+    if (Math.sign(V.cmpTerm(a[0], q[0])) !== Math.sign(V.cmpPsi(V.psiArgument(a[0]), V.psiArgument(q[0])))) order = order || V.text(a) + ' | ' + V.text(q);
+  });
+  check('ψ and back, 1500 ordinals', !back, back); check('ψ keeps the order', !order, order);
+}
+// past the large Veblen ordinal: markers that rise with the ordinal and are named back
+{
+  let last = SGH.g('SVO').value;
+  for (const s of ['psi(W^W^W)', 'psi(W^W^(W+4)*3)', 'psi(W^W^W^w)', 'psi(W^W^W^W^w)', 'psi((W^)^312 w)', 'psi((W^)^312 (W*3+2)) + 4', 'psi((W^)^9999 w)']) {
+    const r = SGH.g(s);
+    check(s + ' is a marker', r.marker === true && r.value.isFinite()); check(s + ' rises', r.value.gt(last)); last = r.value;
+  }
+  check('ψ(Ω^Ω^Ω^ω) is 10{ω^ω^ω}10', SGH.g('psi(W^W^W^w)').value.eq(MetaNum('1ε3')) && SGH.read(MetaNum('1ε3')).psi === 'ψ(Ω^(Ω^(Ω^ω)))');
+}
+// near(): one ψ, never down, short
+{
+  const scale = MetaNum.createBandScorer(), size = (text) => { // ψ(…) as [ψ's, Ω^'s, the rest with Ω and ω as 10]
+    let s = text.replace(/ \+ …|…/g, ''), psis = 0, powers = 0, m;
+    while ((m = /^ψ\((.*)\)$/.exec(s))) { s = m[1]; psis++; }
+    if (!/Ω/.test(s)) return [0, psis, Number(s)];
+    if ((m = /^\(Ω\^\)\^(\d+) (.*)$/.exec(s))) { powers = Number(m[1]); s = m[2]; }
+    while ((m = /^Ω\^\((.*)\)$/.exec(s)) || (m = /^Ω\^([^ ·()]+)$/.exec(s))) { s = m[1]; powers++; if (!/^Ω\^/.test(s) || /[ ·]/.test(s.replace(/\(.*\)/, ''))) break; }
+    if (powers === 0) { powers = 1; s = s === 'Ω' ? '1' : s; }
+    let n = s.replace(/^\((.*)\)$/, '$1').split(' + ').filter(Boolean).reduce((sum, part) => sum + (/[Ωω]/.test(part) ? Math.pow(10, Number((/\^(\d+)/.exec(part) || [0, 1])[1])) * Number((/·(\d+)/.exec(part) || [0, 1])[1]) : Number(part)), 0);
+    while (powers > 1 && n < 10) { n = Math.pow(10, n); powers--; }
+    return [powers, 0, n];
+  };
+  let last = [0, 0, 0], down = '', longest = '';
+  for (let i = 0; i <= 2200; i++) {
+    const text = SGH.near(scale.fromScore(i / 20)), now = size(text), k = now.findIndex((x, j) => x !== last[j]);
+    if (now.some(Number.isNaN) || (k >= 0 && now[k] < last[k])) down = down || i / 20 + ': ' + text;
+    if (text.length > longest.length) longest = text;
+    last = now;
+  }
+  check('near() never goes down', !down, down); check('near() is short', longest.length <= 64, longest);
+  for (const [x, want] of [[1, 'ψ(0)'], [10, 'ψ(1)'], [1e10, 'ψ(ψ(1))'], [T(10), 'ψ(Ω)'], [A(3, 10), 'ψ(Ω^2)'], [MetaNum.parseNotation('10{{1}}10'), 'ψ(Ω^Ω)'], [MetaNum('1ε2'), 'ψ(Ω^(Ω^ω))']])
+    check('near ' + want, SGH.near(x) === want, SGH.near(x));
+  check('near() below 1 and of no number', SGH.near(0.5) === null && SGH.near(MetaNum.NaN) === null && SGH.near(MetaNum.POSITIVE_INFINITY) === null);
+}
+
 console.log('GATE | PASS=' + pass + ' FAIL=' + fail + ' => exit code ' + (fail ? 1 : 0));
 process.exitCode = fail ? 1 : 0;

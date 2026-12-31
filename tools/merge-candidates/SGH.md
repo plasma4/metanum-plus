@@ -45,7 +45,8 @@ SGH.read(MetaNum.epsilonate(10, 3));    // { text: 'φ(1@(ω,0,0))', psi: 'ψ(Ω
 ## Notation
 
 Cantor normal form plus the Veblen function. Input accepts
-`w ω e_x ε_x z_x ζ_x eta_x η_x G_x Γ_x phi(a,b) phi(a,b,c,…) phi(a@p, …) SVO φ(…) + * ^`.
+`w ω e_x ε_x z_x ζ_x eta_x η_x G_x Γ_x phi(a,b) phi(a,b,c,…) phi(a@p, …) SVO φ(…) psi(…) ψ(…) + * ^`, and Ω as `W` or `Omega` inside ψ.
+Everything has a plain spelling: `SGH.plain('ψ(Ω^2·3 + ε_0)')` is `psi(W^2*3 + e_0)`, and `parse` reads both.
 
 - φ(0, η) = ω^η, φ(1, η) = ε_η, φ(2, η) = ζ_η, φ(3, η) = η_η.
 - φ(1, 0, η) = Γ_η. φ(1, 0, 0, 0) is the Ackermann ordinal.
@@ -59,17 +60,45 @@ Cantor normal form plus the Veblen function. Input accepts
   φ(1@φ(1@ω)), and so on. The limit of φ(1@φ(1@…)) is the *large Veblen ordinal* (LVO), the first
   P with φ(1@P) = P. The notation ends there, as the two-argument one ends at Γ₀.
 - Past the LVO a position is no longer a countable ordinal. It is written as a list: φ(1@(1,0)) is
-  the LVO itself ("position Ω"), φ(1@(1@ω)) = ψ(Ω^Ω^Ω^ω). `parse` does not take these; the inverse
+  the LVO itself ("position Ω"), φ(1@(1@ω)) = ψ(Ω^Ω^Ω^ω). `parse` takes these as ψ only; the inverse
   prints them as names for MetaNum's layers (below). This is the convention of the googology
   Discord's "OCFs up to ε_{Ω+1}" table; ψ(Ω^(Ω^p·a + …)) = φ(a@(1+p), …).
 
 The reader writes ordinals in base b: at base 10, level 20 comes back as `φ(ω·2, 0)`, not `φ(20, 0)`.
 Both have the same value. g is only increasing along ordinals written this way.
 
-The reader also gives every layer name with ψ and Ω (an ordinal collapsing function: ψ turns an
-expression in the large symbol Ω into a countable ordinal). Small Veblen = ψ(Ω^Ω^ω) = φ(1@ω), large
-Veblen = ψ(Ω^Ω^Ω) = φ(1@(1,0)), Bachmann–Howard = the limit of ψ(Ω^Ω^…^Ω). No agreed "#" extension of
-the Veblen function was found (two user blogs use # or @@ for different things), so none is implemented.
+## ψ for every ordinal
+
+ψ is an *ordinal collapsing function*: it turns an expression in the large symbol Ω into a countable ordinal. This is
+Buchholz's ψ₀, and it makes sense from the first number on:
+
+| Number | φ | ψ (`read(x).psi`) | one ψ (`near(x)`) |
+| --- | --- | --- | --- |
+| 1 | 1 | ψ(0) | ψ(0) |
+| 10 | ω | ψ(1) | ψ(1) |
+| 316 | ω^2·3 + ω + 6 | ψ(2)·3 + ψ(1) + 6 | ψ(2.499) |
+| 10^10 | ω^ω | ψ(ω) | ψ(ψ(1)) |
+| 10↑↑10 | ε₀ | ψ(Ω) | ψ(Ω) |
+| 10↑↑↑10 | ζ₀ | ψ(Ω^2) | ψ(Ω^2) |
+| 10{ω+1}10 | Γ₀ | ψ(Ω^Ω) | ψ(Ω^Ω) |
+| 10{ω^ω}10 | φ(1@ω) | ψ(Ω^Ω^ω) | ψ(Ω^Ω^ω) |
+
+(The last three rows are levels. The number itself is a little below g of the ordinal, 10↑↑↑12 for ζ₀, so `read` gives something just
+under it; from 10{ω^ω}10 on MetaNum stores no difference.)
+
+- `read(x).psi` is exactly the ordinal of `text`, rewritten: ε_(ζ₀+1) is ψ(Ω^2 + Ω), φ(1@(1,0)) is ψ(Ω^Ω^Ω). Both get long.
+- `near(x)` is short and moves evenly, with a fraction. **Ordinals have no fractions**, so this is an interpolation, the one
+  MetaNum uses: 10^a is ψ(a), 10{1+k}10 is ψ(Ω^k), and Ω counts as 10 in the digits of k. Base 10 only.
+- **Which ψ.** In Madore's ψ, also common, ψ(0) is ε₀, and nothing smaller has a name. Buchholz's starts at 1, so it is the
+  one that fits small numbers. ψ(Ω) = ε₀ here is ψ(0) there. From ζ₀ = ψ(Ω^2) here and ψ(Ω) there, both have the same shape.
+- `g('psi(W^2+W)')` takes ψ as input. Below the large Veblen ordinal ψ(Ω^Ω^Ω) it is computed like any φ. From there on MetaNum
+  stores levels only, and the result is the marker of the first term's level, `{ marker: true }`: a lower bound, with the
+  next level as the upper one. `(W^)^312 w` is Ω^ 312 times in front of ω.
+- ψ(Ω^(Ω^p·a + …)·(1+η)) = φ(a@(1+p), …, η) as long as no larger fixed point lies below. Past one, Z = ψ(A), it is
+  ψ(A + Ω^…·δ) with η = Z + δ. `psiArgument` and `fromPsi` in `sgh-veblen.tmp.js` go both ways.
+
+No agreed "#" extension of the Veblen function was found (two user blogs use # or @@ for different things), so none is
+implemented.
 
 ## The one idea: a term is a level and a count
 

@@ -2,6 +2,7 @@
 'use strict';
 const MetaNum = require('../../index.js');
 const Letter = require('../../format-metanum.js');
+Letter.FORMAT_OPTIONS.layerStyle = 'symbols'; // this reader is for base MetaNum's names and symbols
 const { parseLetterString: read } = require('./letter-string-parse.tmp.js')(MetaNum);
 let pass = 0, fail = 0;
 function check(label, ok, detail) { if (ok) pass++; else { fail++; console.log('FAIL | ' + label + (detail ? ' | ' + detail : '')); } }
@@ -24,9 +25,10 @@ for (const v of [MetaNum.GRAHAMS_NUMBER, MetaNum.hardy(123456789012)]) {
   check('same level structure ' + s, r instanceof MetaNum && skeleton(fmt(r)) === skeleton(s), r ? fmt(r) : String(r));
 }
 // the forms MetaNum.parseNotation returns 0 for
-for (const s of ['AaAa1.000N10', 'Bcc1.000Bcc9', '2.000Aaaa10ε96', 'AeAeAe1.000Ae9']) {
+// (format() has its own text for two of them: four Ae ending in 9 are Af at 4 + log10 9, and 10{ω^3·…}10 under 96 ω^ is ε97)
+for (const [s, want = s] of [['AaAa1.000N10'], ['Bcc1.000Bcc9'], ['2.000Aaaa10ε96', '3.041ε97'], ['AeAeAe1.000Ae9', '9.000Af4']]) {
   const r = read(s);
-  check('reads ' + s, r instanceof MetaNum && r.gt(1e10) && fmt(r) === s, r ? fmt(r) : String(r));
+  check('reads ' + s, r instanceof MetaNum && r.gt(1e10) && fmt(r) === want, r ? fmt(r) : String(r));
 }
 // meaning of the pieces
 check('F4.202F5 = F applied to 4.202F5', read('F4.202F5').eq(new MetaNum(10).tetr(read('4.202F5'))));

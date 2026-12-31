@@ -55,10 +55,12 @@
   <div class="row play"><button class="act" id="play">Play</button><label>every <input id="every" type="number" min="10" step="10" value="50"> ms</label><label>add <input id="step" type="number" step="0.01" value="0.01"></label><span class="dim">Score is between 0 and 110, and you can specify a negative add value to animate backward.</span></div>
   <div class="strip" id="strip"></div>
   <h2>The same number in each notation</h2>
-  <p class="dim note">Only the last row is exact. From about score 100 it is JSON, since letters cannot write those numbers to the last digit.</p>
+  <div class="row"><label><input id="ascii" type="checkbox"> Plain ASCII: w, W, eps, phi() and psi() for ω, Ω, ε, φ and ψ</label></div>
+  <p class="dim note">"Every level" shows all the levels that are in a number, the other BEAF rows only the highest one, which changes more evenly. Only the last row is exact. From about score 100 it is JSON, since letters cannot write those numbers to the last digit.</p>
   <div class="scroll"><table class="names"><tbody id="names"></tbody></table></div>
   <h2>Where it stands in the hierarchies</h2>
   <p class="dim note">The largest ordinal whose value at 10 is not above the number. H and f are the same reading: H<sub>ω^a·c</sub> is f<sub>a</sub> applied c times, and a constant only adds to the 10: H<sub>ω+2</sub>(10) = H<sub>ω</sub>(12). The usual ordinals are whole. A fraction, as in H<sub>ω+2.219</sub>(10) = H<sub>ω</sub>(12.219), shows how far the number is on the way to the next one. Long texts stay on one line; select one to see all of it.</p>
+  <p class="dim note">Slow-growing: g<sub>α</sub>(10) is roughly α with every ω read as 10, so 10 is ω and a million is ω<sup>6</sup>. "SGH with ψ" is the same ordinal in Buchholz's collapsing function, where ψ(0) is 1, ψ(1) is ω, ψ(Ω) is ε<sub>0</sub> and ψ(Ω<sup>Ω</sup>) is Γ<sub>0</sub>. "One ψ" is short and has a fraction: 10<sup>a</sup> is ψ(a), and 10{1+k}10 is ψ(Ω<sup>k</sup>).</p>
   <div class="scroll"><table class="names"><tbody id="ord"></tbody></table></div>
   <h2>The bands</h2>
   <p class="dim note">100 is far enough for a game. The last band goes on to the largest number MetaNum can hold. From ω on every band counts one thing up to 10. All of this is read at 10, so ω+10 is the same as ω·2, and ω·10 the same as ω².</p>
@@ -94,10 +96,16 @@
   var AXIS = [["1", "1e10"], ["1e10", "F10"], ["F10", "F1e10"], ["F1e10", "N10"], ["N10", "10{1e10}10"]];
   var esc = function (t) { return String(t).replace(/[&<>]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]; }); };
   $("strip").innerHTML = INFO.map(function (b, i) { return '<button data-i="' + i + '">' + i * 10 + "–" + (i * 10 + 10) + "<span>" + b[0] + "</span></button>"; }).join("");
-  var STYLES = [["Default: MetaNum.format(x)", {}], ["Letters", { notation: "letter" }], ["Letters, no mantissa", { notation: "letter", mantissa: false }], ["Base MetaNum: names, symbols", { notation: "letter", layers: "symbols" }], ["Names, then ε", { notation: "letter", layers: "epsilon" }], ["Ordinal arrows", { layers: "ordinal" }],
-    ["BEAF, arrays", { notation: "beaf" }], ["BEAF, braces", { notation: "beaf", beafStyle: "braces" }]].map(function (p) { return [p[0], MetaNum.createFormatter(p[1])]; });
+  var STYLES = [["Default: MetaNum.format(x)", {}], ["Default, one letter", { oneLevel: true }], ["Letters", { notation: "letter" }], ["Letters, no mantissa", { notation: "letter", mantissa: false }], ["Names, then ω", { notation: "letter", layers: "omega" }], ["Names, then ε", { notation: "letter", layers: "epsilon" }], ["Base MetaNum: names, symbols", { notation: "letter", layers: "symbols" }], ["Ordinal arrows", { layers: "ordinal" }],
+    ["BEAF, arrays", { notation: "beaf" }], ["BEAF, braces", { notation: "beaf", beafStyle: "braces" }], ["BEAF, every level", { notation: "beaf", beafStyle: "braces", oneLevel: false }]];
   var HIER = [["Fast-growing (FGH)", { notation: "fgh" }], ["FGH, whole ordinal", { notation: "fgh", hierarchyFraction: false }], ["FGH, one function", { notation: "fgh", hierarchyForm: "one" }],
-    ["Hardy (HH)", { notation: "hh" }], ["HH, whole ordinal", { notation: "hh", hierarchyFraction: false }], ["HH, as functions", { notation: "hh", hierarchyForm: "functions" }]].map(function (p) { return [p[0], MetaNum.createFormatter(p[1])]; });
+    ["Hardy (HH)", { notation: "hh" }], ["HH, whole ordinal", { notation: "hh", hierarchyFraction: false }], ["HH, as functions", { notation: "hh", hierarchyForm: "functions" }]];
+  var ascii = false, styles, hier; // the formatters, made again when the box "Plain ASCII" changes
+  function formatters() {
+    var make = function (p) { return MetaNum.createFormatter(Object.assign({ ascii: ascii }, p[1])); };
+    styles = STYLES.map(make); hier = HIER.map(make);
+  }
+  formatters();
   var slow = makeSGH(MetaNum);
   // The rows are made once and only their text changes, so an opened row stays open while the score runs
   function table(id, labels) {
@@ -106,20 +114,20 @@
     return function (texts, from) { texts.forEach(function (text, i) { var c = cells[i + (from || 0)]; if (c.textContent !== text) c.textContent = text; }); };
   }
   var first = function (p) { return p[0]; };
-  var names = table("names", STYLES.map(first).concat("Exact: x.toString()")), levels = table("ord", HIER.map(first).concat("Slow-growing (SGH)"));
+  var names = table("names", STYLES.map(first).concat("Exact: x.toString()")), levels = table("ord", HIER.map(first).concat("Slow-growing (SGH)", "SGH with ψ", "SGH, one ψ"));
   // Both take 1 to 3 ms, seldom more than 10; after a slow one the other waits for the next frame
   var newest, waiting = 0;
   function ordinals(x) {
     var start = performance.now(), small = x.lt(10);
     newest = x;
-    levels(HIER.map(function (p) { return small ? "the number is under 10" : p[1].format(x); }));
+    levels(hier.map(function (f) { return small ? "the number is under 10" : f.format(x); }));
     if (performance.now() - start < 6) return slowGrowing();
     if (!waiting) waiting = setTimeout(function () { waiting = 0; slowGrowing(); }, 0);
   }
   function slowGrowing() {
-    var g = null;
-    try { g = slow.read(newest, 10); } catch (e) {}
-    levels([g && g.text ? "g_{" + g.text + "}(10)" : "no reading"], HIER.length);
+    var texts = [null, null, null];
+    try { var g = slow.read(newest, 10); texts = [g.text, g.psi, slow.near(newest)]; } catch (e) {}
+    levels(texts.map(function (t) { return !t ? "the number is under 1" : "g_{" + (ascii ? slow.plain(t) : t) + "}(10)"; }), HIER.length);
   }
   $("names").onclick = $("names").onkeydown = $("ord").onclick = $("ord").onkeydown = function (e) { var c = e.target.closest(".pick"); if (c && (e.type === "click" ? !String(getSelection()) : e.key === "Enter")) c.classList.toggle("all"); };
   var MAX = scale.maxScore, score = 23.7, current, timer = 0, due = 0, held = false;
@@ -134,7 +142,7 @@
     if (typing !== "s") $("s").value = s.toFixed(typing === "play" ? places : Math.max(places, (String(Number(s.toPrecision(6))).split(".")[1] || "").length));
     if (typing !== "v") $("v").value = x.format();
     $("v").className = "";
-    names(STYLES.map(function (p) { return p[1].format(x); }).concat(x.toString()));
+    names(styles.map(function (f) { return f.format(x); }).concat(x.toString()));
     ordinals(x);
     [].forEach.call($("strip").children, function (b, i) { b.className = i === Math.min(INFO.length - 1, Math.floor(s / 10)) ? "on" : ""; });
   }
@@ -180,6 +188,7 @@
     var rows = []; for (var i = 0; i < 8; i++) rows.push(MAX * Math.random()); rows.sort(function (a, b) { return a - b; });
     $("rand").innerHTML = rows.map(function (s) { var v = scale.fromScore(s); return "<tr><td>" + s.toFixed(4) + "</td><td>" + esc(v.format()) + "</td><td>" + scale.score(v).toFixed(4) + "</td></tr>"; }).join("");
   }
+  $("ascii").onchange = function () { ascii = $("ascii").checked; formatters(); put(score, current); };
   $("again").onclick = pick; show(score); pick();
 })();
 </script>

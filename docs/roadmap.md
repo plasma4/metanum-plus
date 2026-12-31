@@ -103,7 +103,8 @@ Open:
   back; it now writes all rows (`1Aa58 5Aa57 ... 10`). JSON is left for levels past 11 ω's, about score 100 up.
 - **Upstream in #116 (merged):** base `toString()` (here `toRoundedString()`) wrote that short text too; it now writes `1Aa58 10`, which reads back.
 - **Added:** the notations `hh` and `fgh` (`metanum-hardy.js`). The fraction in `H_{ω+2.219}(10)` is `hardy()`'s own way of filling the gap between whole
-  ordinals; `hierarchyFraction: false` leaves it out. SGH readings are whole ordinals and stay in `tools/merge-candidates`.
+  ordinals; `hierarchyFraction: false` leaves it out. SGH readings are whole ordinals and stay in `tools/merge-candidates`;
+  since 2026-12-30 every reading also has its ψ (Buchholz) text, `near(x)` is one ψ with a fraction, `g()` takes ψ(…), and all of it has an ASCII spelling.
 - **Open, minor:** `hardy()` rounds the argument of f_3 and above down when it counts repetitions, so it jumps by a whole level: F384 and F384.2
   have the same `hh`/`fgh` reading (`f_{3}(383)`). It never goes down. A fractional repetition count in `hardy()` would close the gap.
 - **Open, minor:** `x.format()` of 1/10^^10.5 is `E-F9`, without the fraction.
@@ -113,7 +114,10 @@ Open:
   The core and `format-metanum.js` parts give the same values and texts and could go upstream as a speed PR.
 - MetaNum+ style, decided 2026-12-30: `e` in exponents, `1/X`, fewer decimals for longer plain numbers and in front of ε. The engine
   options `gradualPlain`, `gradualEpsilon` and `gradualLetters` (F and later, towers, arguments) are off in the shared file and switched on by `metanum-format.js`.
-- **Default since 2026-12-30 (the user's decision):** `layers: "omega"`, also for `x.format()`: one letter `αωβ` = `10{ω^β·α}10` in place of stacked
+- **Default since 2026-12-30 (the user's decision):** `layers: "braces"`: BEAF with braces or as an array from ω+1 to ω², `10{ω^β·α}10` to ω^ω, then ε; also for
+  `x.format()`, by a function in `layerStyle`. With `oneLevel` (on for braces, BEAF and ordinals) only the highest level is written. **Open:** `oneLevel` for letters
+  (`4.107G2` for `FEE1.147e19`) is a trial, off by default.
+- For a few hours before that the default was `layers: "omega"`, also for `x.format()`: one letter `αωβ` = `10{ω^β·α}10` in place of stacked
   names and symbols up to ω^ω, then `αεβ`. It is `layerStyle: "omega"` in the shared engine, off there. The suggestion to limit repeated names to two
   is moot with it. Longest text over scores 40 to 110: 14 characters.
 - The rounding tolerance is 3e-14 for plain numbers, up to 3e-6 for letters: the letter engine itself is not more exact there.

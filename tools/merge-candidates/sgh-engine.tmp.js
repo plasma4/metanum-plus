@@ -161,11 +161,12 @@
       if (isZero(t.lam)) {
         if (isNat(t.arg) && natVal(t.arg) === 1) s = 'ω';
         else s = 'ω^' + wrap(t.arg);
-      } else if (isNat(t.lam) && natVal(t.lam) <= 3) s = NAMES[natVal(t.lam)] + '_' + wrap(t.arg);
+      } else if (isNat(t.lam) && natVal(t.lam) <= 3) s = NAMES[natVal(t.lam)] + '_' + index(wrap(t.arg));
       else s = 'φ(' + text(t.lam) + ', ' + text(t.arg) + ')';
       return t.c === 1 ? s : s + '·' + t.c;
     }).join(' + ');
   }
+  const index = (s) => (/\^/.test(s) && !/^(?:\(|φ\(.*\)$)/.test(s) ? '(' + s + ')' : s); // ε_(ω^2), since ε_ω^2 reads as (ε_ω)^2
   function wrap(a) {
     if (!a.length) return '0';
     const s = text(a);
