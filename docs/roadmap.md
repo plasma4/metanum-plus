@@ -93,10 +93,11 @@ Open:
   2026-12-30, so the file differs from upstream's there.
 - A fractional `b` in BEAF text follows the letters' rule, `MetaNum.BEAF()` its own interpolation: they differ for four and more entries.
 - Core `fromString("Ab3.5")` uses the hyperoperation's own interpolation, not Γ(β + log α); `parseNotation()` uses the letters' rule, as `format()` does.
-- **Fixed here, not upstream:** with 0 decimals (or 1 significant digit) the letter engine wrote `Aa3.F6` and `Aa1GG2G9`, which are not
+- **Fixed here, upstream in #113 (open):** with 0 decimals (or 1 significant digit) the letter engine wrote `Aa3.F6` and `Aa1GG2G9`, which are not
   numbers (`ensureBinaryForm`); now `Aa3F6` and `AaGG2G9`.
-- **Open:** a letter behind a symbol with a count of 10 or more (`!1.881K4,674`) is printed just above a border (scores 76.25 to 76.252) and
-  reads back too high, up to score 80. Found 2026-12-30, older than the formatter options.
+- **Open, in upstream too:** a letter behind a symbol gets a count of 10 or more just above some borders (`!1.099H24` at score 72.504,
+  `!2.001I47,561` at 73.756, `!1.008J11` at 75, `!1.881K4,674` at 76.251) and reads back too high, up to score 80. 7 of 2,500 values
+  between scores 70 and 80, with `x.format()` as well. The stored value is right; only the text is wrong. Found 2026-12-30.
 - The rounding tolerance is 3e-14 for plain numbers, up to 3e-6 for letters: the letter engine itself is not more exact there.
 
 ### Filed 2026-12-17
