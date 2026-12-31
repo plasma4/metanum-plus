@@ -84,8 +84,31 @@ From about P1e10 = `1.000ε3` on, ε is shorter.
 
 **5. BEAF's planar arrays.** `{10, 10 (1) 2}` is 10{ω^ω}10, and established. MetaNum's arrays do not go there, and what follows needs `(1)` several times over. Not measured.
 
-## Recommended
+## Recommended: nesting, for both
 
-- **ε: 1**, `P10` to `P1e10`, then ε. At first in `notation: "psicubed"`, where P is there already.
-- **`Ab`: A2.** Nesting (E) moves best but `Ab8(4.227B)` looks odd, and PsiCubed2 has shown that a better rule for the fraction is enough. As a change to MetaNum's own names it is a question for
-  dlsdl/metanum, with PsiCubed2's posts as the argument. Until then `notation: "psicubed"` is the way around it.
+`Ab8(y)` for Aa applied 8 times to y, and `ε2(X)` for `!X`. Always the same sentence: *the count outside, the rest in full inside*. The caret form `Aa^8 y` (B) is out: it says the same, but has no end
+mark, so two of them in a row (`Ac^3 Ab^8 4.2B`) have to be taken apart by the reader, and `^` already means a power.
+
+| Score | now | nested |
+|---|---|---|
+| 59.05 | `1.000Ab9` | `Ab8(10.579)` |
+| 59.15 | `1.000Ab9` | `Ab8(4.2266B)` |
+| 59.97 | `9.000Ab9` | `Ab8(1.924M17)` |
+| 61.70 | `10{{1}}2.085Ab7` | the same |
+| 90.10 | `1.003ε2` | `ε2(Aa4.230F5)` |
+| 90.30 | `1.016ε2` | `ε2(Ab2(3.807I7))` |
+| 91.00 | `1.096ε2` | `ε2(10{{3}}4.345)` |
+| 92.40 | `2.164ε2` | `ε2(10{ω^2×1.460}10)` |
+| 93.00 | `5.789ε2` | `ε3(1.332J7)` |
+
+Measured with a prototype: `Ab` stands for 0.004 of a score at most (0.112 now), ε2 for 0.020 (0.088 now). What is left of ε2 is `ε2(Ab4(10.000))`, where the prototype takes X from a text that has the
+hole itself; a real one would take it from the value.
+
+Rules that keep it from stacking:
+
+1. At most two numbers: a count and what is inside. The inside has one level (`nesting: 1`).
+2. The one exception is `ε2(Ab2(3.807I7))`, a short stretch. Without it the hole would be back, inside ε. The longest text is 32 characters.
+3. Behind braces nothing changes. `10{{1}}2.085Ab7` stands for 0.004 at most there.
+
+To build it: one option of `createFormatter`, `nested: true`, off by default, for `Ab` and ε together; `parse()` for both forms in every formatter; a test that each text over the whole scale reads back where it was.
+`P` going on past 10 stays a good idea for `notation: "psicubed"`, which has no hole at `Ab` to fill. A2 stays the question for dlsdl/metanum, if the names themselves should change.
