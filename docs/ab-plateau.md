@@ -1,6 +1,6 @@
 # `1.000Ab9` and `1.000ε2` stand still (draft, 2026-12-31)
 
-Nothing here is decided or built. All numbers are measured with prototypes, `createBandScorer()` and three decimals. "Stands for" is the
+Nothing here is decided. `notation: "psicubed"` is built, the rest is not. All numbers are measured with prototypes, `createBandScorer()` and three decimals. "Stands for" is the
 longest stretch of score during which one text does not change. Most texts change within 0.01.
 
 ## Where it happens
@@ -24,7 +24,7 @@ Everything from ω^ω to ω^(ω×1.001) is `1.000ε2`, although the level goes f
 They also show a separate bug: with four decimals or more the text goes backwards once, at score 90.0825 (`!Aa1e10` is `1.000434ε2` and the larger `!Aa1e25` is
 `1.000249ε2`). The values themselves are in order, and three decimals do not show it. Nesting would not need this number at all.
 
-So `Ab` lacks a number to write, and ε writes the wrong one. Nesting answers both: keep the outer count, and write what is inside in full.
+So `Ab` lacks a number to write, and ε writes the wrong one.
 
 ## Possibilities for `Ab`
 
@@ -51,34 +51,41 @@ added to the count). The switch from `(4.227B)Ab8` to `1.007Ab9` is still there.
 **A. Change what α means.** Let α from 1 to 2 cover the hole too: `1.243Ab9` where E has `Ab8(386.804)`. One number, no new form. But `1.5Ab9` becomes another number in
 MetaNum and in saved text, so it is an upstream decision.
 
+**A2. What PsiCubed2 does.** He met the same hole. {10, 10, 1} is 10^10, so his J would start there. He defined Jx as Gx below 2, which makes J1 = 10, and nothing is missing: the stretch
+that is all `1.000Ab9` reads `1.005K9` to `1.3K9` in his letters. It is A with a published rule. For MetaNum: `Aa(x) = G(x)` for x from 1 to 2. Whole numbers stay (`Ab5` = `K5`), `1.5Ab9`
+changes. Available without touching MetaNum: `notation: "psicubed"`, where no text up to ε2 stands for more than 0.06.
+
 **C. Give the stretch less of the scale.** Hides the problem instead of solving it. Rejected.
 
-## Possibilities for ε
+## Possibilities for ε, without symbols
 
-`!X` in MetaNum puts X one ω-step up: its 10s become ω. `1.000ε2` is `!1.000N10`, and `1.000ε3` is `@1.000N10`. X is an ordinary number that never stands still.
+Base MetaNum writes `!`, `@`, `#`, `$` … here. `!X` is X with every 10 in its level turned into ω: from 10{ω}10 to 10{ω^ω}10. The order of the symbols has to be learned, they have no
+meaning outside MetaNum, and `!Aa39` and `!2.000Aa39` are read as the same number though `format()` means two. So they are out. What could stand in their place:
 
-| Score | now | G: `!X` | G2: `ε2(X)` | H: `fgh` |
-|---|---|---|---|---|
-| 90.001 | `1.000ε2` | `!N4.416N4` | `ε2(N4.416N4)` | `f_{ω^ω+1}^9∘f_{ω^ω}^9∘…` |
-| 90.03 | `1.000ε2` | `!2.000Aa25` | `ε2(2.000Aa25)` | `f_{ω^ω+ω+3}(…)` |
-| 90.10 | `1.003ε2` | `!Aa4.230F5` | `ε2(Aa4.230F5)` | `f_{ω^ω+ω^2×5+2}∘…` |
-| 91.00 | `1.096ε2` | `!Ah8.084Ah2` | `ε2(Ah8.084Ah2)` | `f_{ω^(ω+2)×3+…}(…)` |
-| 92.40 | `2.164ε2` | `@1.332J7` | `ε3(1.332J7)` | `f_{ω^(ω^2+ω×4+5)×8+…}(…)` |
-| Stands for | 0.086 | 0.019 | 0.019 | **0.011** |
+| Score | now | 1: `P` goes on | 2: the level | 3: `ω[X]` | 4: FGH, 2 terms |
+|---|---|---|---|---|---|
+| 89.90 | `7.921P9` | `P9.899` | `10{ω^9×7.921}10` | `ω[3.140N8]` | `f_{ω^9×7+ω^8×9+…}(…)` |
+| 90.03 | `1.000ε2` | `P10.001` | `10{ω^(ω×1.000)}10` | `ω[2.000Aa25]` | `f_{ω^ω+ω+…}(…)` |
+| 90.10 | `1.003ε2` | `P10.064` | `10{ω^(ω×1.006)}10` | `ω[Aa4.230F5]` | `f_{ω^ω+ω^2×5+…}(…)` |
+| 91.00 | `1.096ε2` | `P12.482` | `10{ω^(ω×1.248)}10` | `ω[2.216Ad4]` | `f_{ω^(ω+2)×3+…}(…)` |
+| 92.40 | `2.164ε2` | `P145.997` | `10{ω^(ω^2×1.460)}10` | `ωω[1.332J7]` | `f_{ω^(ω^2+ω×4+…)×8+…}(…)` |
+| 94.50 | `2.058ε4` | `Pe2.231e114` | `2.058ε4` | `ωωω[AbeAbe1.557Abe3]` | `f_{ω↑↑4.313}(10)` |
+| Stands for | 0.086 | 0.042 | 0.050 | 0.020 | **0.012** |
 
-**G. `!X`** exists: `layers: "symbols"`. But 2 of 365 texts read back as another number: `!2.000Aa39` is taken for `!Aa39`, which is 10{ω^39}10 by
-decision 1 in [notation-semantics.md](notation-semantics.md).
+**1. Let `P` go on.** Px is 10{ω^x}10 with the digits of x as powers of ω, so P12.5 is ω^(ω+2.5) and P100 is ω^(ω^2). It is one letter and one number, no new sign, and the number grows as numbers do.
+PsiCubed2 stopped at P10, but his rule does not need to. `parse()` reads `P12.482` and `P100` today; past that some texts come back up to 0.04 of a score lower, because MetaNum stores fewer digits there.
+From about P1e10 = `1.000ε3` on, ε is shorter.
 
-**G2. `ε2(X)`** is the same thing with a visible count, and looks like E. New text, so it can have one meaning only and avoids that clash. The number after ε changes
-meaning a little: at 92.40 the count is 3 where it is `2.164ε2` now, since `@` starts at `1.000N10` as well as at 10.
+**2. The level in full.** Exists: `layers: "ordinal"`. No key to learn, but long, and it crawls at the start like ε.
 
-**H. The ordinal itself.** `hh` and `fgh` move best and say the most, but they are long and end in `…`. Both exist.
+**3. The count of ω's in front.** `!X` with a sign that says what it does: `ω[X]` is X with ω for 10, `ωω[X]` twice. Always moves. X has names of three letters, which is no easier to read than the symbol was.
 
-**I. A better ruler.** Keep `αε2`, but let α grow evenly from ω^ω to ω^ω^ω. Any choice is arbitrary and changes saved text, as A does.
+**4. FGH.** Exists: `notation: "fgh"`, `ordinals: { terms: 2 }`. Moves best. It is another notation, not a style of this one.
 
-What is left at 0.019 is `!1.000Ab5`: the hole of `Ab` inside ε. With E used inside as well it should go. Not measured.
+**5. BEAF's planar arrays.** `{10, 10 (1) 2}` is 10{ω^ω}10, and established. MetaNum's arrays do not go there, and what follows needs `(1)` several times over. Not measured.
 
 ## Recommended
 
-E and G2 together, as one option of `createFormatter`: `nested: true`, off by default, for both places. The rule is one sentence: *the count
-outside, the rest in full inside*. `Ab8(4.227B)`, `ε2(Aa4.230F5)`. `parse()` has to read both, and fuzzing has to show that it does, before it can become the default.
+- **ε: 1**, `P10` to `P1e10`, then ε. At first in `notation: "psicubed"`, where P is there already.
+- **`Ab`: A2.** Nesting (E) moves best but `Ab8(4.227B)` looks odd, and PsiCubed2 has shown that a better rule for the fraction is enough. As a change to MetaNum's own names it is a question for
+  dlsdl/metanum, with PsiCubed2's posts as the argument. Until then `notation: "psicubed"` is the way around it.

@@ -111,7 +111,7 @@ Open:
 - **Open, minor:** `hardy()` rounds the argument of f_3 and above down when it counts repetitions, so it jumps by a whole level: F384 and F384.2
   have the same `hh`/`fgh` reading (`f_{3}(383)`). It never goes down. A fractional repetition count in `hardy()` would close the gap.
 - **Open, minor:** `x.format()` of 1/10^^10.5 is `E-F9`, without the fraction.
-- **`1.000Ab9` stands still for a tenth of a score:** why, and three ways out, in [ab-plateau.md](ab-plateau.md) (draft, not decided).
+- **`1.000Ab9` stands still for a tenth of a score:** why, and the ways out (also for `1.000ε2`, without the symbols), in [ab-plateau.md](ab-plateau.md) (draft, not decided).
 - `format()` with 4 or more decimals goes backwards once at the start of ε2: `!Aa1e10` is `1.000434ε2`, the larger `!Aa1e25` is `1.000249ε2`. Found 2026-12-31, not fixed.
 - **Speed, 2026-12-30:** one update of the score page (8 formats, 6 `hh`/`fgh`, SGH) went from 14 ms (up to 726) to 2 ms (up to 17). What did it:
   `_hyperArgument` in `metanum.js` reads the x of `10{k}x = v` off the counts, where the letter formatter searched for it (60 `arrow()` calls);

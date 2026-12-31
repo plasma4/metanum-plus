@@ -984,11 +984,12 @@ var require_format_metanum = __commonJS({
       }
       let at = num.layer > 0 || num.array.length > 1 ? ordinalPosition2(num) : null;
       if (at === null || num.layer === 0 && num.array.length === 2 && num.array[0].length === 1 && num.array[1].join() === "1,0,1") return null;
+      if (FORMAT_OPTIONS2.layerStyle === "names" && num.layer === 0 && at.index < 100 - 1e-9) return null;
       if (num.layer > 0 || at.index >= 1e10) return tidyTail(epsilonText(num));
       if (num.array[num.array.length - 1].some(function(count) {
         return count >= 9;
       })) {
-        let one = (typeof FORMAT_OPTIONS2.layerStyle === "function" ? /^(\d[\d.]*)?(?:Aa)(\d[\d,]*|\d(?:\.\d+)?E[\d,]+)$/ : /^(\d[\d.]*)?[A-Z][a-z]+(\d[\d,]*|\d(?:\.\d+)?E[\d,]+)$/).exec(formatCanonical(num, precision, small));
+        let one = (typeof FORMAT_OPTIONS2.layerStyle === "function" ? /^(\d[\d.]*)?(?:Aa)(\d[\d,]*|\d(?:\.\d+)?E[\d,]+)$/ : /^(\d[\d.]*)?A[ab](\d[\d,]*|\d(?:\.\d+)?E[\d,]+)$/).exec(formatCanonical(num, precision, small));
         if (one !== null && (/E/.test(one[2]) || Number(one[2].replace(/,/g, "")) > 10)) return null;
       }
       let digits = FORMAT_OPTIONS2.multiLetterDigits | 0, name = "Ab", x = 2 * Math.pow(5, at.index - 10), beta = Math.floor(x + 1e-9), alpha = Math.pow(10, Math.max(0, x - beta));
@@ -1613,7 +1614,7 @@ var require_format_metanum = __commonJS({
       if (v.layer > 0 || v.array.length > 1) roundingNoise = 3e-6;
       else roundingNoise = v.array[0].length > 1 ? Math.min(3e-6, 3e-11 + 1e-12 * largest) : 3e-14;
       try {
-        let level = (FORMAT_OPTIONS2.layerStyle === "omega" || typeof FORMAT_OPTIONS2.layerStyle === "function") && v.sign === 1 ? omegaText(v, p, small) : null;
+        let level = (FORMAT_OPTIONS2.layerStyle === "omega" || FORMAT_OPTIONS2.layerStyle === "names" || typeof FORMAT_OPTIONS2.layerStyle === "function") && v.sign === 1 ? omegaText(v, p, small) : null;
         if (level !== null) return level;
         let text = formatCanonical(v, p, small);
         if (FORMAT_OPTIONS2.gradualLetters) text = shortenLetter(text, v, p, small);
@@ -14218,6 +14219,242 @@ var require_metanum_words = __commonJS({
   }
 });
 
+// metanum-psicubed.js
+var require_metanum_psicubed = __commonJS({
+  "metanum-psicubed.js"(exports, module) {
+    (function(root, factory) {
+      var node = typeof module !== "undefined" && module.exports;
+      if (node) module.exports = factory(require_metanum_plus().Core);
+      else root.MetaNumPsiCubed = factory(root.MetaNum.Core);
+    })(typeof globalThis !== "undefined" ? globalThis : exports, function(Core2) {
+      "use strict";
+      var LOG5 = Math.log(5);
+      function isPlain(c) {
+        return c.layer === 0 && c.array.length === 1 && c.array[0].length === 1 && isFinite(c.array[0][0]);
+      }
+      __name(isPlain, "isPlain");
+      function arrowH(L, y) {
+        if (y < 10) return Math.log10(y);
+        var t = Math.log10(y);
+        for (var l = 2; l <= L; l++) {
+          var next = 1 + arrowH(l, t);
+          if (next === t) break;
+          t = next;
+        }
+        return t;
+      }
+      __name(arrowH, "arrowH");
+      function arrowH(L, y) {
+        if (y < 10) return Math.log10(y);
+        var t = Math.log10(y);
+        for (var l = 2; l <= L; l++) {
+          var next = 1 + arrowH(l, t);
+          if (next === t) break;
+          t = next;
+        }
+        return t;
+      }
+      __name(arrowH, "arrowH");
+      function arrowCoordinate(c) {
+        if (c.sign !== 1) return null;
+        if (isPlain(c)) return c.array[0][0] >= 1 ? { level: 1, height: Math.log10(c.array[0][0]) } : null;
+        return Core2._arrowCoordinate(c);
+      }
+      __name(arrowCoordinate, "arrowCoordinate");
+      function psiPlain(a, b, y) {
+        if (y < 10) return Math.log10(y);
+        if (a === 0) return arrowH(b, y);
+        var t = psiPlain(a - 1, 3, y);
+        for (var l = 1; l <= b; l++) {
+          var next = 1 + (t < 10 ? Math.log10(t) : psiPlain(a, l, t));
+          if (next === t) break;
+          t = next;
+        }
+        return t;
+      }
+      __name(psiPlain, "psiPlain");
+      function psiCanon(s) {
+        var a = s.a, b = s.b, u = s.u, guard = 0;
+        for (; ; ) {
+          if (++guard > 400) return null;
+          if (u >= 10) {
+            b += 1;
+            u = 1 + psiPlain(a, b, u);
+            continue;
+          }
+          if (u >= 2 || a === 0 && b === 1) break;
+          if (b > (a === 0 ? 1 : 0)) {
+            u = Math.pow(10, u - 1);
+            b -= 1;
+            continue;
+          }
+          a -= 1;
+          b = 3;
+        }
+        if (a >= 1 && b === 0) {
+          var i = Math.floor(u);
+          return psiCanon({ a: a - 1, b: i + 1, u: 2 * Math.pow(5, u - i) });
+        }
+        return { a, b, u };
+      }
+      __name(psiCanon, "psiCanon");
+      function psiRaise(s, A, B) {
+        var a = s.a, b = s.b, u = s.u;
+        while (a < A) {
+          var c = psiCanon({ a, b, u });
+          if (!c) return null;
+          if (c.a < a) {
+            u = psiRaiseWithin(a, b, u, 3);
+            a += 1;
+            b = 0;
+          } else if (c.b >= 3) {
+            u = c.b - 1 + Math.log(c.u / 2) / LOG5;
+            a += 1;
+            b = 0;
+          } else {
+            u = psiRaiseWithin(c.a, c.b, c.u, 3);
+            a += 1;
+            b = 0;
+          }
+        }
+        return psiRaiseWithin(a, b, u, B);
+      }
+      __name(psiRaise, "psiRaise");
+      function psiRaiseWithin(a, b, u, B) {
+        for (var l = b + 1; l <= B; l++) {
+          var next = 1 + psiPlain(a, l, u);
+          if (next === u) break;
+          u = next;
+        }
+        return u;
+      }
+      __name(psiRaiseWithin, "psiRaiseWithin");
+      function psiState(c, counted) {
+        if (c.sign !== 1 || c.layer !== 0) return null;
+        var finite = [c.array[0]], rows = [], i;
+        for (i = 1; i < c.array.length; i++) {
+          var row = c.array[i];
+          if (row.length === 2) finite.push(row);
+          else if (row.length === 3) rows.push(row);
+          else return null;
+        }
+        var base = finite.length > 1 ? Core2.fromArray(finite, 1, 0) : Core2.fromArray([c.array[0]], 1, 0);
+        var s;
+        var co = arrowCoordinate(base);
+        if (!co) return null;
+        var plainBase = isPlain(base) ? base.array[0][0] : null;
+        s = { a: 0, b: co.level, u: co.height };
+        rows.sort(function(p, q) {
+          return p[2] - q[2] || p[1] - q[1];
+        });
+        for (i = 0; i < rows.length; i++) {
+          var cnt = rows[i][0], rb = rows[i][1], ra = rows[i][2];
+          if (i === 0 && plainBase !== null && plainBase < 1e10) {
+            if (plainBase !== Math.floor(plainBase) || plainBase < 2) return null;
+            if (rb >= 1) s = { a: ra, b: rb, u: plainBase };
+            else s = { a: ra - 1, b: plainBase, u: plainBase };
+            cnt -= 1;
+            if (cnt === 0) continue;
+          }
+          var w = psiRaise(s, ra, rb + 1);
+          if (w === null) return null;
+          s = { a: ra, b: rb + 1, u: cnt + w };
+        }
+        return counted && s.u >= 10 && s.u < 1e9 ? s : psiCanon(s);
+      }
+      __name(psiState, "psiState");
+      var PSI_SUCCESSOR = { E: [0, 1], F: [0, 2], G: [0, 3], H: [0, 4], K: [1, 1], L: [1, 2] };
+      function psiCoordinate(c) {
+        var s = psiState(c);
+        if (!s) return null;
+        var j, w;
+        if (s.a === 0) {
+          if (s.b <= 4) return { letter: "EFGH".charAt(s.b - 1), arg: s.u };
+          j = s.b - 1 + Math.log(s.u / 2) / LOG5;
+          if (j < 10) return { letter: "J", arg: j };
+          return { letter: "K", arg: 1 + psiPlain(1, 1, j) };
+        }
+        if (s.a === 1 && s.b <= 2) return { letter: s.b === 1 ? "K" : "L", arg: s.u };
+        var m = s.b - 1 + Math.log(s.u / 2) / LOG5;
+        if (s.a === 1 && m < 10) return { letter: "M", arg: m };
+        var A = s.a, t = m;
+        if (m >= 10 || s.a === 1) {
+          w = 1 + psiPlain(A + 1, 1, m);
+          var cn = psiCanon({ a: A + 1, b: 1, u: w });
+          if (!cn || cn.a !== A + 1) return null;
+          A = cn.a;
+          t = cn.b - 1 + Math.log(cn.u / 2) / LOG5;
+        }
+        var n = A + t / 10;
+        return n < 10 ? { letter: "N", arg: n } : null;
+      }
+      __name(psiCoordinate, "psiCoordinate");
+      function psiApply(a, b, v) {
+        if (a === 0) return b === 1 ? Core2.TEN.pow(v) : Core2.arrow(Core2.TEN, b, v);
+        return Core2._hyperopFromOrdinal(Core2.TEN, new Core2(v), [b, a]);
+      }
+      __name(psiApply, "psiApply");
+      function psiValue(a, b, x, depth) {
+        depth = depth || 0;
+        if (depth > 400) return Core2.NaN.clone();
+        if (x <= 1) return new Core2(Math.pow(10, x));
+        if (a === 0) return b === 1 ? Core2.TEN.pow(x) : Core2.arrow(Core2.TEN, b, x);
+        var i = Math.floor(x), f = x - i;
+        if (b === 0) {
+          if (x < 2) return psiValue(a - 1, 2, Math.pow(10, x - 1), depth + 1);
+          return psiValue(a - 1, i + 1, 2 * Math.pow(5, f), depth + 1);
+        }
+        if (a > 0 && b > 25 && x >= 2) return Core2._hyperopFromOrdinal(Core2.TEN, new Core2(x), [b, a]);
+        var v = psiValue(a, b - 1, Math.pow(10, f), depth + 1);
+        for (var k = 1; k < i; k++) {
+          if (k > 64) return psiApply(a, b, i);
+          v = isPlain(v) && v.sign === 1 && v.array[0][0] < 1e15 ? psiValue(a, b - 1, v.array[0][0], depth + 1) : psiApply(a, b - 1, v);
+        }
+        return v;
+      }
+      __name(psiValue, "psiValue");
+      function psiLetterValue(letter, x) {
+        if (PSI_SUCCESSOR[letter]) return psiValue(PSI_SUCCESSOR[letter][0], PSI_SUCCESSOR[letter][1], x);
+        if (letter === "J") return psiValue(1, 0, x);
+        if (letter === "M") return psiValue(2, 0, x);
+        if (letter === "N") {
+          if (x < 2) return psiValue(2, 1, x);
+          var i = Math.floor(x), t = 10 * (x - i), ti = Math.floor(t + 1e-9);
+          return psiValue(i, ti + 1, 2 * Math.pow(5, Math.max(0, t - ti)));
+        }
+        if (letter === "P") {
+          if (x <= 1) return psiValue(0, 1, x);
+          if (x < 2) {
+            var y = Math.pow(10, x - 1);
+            return y < 2 ? psiLetterValue("M", Math.pow(10, y - 1)) : psiLetterValue("N", y);
+          }
+          return Core2._atLevel(Math.pow(10, x < 10 ? x : Math.log10(x)), x < 10 ? 0 : 1);
+        }
+        return null;
+      }
+      __name(psiLetterValue, "psiLetterValue");
+      function applyLetter(letter, y) {
+        if (isPlain(y) && y.sign === 1 && y.array[0][0] < 1e15) return psiLetterValue(letter, y.array[0][0]);
+        if (y.sign !== 1) return null;
+        var level = PSI_SUCCESSOR[letter];
+        if (level) return psiApply(level[0], level[1], y);
+        if (letter === "P") return null;
+        return Core2._hyperopFromOrdinal(Core2.TEN, y.clone(), letter === "J" ? [0, 1] : letter === "M" ? [0, 2] : [0, 0, 1]);
+      }
+      __name(applyLetter, "applyLetter");
+      return {
+        // { a, b, u } with value = (a,b)|u; u can be past 10, as it was counted. Null from 10{ω^2}10 on
+        state: psiState,
+        canonical: psiCanon,
+        coordinate: psiCoordinate,
+        letterValue: psiLetterValue,
+        value: psiValue,
+        applyLetter
+      };
+    });
+  }
+});
+
 // metanum-format.js
 var require_metanum_format = __commonJS({
   "metanum-format.js"(exports, module) {
@@ -14227,6 +14464,7 @@ var require_metanum_format = __commonJS({
       var Codec = MetaNum2;
       var Parse = MetaNum2.Parse;
       var Words = typeof module !== "undefined" && module.exports ? require_metanum_words() : globalScope.MetaNumWords;
+      var Psi = typeof module !== "undefined" && module.exports ? require_metanum_psicubed() : globalScope.MetaNumPsiCubed;
       var Letter = null;
       if (typeof module !== "undefined" && module.exports) {
         try {
@@ -14385,13 +14623,13 @@ var require_metanum_format = __commonJS({
         __name(nameOf, "nameOf");
         var eChainCutoff = cfg.eChainCutoff !== void 0 ? cfg.eChainCutoff : 4;
         var psiVariant = choice(cfg, "psiVariant", ["prefixed", "lazy", "rle"], "prefixed");
-        var notation = choice(cfg, "notation", ["auto", "suffix", "words", "scientific", "psi", "hypere", "beaf", "arrow", "letter", "full", "hh", "fgh", "prss", "sgh"], "auto");
+        var notation = choice(cfg, "notation", ["auto", "suffix", "words", "scientific", "psi", "psicubed", "hypere", "beaf", "arrow", "letter", "full", "hh", "fgh", "prss", "sgh"], "auto");
         var fullPrecision = cfg.fullPrecision === true || notation === "full";
         var rounding = choice(cfg, "rounding", ["floor", "round", "ceil"], "round");
         var significantDigits = cfg.significantDigits > 0 ? cfg.significantDigits : 0;
-        var layers = choice(cfg, "layers", ["braces", "omega", "symbols", "epsilon", "ordinal"], "braces");
+        var layers = choice(cfg, "layers", ["braces", "omega", "names", "symbols", "epsilon", "ordinal"], notation === "psicubed" ? "omega" : "braces");
         var beafStyle = choice(cfg, "beafStyle", ["array", "braces"], "array");
-        var nesting = cfg.oneLevel === true ? 1 : cfg.oneLevel === false ? Infinity : cfg.nesting !== void 0 ? cfg.nesting : layers === "symbols" || layers === "epsilon" ? Infinity : layers === "omega" ? 1 : 2;
+        var nesting = cfg.oneLevel === true ? 1 : cfg.oneLevel === false ? Infinity : cfg.nesting !== void 0 ? cfg.nesting : layers === "symbols" || layers === "epsilon" || layers === "names" ? Infinity : notation === "psicubed" ? 2 : layers === "omega" ? 1 : 2;
         if (nesting !== 1 && nesting !== 2 && nesting !== Infinity) throw new Error("[MetaNumFormat] nesting must be 1, 2 or Infinity, not " + nesting);
         var oneLevel = nesting <= 2, twoLevels = nesting === 2;
         var exponentLetter = choice(cfg, "exponentLetter", ["e", "E"], "e");
@@ -14586,7 +14824,7 @@ var require_metanum_format = __commonJS({
           if (top && top.level > 2 && top.level <= 10 && top.height < 1e9 && !(top.level === 10 && top.height > 10 && nesting === 2)) return tailText(letterForLevel(top.level), top.height, "");
           var height = top && top.level >= 10 ? finiteLevel(core) : 0;
           if (height > 10 && height < 1e9) return tailText("Aa", nearWhole(height), "");
-          if (layers !== "symbols" && layers !== "epsilon") return null;
+          if (layers !== "symbols" && layers !== "epsilon" && layers !== "names") return null;
           if (at === null || at.level.length !== 2 || at.level[1] !== 1 || at.level[0] !== 1 || at.x > 10) return null;
           return tailText("Ab", nearWhole(at.x), "");
         }
@@ -15220,7 +15458,51 @@ var require_metanum_format = __commonJS({
           return formatPositive(m);
         }
         __name(format3, "format");
+        function psiText(core, inner) {
+          if (core.sign !== 1) return null;
+          var s = core.layer > 0 ? null : Psi.state(core, true);
+          if (s === null) {
+            var text = letterFormat(core);
+            return text.indexOf("\u03C9") < 0 ? text.indexOf("\u03B5") < 0 ? null : text : text.replace("\u03C9", "P");
+          }
+          if (s.a === 0 && s.b === 1) return null;
+          if (nesting > 1 && !inner && s.b > 1 - (s.a ? 1 : 0) && s.b <= 1e3 && s.u > 2 && s.u < 3 - 1e-9) {
+            var below = Psi.value(s.a, s.b - 1, Math.pow(10, s.u - 2));
+            if (below.gte(1e9)) {
+              var plain2 = below.lt(1e300) ? countBehind(below.toNumber()).replace(/^E/, "e") : psiText(below, true) || formatPositive(MetaNum2.fromCore(below));
+              var head = psiHead(s.a, s.b - 1);
+              return head + (/[A-Z]$/.test(head) ? plain2.replace(/^e+/, function(es) {
+                return es.toUpperCase();
+              }) : plain2);
+            }
+          }
+          var single = s.b < 5 - 2 * s.a && s.a < 2 && s.b > 0 ? psiHead(s.a, s.b) : "";
+          if (single) return s.a === 0 && s.b === 2 && s.u < eChainCutoff + 1 - 1e-12 ? null : psiTail(single, nearWhole(s.u));
+          var level = s.b - 1 + Math.log(s.u / 2) / Math.log(5);
+          if (s.a < 2 && s.b >= 1e9) return psiHead(s.a + 1, 0) + countBehind(s.b);
+          var full = s.u <= 10 + 1e-9;
+          if (full && s.a < 2) return level < 1e9 ? psiTail(s.a ? "M" : "J", nearWhole(level)) : (s.a ? "M" : "J") + countBehind(level);
+          if (full && level < 10 && s.a < 10) return "N" + trimFixed(s.a + level / 10, nameDecimals + 1);
+          return psiHead(s.a, s.b) + heightText(nearWhole(s.u), nameDecimals);
+        }
+        __name(psiText, "psiText");
+        function psiHead(a, b) {
+          if (a === 0) return b < 5 ? "?EFGH".charAt(b) : b + "|";
+          return a === 1 && b < 3 ? "JKL".charAt(b) : a === 2 && b === 0 ? "M" : "(" + a + "," + b + ")|";
+        }
+        __name(psiHead, "psiHead");
+        function psiTail(letter, x) {
+          if (letter !== "J" && letter !== "M") return tailText(letter, x, "");
+          return tailText("Aa", x, "").replace("Aa", letter);
+        }
+        __name(psiTail, "psiTail");
         function formatPositive(m) {
+          if (notation === "psicubed" && m.tier !== 0 || notation === "psicubed" && m.eLayer > 1) {
+            var tiny = m.tier !== 0 && m.inner.sign === 2, letters = tiny ? turned(function() {
+              return psiText(m.rec().toCore());
+            }) : psiText(m.toCore());
+            if (letters !== null) return tiny ? inverse(letters) : letters;
+          }
           if (hierarchy) {
             var small = m.tier !== 0 && m.inner.sign === 2, reading = (notation === "sgh" ? MetaNum2._slowGrowing : MetaNum2._hierarchy).write(small ? m.rec() : m, hierarchy);
             if (reading !== null) reading = reading.replace(/·/g, times);
@@ -15240,6 +15522,42 @@ var require_metanum_format = __commonJS({
           }));
         }
         __name(formatPositive, "formatPositive");
+        function readPsi(text, parseOpts) {
+          var s = text.replace(/\s+/g, "").replace(/(\d),(?=\d{3}(?!\d))(?![^(]*\)\|)/g, "$1"), m, value;
+          if (!/[J-NP]\(?[\d.A-Ze(]|\|/.test(s) || /[a-df-z]/.test(s)) return null;
+          var rest = /* @__PURE__ */ __name(function(inner) {
+            value = readPsi(inner, parseOpts);
+            return value === null ? parse(inner, parseOpts) : value;
+          }, "rest");
+          if (s[0] === "-") return rest(s.slice(1)).neg();
+          if (/^1\//.test(s)) return rest(s.slice(2)).rec();
+          if (/⁻¹$/.test(s)) return rest(s.slice(0, -2)).rec();
+          if (m = /^(?:\(([\d,]+)\)|(\d+))\|(.+)$/.exec(s)) {
+            if (m[1] !== void 0 && !/^\d+(?:,\d+)*$/.test(m[1])) return MetaNum2.NaN;
+            var level = (m[1] || m[2]).split(",").map(Number).reverse(), y = rest(m[3]);
+            while (level.length > 1 && !level[level.length - 1]) level.pop();
+            if (y.isNaN() || level.length === 1 && !level[0]) return MetaNum2.NaN;
+            var real = y.tier === 0 && y.eLayer === 0 ? y.toNumber() : NaN;
+            if (real >= 0 && level.length <= 2 && level[0] <= 1e15) return MetaNum2.fromCore(Psi.value(level[1] || 0, level[0], real));
+            return applyLevel(level, y);
+          }
+          if ((m = /^(\d+(?:\.\d+)?)?([E-HJ-NP])(\d+(?:\.\d+)?(?:e\d+)?)$/.exec(s)) && isFinite(Number(m[3]))) {
+            var x = Number(m[3]), front = m[1] === void 0 ? 0 : Number(m[1]), fives = m[2] === "J" || m[2] === "M";
+            if (m[1] !== void 0) {
+              if (!Number.isInteger(x) || !(front >= (fives ? 2 : m[2] === "N" ? 0 : 1) && front < 10)) return MetaNum2.NaN;
+              x += fives ? Math.log(front / 2) / Math.log(5) : m[2] === "N" ? front / 10 : Math.log10(front);
+            }
+            value = Psi.letterValue(m[2], x);
+            return value === null ? MetaNum2.NaN : MetaNum2.fromCore(value);
+          }
+          if (!(m = /^([E-HJ-NP])(.+)$/.exec(s))) return MetaNum2.NaN;
+          var below = rest(m[2]);
+          if (below.isNaN() || below.lt(0)) return MetaNum2.NaN;
+          if (below.tier === 0 && below.eLayer === 0) value = Psi.letterValue(m[1], below.toNumber());
+          else value = Psi.applyLetter(m[1], below.toCore());
+          return value === null ? MetaNum2.NaN : MetaNum2.fromCore(value);
+        }
+        __name(readPsi, "readPsi");
         function orNaN(value, text) {
           if (!value.isZero() || /^[-+]?(?:0[\d,]*(?:\.0*)?|\.0+)(?:e[-+]?\d+)?$/i.test(text) && !/^[^e]*[1-9]/i.test(text)) return value;
           if (/^[[{]/.test(text)) {
@@ -15403,6 +15721,11 @@ var require_metanum_format = __commonJS({
         __name(heightAt, "heightAt");
         function parse(str, parseOpts) {
           if (typeof str !== "string") return MetaNum2.from(str);
+          if (parseOpts && parseOpts.mode === "psicubed" || notation === "psicubed" && !(parseOpts && parseOpts.mode)) {
+            var psi = readPsi(str.trim().replace(/^[−–]/, "-"), parseOpts);
+            if (psi !== null) return psi;
+            if (parseOpts && parseOpts.mode) parseOpts = void 0;
+          }
           var text = str.trim().replace(/^[−–]/, "-"), auto = !checking && !(parseOpts && parseOpts.mode && parseOpts.mode !== "auto");
           if (auto && text.indexOf("\u2191") >= 0 && !/[HfgωψΩ]/.test(text)) text = text.replace(/↑/g, "^");
           if (/[ωΩψφ{]|w[*×^+}]/.test(text)) {

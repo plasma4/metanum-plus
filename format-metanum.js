@@ -1045,7 +1045,8 @@ function epsilonText(num) {
 }
 
 // αωβ = 10{ω^β·α}10, the digits of α going to the lower powers of ω: 2.500ω3 is 10{ω^3·2 + ω^2·5}10. Then αεβ from ω^ω.
-// Null for one name on a number past 10, which stays as it is: Aa79 and Ab12,345 count something the level does not show.
+// Null for one Aa or Ab on a number past 10, which stays as it is: Aa79 and Ab12,345 count something the level does not show.
+// (Ae346 did too, and the text went 1.3974ω1, 5.602Ae11, 1.4004ω1. With "names" every level below ω^2 keeps its name.)
 function omegaText(num, precision, small) {
     if (typeof FORMAT_OPTIONS.layerStyle === "function") { // it may have one letter for the whole number, too
         let one = FORMAT_OPTIONS.layerStyle(num, FORMAT_OPTIONS.multiLetterDigits | 0, FORMAT_OPTIONS.singleLetterDigits | 0)
@@ -1053,9 +1054,10 @@ function omegaText(num, precision, small) {
     }
     let at = num.layer > 0 || num.array.length > 1 ? ordinalPosition(num) : null
     if (at === null || num.layer === 0 && num.array.length === 2 && num.array[0].length === 1 && num.array[1].join() === "1,0,1") return null
+    if (FORMAT_OPTIONS.layerStyle === "names" && num.layer === 0 && at.index < 100 - 1e-9) return null
     if (num.layer > 0 || at.index >= 1e10) return tidyTail(epsilonText(num))
     if (num.array[num.array.length - 1].some(function (count) { return count >= 9 })) {
-        let one = (typeof FORMAT_OPTIONS.layerStyle === "function" ? /^(\d[\d.]*)?(?:Aa)(\d[\d,]*|\d(?:\.\d+)?E[\d,]+)$/ : /^(\d[\d.]*)?[A-Z][a-z]+(\d[\d,]*|\d(?:\.\d+)?E[\d,]+)$/).exec(formatCanonical(num, precision, small))
+        let one = (typeof FORMAT_OPTIONS.layerStyle === "function" ? /^(\d[\d.]*)?(?:Aa)(\d[\d,]*|\d(?:\.\d+)?E[\d,]+)$/ : /^(\d[\d.]*)?A[ab](\d[\d,]*|\d(?:\.\d+)?E[\d,]+)$/).exec(formatCanonical(num, precision, small))
         if (one !== null && (/E/.test(one[2]) || Number(one[2].replace(/,/g, "")) > 10)) return null
     }
     let digits = FORMAT_OPTIONS.multiLetterDigits | 0, name = "Ab", x = 2 * Math.pow(5, at.index - 10), beta = Math.floor(x + 1e-9), alpha = Math.pow(10, Math.max(0, x - beta))
@@ -1791,7 +1793,7 @@ function format(num, precision, small) {
     if (v.layer > 0 || v.array.length > 1) roundingNoise = 3e-6
     else roundingNoise = v.array[0].length > 1 ? Math.min(3e-6, 3e-11 + 1e-12 * largest) : 3e-14
     try {
-        let level = (FORMAT_OPTIONS.layerStyle === "omega" || typeof FORMAT_OPTIONS.layerStyle === "function") && v.sign === 1 ? omegaText(v, p, small) : null
+        let level = (FORMAT_OPTIONS.layerStyle === "omega" || FORMAT_OPTIONS.layerStyle === "names" || typeof FORMAT_OPTIONS.layerStyle === "function") && v.sign === 1 ? omegaText(v, p, small) : null
         if (level !== null) return level
         let text = formatCanonical(v, p, small)
         if (FORMAT_OPTIONS.gradualLetters) text = shortenLetter(text, v, p, small)

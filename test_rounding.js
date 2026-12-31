@@ -51,7 +51,8 @@ const letters = M.createFormatter({ notation: "letter" }), own = M.createFormatt
 ["F", "G", "Aa", "ε"].forEach(function (l) { is(l + "2e9", letters.format(M(l + "2000000000")), l + "2.000e9"); });
 [["expande", "Ab", "10{{1}}"], ["aperioexpande", "Ba", "10{{2.000e9}}"]].forEach(function (p) {
   is(p[0], letters.format(M(10)[p[0]](2e9)), p[2] + "2.000e9");
-  is(p[0] + ", omega", M.createFormatter({ layers: "omega" }).format(M(10)[p[0]](2e9)), p[1] + "2.000e9");
+  is(p[0] + ", names", M.createFormatter({ layers: "names" }).format(M(10)[p[0]](2e9)), p[1] + "2.000e9");
+  is(p[0] + ", omega", M.createFormatter({ layers: "omega" }).format(M(10)[p[0]](2e9)), p[1] === "Ab" ? "Ab2.000e9" : "2.0026ω1"); // one letter, ω, from ω+2 up
 });
 // 5. Exact numbers never move, and a rounding error of the last bit is not a reason to
 [0.3, 1.1, 1.2, 1234, 4.35, 999999, 1e6, 123450000, "2e20", "3e100", "7e1000", "1.5e50", "1.5F5", "2ε12"].forEach(function (x) {

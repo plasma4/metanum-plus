@@ -63,6 +63,7 @@ The formatter takes one options object ([written out in full below](#the-default
 - `notation` (default `"auto"`) picks the style:
   - `auto` uses suffixes from a million on, then scientific, then letters as numbers grow
   - `words` writes the names out, `1.2346 million` and `1.5000 centillion`, up to `999.99 millinillion` (raise `sciCutoffExp` to go on)
+  - `psicubed` has PsiCubed2's letters: `8.738J5`, `1.000K3`, `(1,4)|346.880`, `N5.7000`. See [PsiCubed2's letters](#psicubed2s-letters)
   - `suffix`, `scientific`, `psi`, `hypere`, `beaf`, and `arrow` force one style
   - `letter` uses base MetaNum's letter notation for every value
   - `hh` and `fgh` write the number in the Hardy or the fast-growing hierarchy: `H_{ω^3+ω×5+2.219}(10)`, `f_{3}∘f_{1}^5(12.219)`. `prss` writes the same ordinal as a primitive sequence, `(0,1,1,1,0,1)[12.219]`. `sgh` does it in the slow-growing one: `g_{ε_0}(10)`. See [Hardy, fast-growing and slow-growing](#hardy-fast-growing-and-slow-growing).
@@ -79,6 +80,7 @@ The formatter takes one options object ([written out in full below](#the-default
 - `layers` (default `"braces"`) is how the levels from ω+1 up are written, where base MetaNum stacks names and symbols:
   - `"braces"` is BEAF up to ω², `10{{6}}4.472` and `{10, 2.587, 5, 6}`, then `10{ω^2×6.309}10`, and `2.858ε8` from ω^ω
   - `"omega"` has one letter for the level: `1.5500ω1`, `6.309ω2`, `2.858ε8`
+  - `"names"` keeps MetaNum's names up to ω² and has ω from there: `7.594Ae346`, `6.161Bb19`, `6.309ω2`, `2.858ε8`
   - `"ordinal"` writes the level out from ω on: `10{ω×2+3}4.500`
   - `"symbols"` is base MetaNum's way (`Ac1.807Ac4`, `!IG8.194G1`), and `"epsilon"` the same with ε in place of the symbols (`5.040ε1`)
 
@@ -452,9 +454,35 @@ The same numbers in each style:
 
 `"omega"` is the shortest and always has exactly one letter: `αωβ` is `10{ω^β·α}10`. The number behind ω is a power, so `1.000ω2` is the level ω², not ω×2 (that is `2.0000ω1`). With `mantissa: false` it writes `ω3.398`, which is `10{ω^3.398}10`.
 
+`"names"` has the names of `"symbols"` up to ω² (`7.594Ae346`) and `"omega"` from there. It is longer, but it keeps moving: from `10{{4}}11` to `10{{4}}10^9` it goes from `1.000Ae11` to `Ae1.000e9`, and `"omega"` only from `1.4000ω1` to `1.4003ω1`.
+
 `"epsilon"` keeps the names and replaces only the symbols: `5.040ε1` for `!IG8.194G1`. Add `letter: { multiLetterLimit: 2 }` to start ε at ω² instead of ω⁴.
 
 `"ordinal"` replaces everything from `Aa` up, so the only letters left are single ones. After three ω's in a tower it goes on as `2.000ε4`. You can type any `10{ω^2+ω×3+2}5`.
+
+### PsiCubed2's letters
+
+`notation: "psicubed"` writes [PsiCubed2's letter notation](https://googology.fandom.com/wiki/User_blog:PsiCubed2/My_Letter_Notation), and its `parse()` reads it. MetaNum's names (by dlsdl) and his letters describe the same functions. In BEAF, where x is the number that changes:
+
+| BEAF | in words | MetaNum | PsiCubed2 |
+|---|---|---|---|
+| `{10, x, 2}`, `3`, `4` | 2, 3, 4 arrows | `F`, `G`, `H` | `F`, `G`, `H` |
+| `{10, x, 5}` to `{10, x, 22}` | 5 to 22 arrows | `I` to `Z` | no letter: `7\|x` |
+| `{10, 10, x}` | x arrows | `Aa` | `J` |
+| `{10, x, 1, 2}` | the line above, x times over | `Ab` | `K` |
+| `{10, x, 2, 2}` | and that, x times over | `Ac` | `L` |
+| `{10, x, c, 2}` | and so on | `Ad`, `Ae` … | no letter: `(1,c)\|x` |
+| `{10, 10, x, 2}` | how often "and so on" | `Ba` | `M` |
+| `{10, 10, c, d}` | | `Bb` … `Zz` | `N`, with both in one number: N5.7 is `{10, 10, 7, 6}` |
+| longer arrays | | `Aaa` …, then symbols | `P`, a digit for each entry: 1.2358P4 is `(1,2,3,5,8)\|10` |
+
+So `Ab5` and `K5` are the same number, `{10, 5, 1, 2}`. Three things differ:
+
+- **The same letter can mean something else.** `J5` is 5 arrows for PsiCubed2 and `10{6}5` for MetaNum. That is why only this formatter, and `parseNotation(text, { mode: "psicubed" })`, read his letters.
+- **He goes faster:** one letter for all arrows from the fifth on, and none for most levels, so there is less to learn and more in brackets.
+- **Between whole numbers.** `{10, 10, 1}` is 10^10, so a scale that starts at `Aa1` has nothing for 10 to 10^10. PsiCubed2 lets J1 be 10 instead (below 2, J is G). So `K8.9`, `K9.0` and `K9.1` follow each other evenly, where MetaNum's `1.000Ab9` stands still for a while.
+
+Two things are not as in his posts, to match the rest of this formatter. A letter counts on to 10^9 (`1.000K346`), where his form changes letter at 10. And from 10{ω^ω}10, his P10, it goes on with `ε`. `nesting: 1` and `mantissa: false` work here too: `K5.000`.
 
 ### How many levels
 
@@ -581,6 +609,7 @@ In Node, `require("metanum-plus/compat")` returns the same class. Loading it cha
 - `metanum-sgh.js`, `sgh/`: the slow-growing hierarchy: `MetaNum.sgh` and the notation `sgh`.
 - `metanum-words.js`: names of the powers of 1000 (`million`, `Qa`, `1.5 centillion`), written and read.
 - `metanum-ordinals.js`: FGH, Hardy, and SGH formatting/parsing (ASCII, Unicode, LaTeX) plus Ordinal Markup `maximize`.
+- `metanum-psicubed.js`: PsiCubed2's letters, for the notation `psicubed`.
 - `metanum-notation.js`: Notation builder prototype: one config gives `format`, `parse` and `check()` ([docs/notation-builder.md](docs/notation-builder.md)). Not loaded by `index.js` or the build yet.
 - `tools/notation-viewer/`: A browser workbench that shows one value in every notation, with a calculator, the stored array, hierarchy readings, and an SGH engine (`node tools/notation-viewer/build.mjs`, then open `tools/notation-viewer/dist/notation-viewer.html`).
 - `tools/merge-candidates/`: Features ported from older branches, waiting to move into the library: a reader for `format()`'s letter strings. The tests of the SGH engine are there too ([tools/merge-candidates/README.md](tools/merge-candidates/README.md)).

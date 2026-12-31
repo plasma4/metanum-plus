@@ -29,6 +29,9 @@
 
   var Words = typeof module !== "undefined" && module.exports ? require("./metanum-words.js") : globalScope.MetaNumWords;
 
+  // PsiCubed2's letters, for the notation "psicubed"
+  var Psi = typeof module !== "undefined" && module.exports ? require("./metanum-psicubed.js") : globalScope.MetaNumPsiCubed;
+
   // Letter-notation engine (format-metanum.js). Node and bundles get it through
   // require; with plain <script> tags its `format` / `FORMAT_OPTIONS` are globals.
   var Letter = null;
@@ -169,18 +172,18 @@
     function nameOf(i) { return !words ? suffixes[i] || "" : i < 1 || i > 3e15 ? "" : i === 1 ? " thousand" : " " + Words.illion(i - 1); }
     var eChainCutoff = cfg.eChainCutoff !== undefined ? cfg.eChainCutoff : 4; // so many e's at most: eee9.999e9, and then 1.000F5
     var psiVariant = choice(cfg, "psiVariant", ["prefixed", "lazy", "rle"], "prefixed");
-    var notation = choice(cfg, "notation", ["auto", "suffix", "words", "scientific", "psi", "hypere", "beaf", "arrow", "letter", "full", "hh", "fgh", "prss", "sgh"], "auto");
+    var notation = choice(cfg, "notation", ["auto", "suffix", "words", "scientific", "psi", "psicubed", "hypere", "beaf", "arrow", "letter", "full", "hh", "fgh", "prss", "sgh"], "auto");
     var fullPrecision = cfg.fullPrecision === true || notation === "full";
     var rounding = choice(cfg, "rounding", ["floor", "round", "ceil"], "round");
     var significantDigits = cfg.significantDigits > 0 ? cfg.significantDigits : 0;
-    var layers = choice(cfg, "layers", ["braces", "omega", "symbols", "epsilon", "ordinal"], "braces");
+    var layers = choice(cfg, "layers", ["braces", "omega", "names", "symbols", "epsilon", "ordinal"], notation === "psicubed" ? "omega" : "braces");
     var beafStyle = choice(cfg, "beafStyle", ["array", "braces"], "array");
     // How many levels of a number are written. 1: one letter, brace or array with one number behind it, 10{ω·3+1}2.992 and
     // 4.107G2. 2: also the level below where the first one is applied once: H1.000F9 and 10{{5}}10{{3}}4.4. With 1 that is
     // 1.291I2, and the text would go from H7.033e15 to 1.121I2, at the largest count that is stored and not at a round number.
     // Infinity: every level that is in the number, GGFF3.763e1,189. BEAF, arrows and ordinals have 1 or all, and "omega" has 1.
     // oneLevel: true and false are 1 and Infinity.
-    var nesting = cfg.oneLevel === true ? 1 : cfg.oneLevel === false ? Infinity : cfg.nesting !== undefined ? cfg.nesting : layers === "symbols" || layers === "epsilon" ? Infinity : layers === "omega" ? 1 : 2;
+    var nesting = cfg.oneLevel === true ? 1 : cfg.oneLevel === false ? Infinity : cfg.nesting !== undefined ? cfg.nesting : layers === "symbols" || layers === "epsilon" || layers === "names" ? Infinity : notation === "psicubed" ? 2 : layers === "omega" ? 1 : 2;
     if (nesting !== 1 && nesting !== 2 && nesting !== Infinity) throw new Error("[MetaNumFormat] nesting must be 1, 2 or Infinity, not " + nesting);
     var oneLevel = nesting <= 2, twoLevels = nesting === 2;
     // "e" or "E" in front of an exponent: 1.500e50
@@ -353,7 +356,7 @@
       if (top && top.level > 2 && top.level <= 10 && top.height < 1e9 && !(top.level === 10 && top.height > 10 && nesting === 2)) return tailText(letterForLevel(top.level), top.height, "");
       var height = top && top.level >= 10 ? finiteLevel(core) : 0; // 10{11.5}10 is Aa at 11.5
       if (height > 10 && height < 1e9) return tailText("Aa", nearWhole(height), "");
-      if (layers !== "symbols" && layers !== "epsilon") return null; // the other styles have one Ab there already
+      if (layers !== "symbols" && layers !== "epsilon" && layers !== "names") return null; // the other styles have one Ab there already
       if (at === null || at.level.length !== 2 || at.level[1] !== 1 || at.level[0] !== 1 || at.x > 10) return null;
       return tailText("Ab", nearWhole(at.x), "");
     }
@@ -912,7 +915,53 @@
       }
       return formatPositive(m);
     }
+    // notation "psicubed". PsiCubed2's letters from F5 on: E F G H, then J = 10{x}10, K and L = J and K repeated, M = 10{ω+x}10,
+    // N and P with their digits as levels: N2.1 is 10{ω·2+1}10 and P3.5 has ω^3. The letter is the last one before the count
+    // passes 10^9, not PsiCubed2's universal form, which changes at 10: K346.880 there is L2.0 and something. A count past 10 behind a level
+    // without a letter of its own has his array, (1,3)|346.880 for 10{{3}}346.880.
+    // nesting: 2 writes the part from Γ(10^9) to Γ(Γ(10)) as the last letter and a number, F1.153e10 and K2.082G7, as in the
+    // other styles. nesting: 1 has the next letter there, 1.151G2 and 1.021L2.
+    function psiText(core, inner) {
+      if (core.sign !== 1) return null;
+      var s = core.layer > 0 ? null : Psi.state(core, true);
+      if (s === null) { // from 10{ω^2}10: P, whose digits are the entries of the array, 1.2358P4 is (1,2,3,5,8)|10
+        var text = letterFormat(core);
+        return text.indexOf("ω") < 0 ? text.indexOf("ε") < 0 ? null : text : text.replace("ω", "P");
+      }
+      if (s.a === 0 && s.b === 1) return null;
+      if (nesting > 1 && !inner && s.b > 1 - (s.a ? 1 : 0) && s.b <= 1000 && s.u > 2 && s.u < 3 - 1e-9) {
+        var below = Psi.value(s.a, s.b - 1, Math.pow(10, s.u - 2));
+        if (below.gte(1e9)) {
+          var plain = below.lt(1e300) ? countBehind(below.toNumber()).replace(/^E/, "e") : psiText(below, true) || formatPositive(MetaNum.fromCore(below));
+          var head = psiHead(s.a, s.b - 1); // "Fee31" would be the name Fe
+          return head + (/[A-Z]$/.test(head) ? plain.replace(/^e+/, function (es) { return es.toUpperCase(); }) : plain);
+        }
+      }
+      var single = s.b < 5 - 2 * s.a && s.a < 2 && s.b > 0 ? psiHead(s.a, s.b) : "";
+      if (single) return s.a === 0 && s.b === 2 && s.u < eChainCutoff + 1 - 1e-12 ? null : psiTail(single, nearWhole(s.u));
+      var level = s.b - 1 + Math.log(s.u / 2) / Math.log(5);
+      if (s.a < 2 && s.b >= 1e9) return psiHead(s.a + 1, 0) + countBehind(s.b);
+      var full = s.u <= 10 + 1e-9; // (1,4)|10 is M4
+      if (full && s.a < 2) return level < 1e9 ? psiTail(s.a ? "M" : "J", nearWhole(level)) : (s.a ? "M" : "J") + countBehind(level);
+      if (full && level < 10 && s.a < 10) return "N" + trimFixed(s.a + level / 10, nameDecimals + 1);
+      return psiHead(s.a, s.b) + heightText(nearWhole(s.u), nameDecimals);
+    }
+    // The function of level ω·a + b: a letter, "7|" or "(1,3)|"
+    function psiHead(a, b) {
+      if (a === 0) return b < 5 ? "?EFGH".charAt(b) : b + "|";
+      return a === 1 && b < 3 ? "JKL".charAt(b) : a === 2 && b === 0 ? "M" : "(" + a + "," + b + ")|";
+    }
+    // J7.500 or 4.472J7: 2·5^f in front of J and M, 10^f in front of the others
+    function psiTail(letter, x) {
+      if (letter !== "J" && letter !== "M") return tailText(letter, x, "");
+      return tailText("Aa", x, "").replace("Aa", letter);
+    }
+
     function formatPositive(m) {
+      if (notation === "psicubed" && m.tier !== 0 || notation === "psicubed" && m.eLayer > 1) {
+        var tiny = m.tier !== 0 && m.inner.sign === 2, letters = tiny ? turned(function () { return psiText(m.rec().toCore()); }) : psiText(m.toCore());
+        if (letters !== null) return tiny ? inverse(letters) : letters;
+      }
       if (hierarchy) {
         var small = m.tier !== 0 && m.inner.sign === 2, reading = (notation === "sgh" ? MetaNum._slowGrowing : MetaNum._hierarchy).write(small ? m.rec() : m, hierarchy);
         if (reading !== null) reading = reading.replace(/·/g, times);
@@ -928,6 +977,41 @@
       var whole = c.clone();
       whole.sign = 1;
       return inverse(turned(function () { return formatTier1(whole); }));
+    }
+
+    // Text in PsiCubed2's letters, or null where there is none: "4.472J7", "K64.492", "JJ3.1", "(1,3)|346", "7|4", "(1,2,3,5,8)|10".
+    // Only in a formatter with notation "psicubed" or with { mode: "psicubed" }: base MetaNum's J, K, L, M, N are 10{6} to 10{10}.
+    function readPsi(text, parseOpts) {
+      var s = text.replace(/\s+/g, "").replace(/(\d),(?=\d{3}(?!\d))(?![^(]*\)\|)/g, "$1"), m, value;
+      if (!/[J-NP]\(?[\d.A-Ze(]|\|/.test(s) || /[a-df-z]/.test(s)) return null;
+      var rest = function (inner) { value = readPsi(inner, parseOpts); return value === null ? parse(inner, parseOpts) : value; };
+      if (s[0] === "-") return rest(s.slice(1)).neg();
+      if (/^1\//.test(s)) return rest(s.slice(2)).rec();
+      if (/⁻¹$/.test(s)) return rest(s.slice(0, -2)).rec();
+      if ((m = /^(?:\(([\d,]+)\)|(\d+))\|(.+)$/.exec(s))) {
+        if (m[1] !== undefined && !/^\d+(?:,\d+)*$/.test(m[1])) return MetaNum.NaN;
+        var level = (m[1] || m[2]).split(",").map(Number).reverse(), y = rest(m[3]);
+        while (level.length > 1 && !level[level.length - 1]) level.pop();
+        if (y.isNaN() || level.length === 1 && !level[0]) return MetaNum.NaN;
+        var real = y.tier === 0 && y.eLayer === 0 ? y.toNumber() : NaN;
+        if (real >= 0 && level.length <= 2 && level[0] <= 1e15) return MetaNum.fromCore(Psi.value(level[1] || 0, level[0], real));
+        return applyLevel(level, y);
+      }
+      if ((m = /^(\d+(?:\.\d+)?)?([E-HJ-NP])(\d+(?:\.\d+)?(?:e\d+)?)$/.exec(s)) && isFinite(Number(m[3]))) {
+        var x = Number(m[3]), front = m[1] === undefined ? 0 : Number(m[1]), fives = m[2] === "J" || m[2] === "M";
+        if (m[1] !== undefined) {
+          if (!Number.isInteger(x) || !(front >= (fives ? 2 : m[2] === "N" ? 0 : 1) && front < 10)) return MetaNum.NaN;
+          x += fives ? Math.log(front / 2) / Math.log(5) : m[2] === "N" ? front / 10 : Math.log10(front);
+        }
+        value = Psi.letterValue(m[2], x);
+        return value === null ? MetaNum.NaN : MetaNum.fromCore(value);
+      }
+      if (!(m = /^([E-HJ-NP])(.+)$/.exec(s))) return MetaNum.NaN;
+      var below = rest(m[2]);
+      if (below.isNaN() || below.lt(0)) return MetaNum.NaN;
+      if (below.tier === 0 && below.eLayer === 0) value = Psi.letterValue(m[1], below.toNumber());
+      else value = Psi.applyLetter(m[1], below.toCore());
+      return value === null ? MetaNum.NaN : MetaNum.fromCore(value);
     }
 
     // The core parser returns 0 for text it cannot read. 0 is only an answer for a zero.
@@ -1074,6 +1158,11 @@
 
     function parse(str, parseOpts) {
       if (typeof str !== "string") return MetaNum.from(str);
+      if (parseOpts && parseOpts.mode === "psicubed" || notation === "psicubed" && !(parseOpts && parseOpts.mode)) {
+        var psi = readPsi(str.trim().replace(/^[−–]/, "-"), parseOpts);
+        if (psi !== null) return psi;
+        if (parseOpts && parseOpts.mode) parseOpts = undefined;
+      }
       var text = str.trim().replace(/^[−–]/, "-"), auto = !checking && !(parseOpts && parseOpts.mode && parseOpts.mode !== "auto");
       if (auto && text.indexOf("↑") >= 0 && !/[HfgωψΩ]/.test(text)) text = text.replace(/↑/g, "^");
       if (/[ωΩψφ{]|w[*×^+}]/.test(text)) {
