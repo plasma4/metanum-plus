@@ -137,7 +137,7 @@ Open:
 - **Open, small:** without decimals (`precision: 0`) `names` and `symbols` go back by up to 0.1 of a score in three places (`AaAaAa1e9`, then `1Ab4`); `notation: "beaf"` by 0.005 where the text
   would need an array in an array.
 - **Fixed 2026-12-31 (the user's decision), not upstream yet:** `!Aa20` to `!Aa9999999999` were stored as a marker that means 10{ω^ω+1}, above `!Aa1e10`, and `!Aa19.5` as a small number.
-  They are ! of `Aa20` written out now, as from `!Aa1e6` on, and rise throughout (`test_mixed.js`). Values saved as JSON before keep the old rows. Left: fractions below 19, `!Aa1.3` under `!Aa1` (decision 1B).
+  They are ! of `Aa20` written out now, as from `!Aa1e6` on, and rise throughout (`test_mixed.js`), and so does their text (`!Aa19` was `1.279ε2`, `!Aa20` `1.000ε2`; `test_styles.js`). Values saved as JSON before keep the old rows. Left: fractions below 19, `!Aa1.3` under `!Aa1` (decision 1B).
 - How exact the scores are, and what "promotion boundary" and "decimal step" mean: [scorer.md](scorer.md).
 - For a few hours before that the default was `layers: "omega"`, also for `x.format()`: one letter `αωβ` = `10{ω^β·α}10` in place of stacked
   names and symbols up to ω^ω, then `αεβ`. It is `layerStyle: "omega"` in the shared engine, off there. The suggestion to limit repeated names to two

@@ -691,7 +691,11 @@ function ordinalPosition(num) {
     if (num.sign !== 1 || num.isNaN() || num.isInfinite()) return null
     let finiteRows = num.array.slice(1).filter(r => r.length === 2)
     let rows = num.array.slice(1).filter(r => r.length > 2).map(r => ({ n: r[0], A: r.slice(1) })).reverse()
-    if (rows.length > 0) return { layer: num.layer, index: levelIndex(rows, num.array[0], finiteRows, Infinity) }
+    if (rows.length > 0) {
+        // 10{ω^19}10 is 10{ω^ω}19: just past ω^ω = ω^10, and below what has one ω more in the tower, like !Aa20
+        let index = levelIndex(rows, num.array[0], finiteRows, Infinity)
+        return { layer: num.layer, index: index > 1e10 ? 1e10 * (1 + 1e-9 * (1 - 10 / Math.log10(index))) : index }
+    }
     if (num.layer === 0) return null
     // 10{n}10 for a whole n past 10 is still below 10{ω+1}10 (levelIndex() does the same one power up)
     let level = finiteLevel(num.array[0], finiteRows)

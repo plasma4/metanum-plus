@@ -403,6 +403,10 @@ for (const options of [ordinal, beaf, braces, { notation: "arrow", layers: "ordi
   is("(1,152)|M151 reads as 10{{152}}10{{151}}10", M.createFormatter({ notation: "psicubed" }).parse("(1,152)|M151").lt(u.parse("10{{153}}3")), true);
   const inner = u.parse("ε2(Aa39)"), symbols = F({ layers: "symbols" });
   is("!Aa39 is ! of Aa39", symbols.format(inner), "!2.000Aa39");
+  for (const o of [{}, { layers: "omega" }, { precision: 6 }]) { // !Aa19 was 1.279ε2, and !Aa20 1.000ε2
+    const f = F(o), at = ["!Aa9", "!Aa10", "!Aa15", "!Aa19", "!Aa20", "!Aa500", "!Aa1e10", "!Aa1e25", "@Aa9", "@Aa19", "@Aa20"].map((t) => scorer.score(f.parse(f.format(M(t)))));
+    is(JSON.stringify(o) + " !Aa9 to @Aa20 read upwards", at.every((s, i) => !i || s >= at[i - 1] - 1e-9), true);
+  }
   is("and reads back", [symbols.parse("!2.000Aa39").eq(inner), M("!(Aa39)").eq(inner), symbols.parse("1/!(Aa39)").eq(inner.rec())].join(), "true,true,true");
   is("4 decimals of ε2 keep the order", F({ precision: 6 }).format(u.parse("ε2(Aa1e10)")) < F({ precision: 6 }).format(u.parse("ε2(Aa1e25)")), true);
   for (const options of [{ nesting: 1 }, { nesting: 1, precision: 0 }, { layers: "ordinal" }, { layers: "omega" }, { notation: "psicubed" }, { notation: "beaf", beafStyle: "braces" }]) {

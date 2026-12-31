@@ -671,7 +671,10 @@ var require_format_metanum = __commonJS({
       if (num.sign !== 1 || num.isNaN() || num.isInfinite()) return null;
       let finiteRows = num.array.slice(1).filter((r) => r.length === 2);
       let rows = num.array.slice(1).filter((r) => r.length > 2).map((r) => ({ n: r[0], A: r.slice(1) })).reverse();
-      if (rows.length > 0) return { layer: num.layer, index: levelIndex(rows, num.array[0], finiteRows, Infinity) };
+      if (rows.length > 0) {
+        let index = levelIndex(rows, num.array[0], finiteRows, Infinity);
+        return { layer: num.layer, index: index > 1e10 ? 1e10 * (1 + 1e-9 * (1 - 10 / Math.log10(index))) : index };
+      }
       if (num.layer === 0) return null;
       let level = finiteLevel(num.array[0], finiteRows);
       return { layer: num.layer, index: level <= 10 ? level : 10 + JUST_PAST * (level - 10) / (level + 90) };
