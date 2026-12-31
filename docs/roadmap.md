@@ -128,7 +128,7 @@ Open:
 - **Open, how it reads** (all correct; found by going through the scores, 2026-12-30): `1K3,266,612` and `2Aa100,461,579` (one digit in front that says
   nothing, scores 36.21 and 47.78); `e1.319B` to `e8.546Qa` between `2e898,768,112` and `ee16.773` (a suffix in an exponent, 11.20 to 11.35);
   `10{{6}}10{{2}}3.269` (two levels, 60 to 72); `10{ω·500}10` is `{10, 2, 1, 501}`, where `{10, 10, 10, 500}` is the same number and clearer.
-- **Fixed 2026-12-31** (`test_mixed.js` G10.110, `test_styles.js` 12, `test_bugscan.js`):
+- **Fixed 2026-12-31** (`test_mixed.js` G10.109 to G10.112, `test_styles.js` 12, `test_bugscan.js`):
   - Core: `AaAa50` and `Aa^2 50` are equal; 10{ω+k}y with k past 100 and a huge y was 10{ω·2}y; `tetr` at heights -2 to 0; `layeradd` and `iteratedlog` with a negative count;
     `fact` and `gamma` of negative numbers, NaN at the poles; `slog` of a number the base never reaches is NaN; `1/1` printed `1E-0`; `toNumber()` of 1e-310.
   - Text: styles with one level (`ordinal`, `beaf`, `omega`, `nesting: 1`) went backwards just past a new level at any precision. They now show more decimals or
@@ -148,10 +148,11 @@ Open:
 - #78 (issue): core `fromString("(e^7)1234")` is NaN (0 before #101); also asks whether `"ee-5"` should follow
   break_eternity (1/ee5, what MetaNum+ does) or stay literal (10^(10^-5), what core does).
 
-### Filed 2026-12-31: #133–#136 (open)
+### Merged 2026-12-31: #133–#136
 
-#133 heights below 0 and negative counts, #134 `fact`/`gamma` of negative numbers, #135 cut rows and levels past ω+100 (changes stored rows), #136 `1/1` and `toNumber()` of 1e-310
-(G10.109–G10.112; one block, G10.110, here). They merge together. After that base MetaNum lacks only what was held back: `toBeaf()` for every arrow level, and `hardy(n)` past level 19.
+`upstream/main` is bc8ccc6, merged into MetaNum+ the same day. #133 heights below 0 and negative counts (G10.109), #134 `fact`/`gamma` of negative numbers (G10.110), #135 cut rows and
+levels past ω+100, which changes the stored rows of those values (G10.111), #136 `1/1` and `toNumber()` of 1e-310 (G10.112). Base MetaNum now lacks only what was held back: `toBeaf()` for
+every arrow level, and `hardy(n)` past level 19.
 
 ### Agent-filable, not yet filed
 
