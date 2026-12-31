@@ -123,6 +123,12 @@ Open:
   stored count (2^53) and not at a round number. `oneLevel: true` and `false` stay as short forms of `nesting` 1 and Infinity.
   Arrays (from ω·4) have one level by default as well (the user's decision, 2026-12-30): `{10, 2.274, 3, 5}`, not `{10, {10, 7.610, 1, 5}, 2, 5}`.
 - Fixed with it: levels ω·c with c past 10 (`10{ω·500}10`) had a position, and so a score, far above 10{ω^2+1}3 (82.1 and not 80.0002).
+  Upstream in #118 (merged 2026-12-30), with the letters past the limit (`10{ω^3·500}10` was `!1.000H501`, now `!1.002H10`).
+- **Open, how it reads** (all correct; found by going through the scores, 2026-12-30): `1K3,266,612` and `2Aa100,461,579` (one digit in front that says
+  nothing, scores 36.21 and 47.78); `e1.319B` to `e8.546Qa` between `2e898,768,112` and `ee16.773` (a suffix in an exponent, 11.20 to 11.35);
+  `10{{6}}10{{2}}3.269` (two levels, 60 to 72); `10{ω·500}10` is `{10, 2, 1, 501}`, where `{10, 10, 10, 500}` is the same number and clearer.
+- **Open, minor:** `layers: "ordinal"` writes Aa25 = 10{25}10 as `10{ω}25`, which reads back as 10{25}25.
+- How exact the scores are, and what "promotion boundary" and "decimal step" mean: [scorer.md](scorer.md).
 - For a few hours before that the default was `layers: "omega"`, also for `x.format()`: one letter `αωβ` = `10{ω^β·α}10` in place of stacked
   names and symbols up to ω^ω, then `αεβ`. It is `layerStyle: "omega"` in the shared engine, off there. The suggestion to limit repeated names to two
   is moot with it. Longest text over scores 40 to 110: 14 characters.
