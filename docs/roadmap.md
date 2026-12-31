@@ -85,6 +85,10 @@ default: `1.568E9,999`, `1.57E10,000`, `1.6E100,000`; upstream goes from `1.500E
 Open:
 
 - `%Aa1.9` compares above `%Aa2`: a symbol with a fraction is the letter token (`!Aa2.5` = `Aaa2.5`, decision 1B). `1.9ε5` does not have this.
+- **`epsilonate(y)` ends its tower in 3 for every y ≥ 3 (confirmed 2026-12-30, not changed, needs a decision).** By the README's rule x{ε₀}y = x{ω^…^ω^y}y with
+  y-1 ω's, so y = 4, 6, 10 should store `4ε3`, `6ε5`, `1ε10`; they store `3ε3`, `3ε5`, `3ε9` (score 94.35 and not 94.7 for y = 6). y = 3 is right. The 3 is
+  written into `P.epsilonate` ("5c") and pinned in `test_mixed.js`; the inverse, `hardy()` of a fractional tower and the cap at y = MSI read that form, so
+  they have to change with it, and saved numbers keep the old value. It is a stored form in the shared core: ask upstream first.
 - `iteraperiate(5.5)` equals `iteraperiate(5)`; `epsilonate(5.5)` keeps the fraction in the first entry only (#40).
 - Borders that are a matter of taste: `x.format()` writes F5 as `EEE1.000E10` and
   `createFormatter()` as `1.000F5`; `5` but `5.000` for 5.0001 in `createFormatter()`; `1.000e-999999999` to `1 / e1.000B`.
