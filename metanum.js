@@ -6737,7 +6737,7 @@
   // the same spellings with every digit, and checks that the text reads back
   // as the identical stored value. `_exactDigits` switches the digit count for
   // the duration of one toExactString() call, including nested toString()s.
-  var _exactDigits = false;
+  var _exactDigits = false, _allRows = false;
   function tsDigits(value, places) {
     return _exactDigits ? String(value) : decimalPlaces(value, places);
   }
@@ -6765,6 +6765,10 @@
     var prev = _exactDigits, text;
     _exactDigits = true;
     try { text = this.toString(); } finally { _exactDigits = prev; }
+    if (readsBackAs(text, this)) return text;
+    // the same with every row written out, where the short text names only the first ("1Aa58" for "1Aa58 5Aa57 ... 10")
+    _exactDigits = _allRows = true;
+    try { text = this.toString(); } finally { _exactDigits = prev; _allRows = false; }
     if (readsBackAs(text, this)) return text;
     if (this.sign === 2 || this.sign === -2) {
       var inv = this.clone();
@@ -6940,7 +6944,7 @@
       }
 
       // Layers 1-10: try letter notation
-      if (sym && this.array.length >= 2) {
+      if (sym && this.array.length >= 2 && !_allRows) {
         var ordTokens = [];
         var validLetter = true;
         
@@ -7101,7 +7105,7 @@
       }
       if (allTwoElement) {
         // Check for truncation pattern: array[0] = [10] placeholder
-        var isTruncated = this.array[0].length === 1 && this.array[0][0] === 10;
+        var isTruncated = !_allRows && this.array[0].length === 1 && this.array[0][0] === 10;
         if (isTruncated) {
           // Show only the last row: count Aa value
           var lastRow = this.array[this.array.length - 1];

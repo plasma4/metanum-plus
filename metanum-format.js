@@ -865,8 +865,15 @@
 
     readSuffixes();
 
+    // `transform` has the last word: (text, x) => text, with x as a MetaNum. Nothing returned keeps the text.
+    var transform = cfg.transform, write = exponentLetter === "e" ? format : function (x) { return exponentStyle(format(x), "E"); };
+    if (transform !== undefined && typeof transform !== "function") throw new Error("transform must be a function of the text and the number, like (text, x) => x.gte(\"F10\") ? \"huge\" : text");
+
     return {
-      format: exponentLetter === "e" ? format : function (x) { return exponentStyle(format(x), "E"); },
+      format: !transform ? write : function (x) {
+        var value = MetaNum.from(x), text = write(value), changed = transform(text, value);
+        return changed === undefined || changed === null ? text : String(changed);
+      },
       parse: parse,
       config: cfg
     };

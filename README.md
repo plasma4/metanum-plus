@@ -56,7 +56,7 @@ MetaNum.parseNotation("FG10");        // F(G10) = 10^^(10^^^10): letters apply i
 MetaNum.fromHyperE("hello").isNaN();  // true (base MetaNum returns a number for most text)
 ```
 
-`toString()` writes the same kind of text as MetaNum (`0.5`, `E500.39794000867204`, `E^98 10000000000`, `FFFE^8 10000000000⁻¹`), just without rounding anything off. A few values can't be written exactly that way, mostly very high arrow levels (around `10{40}3` and up) and some ordinal levels, so those come out as JSON instead; `fromString()` reads both. If you're using the core `metanum.js` directly, `toExactString()` does the same thing (its `toString()` still rounds, like upstream). `fromString()` (and `new MetaNum(text)`) also reads break_eternity.js's text: `1.5e500`, `ee1000`, `(e^7)1234`, and `eee-371` or `(e^7)-5` for reciprocals.
+`toString()` writes the same kind of text as MetaNum (`0.5`, `E500.39794000867204`, `E^98 10000000000`, `FFFE^8 10000000000⁻¹`), just without rounding anything off. The largest values (levels with 11 or more ω's in a tower) and a few others can't be written exactly that way, so those come out as JSON instead; `fromString()` reads both. If you're using the core `metanum.js` directly, `toExactString()` does the same thing (its `toString()` still rounds, like upstream). `fromString()` (and `new MetaNum(text)`) also reads break_eternity.js's text: `1.5e500`, `ee1000`, `(e^7)1234`, and `eee-371` or `(e^7)-5` for reciprocals.
 
 The formatter takes one options object ([written out in full below](#the-defaults-written-out)), either through `createFormatter(config)` or passed straight to `x.format(options)` / `MetaNum.format(x, options)`:
 
@@ -71,6 +71,7 @@ The formatter takes one options object ([written out in full below](#the-default
 - `mantissa` (default `true`) switches between `1.235F6` and `F6.091`, for everything or by kind of number: `"scientific"` keeps the mantissa in front of `e` only. See [Mantissa or not](#mantissa-or-not).
 - `reciprocal` (default `"slash"`) is how "one divided by X" is written: `"slash"` gives `1/1.000F100`, `"power"` gives `1.000F100⁻¹`, and a function gives your own text. Ordinary small numbers stay `1.500e-5`. See [Your own functions](#your-own-functions).
 - `exponentLetter` (default `"e"`) is the letter in front of an exponent: `1.500e50`, or `1.500E50` with `"E"`. See [Small e and capital E](#small-e-and-capital-e).
+- `transform` (none by default) is a function that gets every finished text and the number, and can return another text. See [Changing the finished text](#changing-the-finished-text).
 - `useCommas` (default `true`) groups digits everywhere: `1.57e12,345`, `3.162F12,345`, `E1#12,345.500`. BEAF arrays stay ungrouped, since a comma ends an entry there.
 - `rounding` (default `"round"`) is `"floor"`, `"round"` or `"ceil"`, of the value, like `Math.floor`: the floor of -1.234 at two decimals is `-1.24`. See [Rounding](#rounding).
 - `layers` (default `"symbols"`) is how levels past the letters are written: `"symbols"` gives `!1.791J5` and `#1.000N10`, `"epsilon"` gives `5.253ε1` and `1.000ε4`, and `"ordinal"` writes the level itself from ω up: `10{ω·2+3}4.500`. See [Above the letters](#above-the-letters).
@@ -147,6 +148,9 @@ const defaults = MetaNum.createFormatter({
   psiVariant: "prefixed",    // notation "psi": 3.162F100; or "lazy" (F100.500), "rle" (G{4}FFe{5}20)
   beafStyle: "array",        // notation "beaf": {10, 4.5, 2, 3}; or "braces" (10{{{2}}}4.500)
   fullPrecision: false,      // true is notation "full"
+
+  // The last word on every text
+  // transform: (text, x) => (x.gte("F10") ? "[" + text + "]" : text),
 });
 ```
 
@@ -210,7 +214,24 @@ mine.format("1.5678e12345");             // "1.6e12,345"
 
 A minus sign is put in front of what `reciprocal` returns. `mine.parse()` reads your text back, so the function has to put the same text around every X; one that leaves X out is an error.
 
-For anything these cannot do, wrap a formatter. An object with `format` and `parse` works wherever options do:
+### Changing the finished text
+
+`transform` is called last, with the finished text and the number as a MetaNum. Compare the number to pick a range. Where the function returns nothing, the text stays as it is:
+
+```js
+const shown = MetaNum.createFormatter({
+  transform: (text, x) => {
+    if (x.isInfinite()) return "∞";
+    if (x.eq(0)) return "none";
+    if (x.gte("1e100") && x.lt("F10")) return "<b>" + text + "</b>"; // only from 1e100 to F10
+  },
+});
+shown.format(0);       // "none"
+shown.format(1234567); // "1.235M"
+shown.format("1e500"); // "<b>1.000e500</b>"
+```
+
+`parse()` does not know what `transform` changed, so it may not read such a text back. If you need both ways, wrap a formatter instead. An object with `format` and `parse` works wherever options do:
 
 ```js
 const base = MetaNum.createFormatter();

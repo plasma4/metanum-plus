@@ -7802,7 +7802,7 @@ var require_metanum = __commonJS({
       P.valueOf = function() {
         return this.toString();
       };
-      var _exactDigits = false;
+      var _exactDigits = false, _allRows = false;
       function tsDigits(value, places) {
         return _exactDigits ? String(value) : decimalPlaces(value, places);
       }
@@ -7834,6 +7834,14 @@ var require_metanum = __commonJS({
           text = this.toString();
         } finally {
           _exactDigits = prev;
+        }
+        if (readsBackAs(text, this)) return text;
+        _exactDigits = _allRows = true;
+        try {
+          text = this.toString();
+        } finally {
+          _exactDigits = prev;
+          _allRows = false;
         }
         if (readsBackAs(text, this)) return text;
         if (this.sign === 2 || this.sign === -2) {
@@ -7988,7 +7996,7 @@ var require_metanum = __commonJS({
               }
             }
           }
-          if (sym && this.array.length >= 2) {
+          if (sym && this.array.length >= 2 && !_allRows) {
             var ordTokens = [];
             var validLetter = true;
             for (var i = this.array.length - 1; i >= 1; i--) {
@@ -8152,7 +8160,7 @@ var require_metanum = __commonJS({
             }
           }
           if (allTwoElement) {
-            var isTruncated = this.array[0].length === 1 && this.array[0][0] === 10;
+            var isTruncated = !_allRows && this.array[0].length === 1 && this.array[0][0] === 10;
             if (isTruncated) {
               var lastRow = this.array[this.array.length - 1];
               return lastRow[0] + "Aa" + lastRow[1];
@@ -13744,11 +13752,11 @@ var require_metanum_format = __commonJS({
         var withMantissa = mantissaRule(cfg.mantissa);
         smallCutoff = plainDecimals >= 1 ? Math.pow(10, -plainDecimals) : 1e-3;
         var direction = rounding;
-        function turned(write) {
+        function turned(write2) {
           var before = direction;
           direction = before === "floor" ? "ceil" : before === "ceil" ? "floor" : before;
           try {
-            return write();
+            return write2();
           } finally {
             direction = before;
           }
@@ -13812,10 +13820,10 @@ var require_metanum_format = __commonJS({
           var at = TAIL.exec(exact);
           if (at === null) return text;
           var alpha = Number(at[1]), log = /[a-z]a$|^[A-Z]a$/.test(at[2]) ? Math.log(alpha / 2) / Math.log(5) : Math.log10(alpha);
-          var write = /* @__PURE__ */ __name(function() {
+          var write2 = /* @__PURE__ */ __name(function() {
             return exact.slice(0, at.index) + tailText(at[2], nearWhole(at[3] ? Number(at[4]) - log : Number(at[4]) + log), at[3]);
           }, "write");
-          return core.sign < 0 !== (core.sign === 2 || core.sign === -2) ? turned(write) : write();
+          return core.sign < 0 !== (core.sign === 2 || core.sign === -2) ? turned(write2) : write2();
         }
         __name(letterFormat, "letterFormat");
         var EXACT_DIGITS = {
@@ -14480,9 +14488,14 @@ var require_metanum_format = __commonJS({
         }
         __name(parse, "parse");
         readSuffixes();
+        var transform = cfg.transform, write = exponentLetter === "e" ? format2 : function(x) {
+          return exponentStyle(format2(x), "E");
+        };
+        if (transform !== void 0 && typeof transform !== "function") throw new Error('transform must be a function of the text and the number, like (text, x) => x.gte("F10") ? "huge" : text');
         return {
-          format: exponentLetter === "e" ? format2 : function(x) {
-            return exponentStyle(format2(x), "E");
+          format: !transform ? write : function(x) {
+            var value = MetaNum2.from(x), text = write(value), changed = transform(text, value);
+            return changed === void 0 || changed === null ? text : String(changed);
           },
           parse,
           config: cfg

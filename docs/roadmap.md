@@ -95,10 +95,14 @@ Open:
 - Core `fromString("Ab3.5")` uses the hyperoperation's own interpolation, not Γ(β + log α); `parseNotation()` uses the letters' rule, as `format()` does.
 - **Fixed here, upstream in #113 (merged):** with 0 decimals (or 1 significant digit) the letter engine wrote `Aa3.F6` and `Aa1GG2G9`, which are not
   numbers (`ensureBinaryForm`); now `Aa3F6` and `AaGG2G9`.
-- **Fixed here, upstream in #114 (open):** the reader took a letter behind a symbol wrongly: every one in base MetaNum, and those with a
+- **Fixed here, upstream in #114 (merged):** the reader took a letter behind a symbol wrongly: every one in base MetaNum, and those with a
   count of 10 or more here (`!1.881K4,674` read as score 80, not 76.251). The text was right. `!I5` now reads as `!1.000I5` here only.
-- **Fixed here, upstream in #115 (open):** 10{ω^5 + ...}10 with one row of digits was printed with the first digit alone (`!1.000K10`).
+- **Fixed here, upstream in #115 (merged):** 10{ω^5 + ...}10 with one row of digits was printed with the first digit alone (`!1.000K10`).
 - **Fixed here, not upstream:** `1/EeEe1.366Eb3` was `E-eEe1.366Eb3`: the E of a name was taken for a power of ten.
+- **Fixed here:** `toString()` gave JSON for a third of the values between scores 40 and 50, because the short text (`1Aa58`) does not read
+  back; it now writes all rows (`1Aa58 5Aa57 ... 10`). JSON is left for levels past 11 ω's, about score 90 up.
+- **Open upstream:** base `toString()` (here `toRoundedString()`) writes that short text, and `1Aa58` is 10 by the README's rule. 7 of 200
+  values between scores 40 and 50 read back as 10. `1Aa58 10` would be right.
 - **Open, minor:** `x.format()` of 1/10^^10.5 is `E-F9`, without the fraction. The scorer's `fromScore()` can be off by up to 0.01
   between scores 50 and 70 (about 1 value in 30 by more than 0.001) and within a millionth of ω^4; it never goes down.
 - MetaNum+ style, decided 2026-12-30: `e` in exponents, `1/X`, fewer decimals for longer plain numbers and in front of ε. The engine

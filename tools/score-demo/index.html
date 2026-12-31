@@ -26,6 +26,7 @@
   #demo .note { margin: 0 0 8px; font-size: 13px; max-width: 70ch; }
   #demo .names td:first-child { color: var(--d-dim); white-space: nowrap; width: 1%; padding-right: 20px; }
   #demo .names td { overflow-wrap: anywhere; } #demo .names td.pick { cursor: pointer; }
+  #demo .names td.pick:not(.all) { max-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #demo .names small { color: var(--d-dim); }
   #demo .scroll { overflow-x: auto; }
   #demo table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
@@ -46,9 +47,10 @@
   <input id="r" type="range" min="0" max="100" step="0.01" value="23.7" aria-label="Score">
   <div class="strip" id="strip"></div>
   <h2>The same number in each notation</h2>
+  <p class="dim note">Only the last row is exact. From about score 90 it is JSON, since letters cannot write those numbers to the last digit.</p>
   <div class="scroll"><table class="names"><tbody id="names"></tbody></table></div>
   <h2>Where it stands in the hierarchies</h2>
-  <p class="dim note">The largest ordinal whose value at 10 is not above the number. H and f are the same reading: H<sub>ω^a·c</sub> is f<sub>a</sub> applied c times. Long ordinals are cut; select one to see all of it.</p>
+  <p class="dim note">The largest ordinal whose value at 10 is not above the number. H and f are the same reading: H<sub>ω^a·c</sub> is f<sub>a</sub> applied c times. Long texts stay on one line; select one to see all of it.</p>
   <div class="scroll"><table class="names"><tbody id="ord"></tbody></table></div>
   <h2>Number to score</h2>
   <div class="row"><input id="t" type="text" value="1e100" aria-label="Number"><span>scores <b id="ts"></b></span><button class="act" id="go">Show it above</button><span class="dim">Try 5000, F5, F1e6, G3, 10{{1}}4, {10,3,2,2}, 10{ω·2+3}5, 3.000Ad98 or 1ε100.</span></div>
@@ -89,9 +91,8 @@
     ["BEAF, arrays", { notation: "beaf" }], ["BEAF, braces", { notation: "beaf", beafStyle: "braces" }]].map(function (p) { return [p[0], MetaNum.createFormatter(p[1])]; });
   var hardy = makeHardyRead(MetaNum), slow = makeSGH(MetaNum), timer = 0;
   function rows(list) { return list.map(function (r) { return "<tr><td>" + r[0] + "</td>" + r[1] + "</tr>"; }).join(""); }
-  function cut(text) { // whole terms of a long ordinal, all of it on a click
-    if (text.length <= 90) return "<td>" + esc(text) + "</td>";
-    return '<td class="pick" tabindex="0" title="Show all of it" data-full="' + esc(text).replace(/"/g, "&quot;") + '">' + esc(text.slice(0, 88)) + "…</td>";
+  function cut(text) { // on one line, whatever its length; a click shows all of it
+    return '<td class="pick" tabindex="0" title="Show all of it, or one line again">' + esc(text) + "</td>";
   }
   function ordinals(x) {
     var h = null, g = null;
@@ -101,7 +102,7 @@
     $("ord").innerHTML = rows([["Fast-growing (FGH)", cut(level)], ["Hardy (HH)", cut(h ? "H_{" + h.text + "}(10)" : "the number is under 10")],
       ["Slow-growing (SGH)", cut(g && g.text ? "g_{" + g.text + "}(10)" : "no reading")]]);
   }
-  $("names").onclick = $("names").onkeydown = $("ord").onclick = $("ord").onkeydown = function (e) { var c = e.target.closest(".pick"); if (c && (e.type === "click" || e.key === "Enter")) { c.textContent = c.dataset.full; c.className = ""; } };
+  $("names").onclick = $("names").onkeydown = $("ord").onclick = $("ord").onkeydown = function (e) { var c = e.target.closest(".pick"); if (c && (e.type === "click" ? !String(getSelection()) : e.key === "Enter")) c.classList.toggle("all"); };
   function show() { var s = Number($("r").value); put(s, scale.fromScore(s)); }
   function put(s, x) {
     $("s").textContent = s.toFixed(2); $("v").textContent = x.format();

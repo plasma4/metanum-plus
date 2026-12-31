@@ -146,6 +146,20 @@ for (const [name, f, end] of [["default", (x) => M.format(x), 100], ["capital", 
     if (!(Math.abs(bands.score(small ? b.rec() : b) - score) < 0.05) && failed++ < 15) console.log("FAIL | " + name + " at " + score.toFixed(2) + ": " + t);
   }
 }
+// transform: the last word, by range if wanted
+const shown = config("shown"), seen = [];
+is("README: transform", [0, 1234567, "1e500", "F10", Infinity, "1e99"].map((v) => shown.format(v)).join(" "), "none 1.235M <b>1.000e500</b> " + M.format("F10") + " ∞ 1.000e99");
+M.createFormatter({ exponentLetter: "E", transform: (t, x) => { seen.push(t, x instanceof M, x.toString()); } }).format(1.5e50);
+is("transform sees the finished text and a MetaNum", seen.join(" "), "1.500E50 true " + M(1.5e50).toString());
+is("transform, null and numbers", text(5, { transform: () => null }) + text(5, { transform: () => 7 }), "57");
+{ let threw = false; try { M.createFormatter({ transform: "x" }); } catch (e) { threw = true; } is("transform must be a function", threw, true); }
+
+// toString() has letters, and not JSON, for every score up to 90; and is exact everywhere
+for (let score = 30.04; score < 100; score += 0.21) {
+  const v = bands.fromScore(score), t = v.toString();
+  is("toString at " + score.toFixed(2) + " is exact", JSON.stringify(M(t)) === JSON.stringify(v) && (score > 90 || t[0] !== "{"), true);
+}
+
 // Fewer decimals as a number gets longer
 const line = (values, options) => values.map((v) => (options ? text(v, options) : M(v).format())).join(" ");
 const plains = [999.5, 999.9996, 1000, 1000.4, 1234.5678, 9999.996, 12345.678, 99999.96, 123456.78, -1234.567], wideSuffix = { suffixCutoff: 1e12 };
