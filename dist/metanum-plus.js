@@ -13575,6 +13575,7 @@ var MetaNum = (() => {
           if (option === false) return null;
           if (typeof option === "function") return option;
           var o = option && typeof option === "object" ? option : {};
+          checkKeys("gradualDecimals", o, ["after", "step", "min", "letters"]);
           var after = o.after === void 0 ? 4 : o.after, step = o.step === void 0 ? 1 : o.step, min = o.min === void 0 ? 0 : o.min;
           if (!(after >= 0 && step > 0 && min >= 0)) throw new Error("[MetaNumFormat] gradualDecimals needs after >= 0, step > 0 and min >= 0");
           return function(digits, decimals) {
@@ -13582,6 +13583,35 @@ var MetaNum = (() => {
           };
         }
         __name(gradualRule, "gradualRule");
+        var REGIONS = ["scientific", "letters", "names", "epsilon"];
+        function regionOf(letter) {
+          return letter === "e" || letter === "E" ? "scientific" : letter === "\u03B5" ? "epsilon" : letter.length === 1 ? "letters" : "names";
+        }
+        __name(regionOf, "regionOf");
+        function checkKeys(name, object, keys) {
+          for (var k in object) if (keys.indexOf(k) < 0) throw new Error("[MetaNumFormat] " + name + " has " + keys.join(", ") + ", not " + k);
+        }
+        __name(checkKeys, "checkKeys");
+        function mantissaRule(option) {
+          if (option === void 0 || option === true) return null;
+          if (option === false) return function() {
+            return false;
+          };
+          if (typeof option === "function") return function(letter) {
+            return option(letter === "E" ? "e" : letter) !== false;
+          };
+          if (typeof option === "string") {
+            if (REGIONS.indexOf(option) < 0) throw new Error("[MetaNumFormat] mantissa must be true, false, a function, an object or one of " + REGIONS.join(", ") + ", not " + option);
+            return function(letter) {
+              return regionOf(letter) === option;
+            };
+          }
+          checkKeys("mantissa", option, REGIONS);
+          return function(letter) {
+            return option[regionOf(letter)] !== false;
+          };
+        }
+        __name(mantissaRule, "mantissaRule");
         function createFormatter(userConfig) {
           var cfg = userConfig || {};
           var precision = cfg.precision !== void 0 ? cfg.precision : 3;
@@ -13599,13 +13629,16 @@ var MetaNum = (() => {
           var beafStyle = choice(cfg, "beafStyle", ["array", "braces"], "array");
           var useCommas = cfg.useCommas !== false;
           var kinds = cfg.decimals || {};
-          function kind(name) {
-            return kinds[name] !== void 0 ? kinds[name] : precision;
+          function kind(name, fallback) {
+            return kinds[name] !== void 0 ? kinds[name] : fallback;
           }
           __name(kind, "kind");
-          var plainDecimals = kind("plain"), suffixDecimals = kind("suffix"), sciDecimals = kind("scientific"), letterDecimals = kind("letters");
-          for (var kn in kinds) if (["plain", "suffix", "scientific", "letters"].indexOf(kn) < 0) throw new Error("[MetaNumFormat] decimals has plain, suffix, scientific and letters, not " + kn);
+          var plainDecimals = kind("plain", precision), suffixDecimals = kind("suffix", precision), sciDecimals = kind("scientific", precision);
+          var letterDecimals = kind("letters", precision), nameDecimals = kind("names", letterDecimals), epsilonDecimals = kind("epsilon", letterDecimals);
+          checkKeys("decimals", kinds, ["plain", "suffix"].concat(REGIONS));
           var gradual = gradualRule(cfg.gradualDecimals);
+          var gradualLetters = gradual && cfg.gradualDecimals && cfg.gradualDecimals.letters === true ? gradual : null;
+          var withMantissa = mantissaRule(cfg.mantissa);
           smallCutoff = plainDecimals >= 1 ? Math.pow(10, -plainDecimals) : 1e-3;
           var direction = rounding;
           function turned(write) {
@@ -13641,12 +13674,12 @@ var MetaNum = (() => {
             return text;
           }
           __name(grouped, "grouped");
-          var letterOpts = { epsilonDecimalPlaces: letterDecimals, layerStyle: layers === "symbols" ? "symbols" : "epsilon", significantDigits };
+          var letterOpts = { epsilonDecimalPlaces: epsilonDecimals, layerStyle: layers === "symbols" ? "symbols" : "epsilon", significantDigits };
           if (cfg.precision !== void 0 || cfg.decimals) {
             letterOpts.decimalPlaces = plainDecimals;
             letterOpts.sciDecimalPlaces = sciDecimals;
             letterOpts.singleLetterDigits = letterDecimals;
-            letterOpts.multiLetterDigits = letterDecimals;
+            letterOpts.multiLetterDigits = nameDecimals;
           }
           if (cfg.useCommas !== void 0) letterOpts.useCommas = useCommas;
           if (cfg.gradualDecimals !== void 0) letterOpts.gradualDecimals = gradual || function(digits, decimals) {
@@ -13656,6 +13689,68 @@ var MetaNum = (() => {
             for (var lk in cfg.letter) if (Object.prototype.hasOwnProperty.call(cfg.letter, lk)) letterOpts[lk] = cfg.letter[lk];
           }
           function letterFormat(core) {
+            var text = engineText(core);
+            if (!withMantissa && !gradualLetters) return text;
+            var TAIL = /(\d[\d.,]*)([A-Z][a-z]*|ε)(-?)(\d[\d,]*)$/, tail = TAIL.exec(text);
+            if (tail === null || !(gradualLetters && regionOf(tail[2]) !== "scientific") && !(withMantissa && !withMantissa(tail[2]))) return text;
+            var before = letterOpts, way = direction, exact;
+            letterOpts = Object.assign({}, letterOpts, EXACT_DIGITS);
+            direction = "round";
+            try {
+              exact = engineText(core);
+            } finally {
+              letterOpts = before;
+              direction = way;
+            }
+            var at = TAIL.exec(exact);
+            if (at === null) return text;
+            var alpha = Number(at[1]), log = /[a-z]a$|^[A-Z]a$/.test(at[2]) ? Math.log(alpha / 2) / Math.log(5) : Math.log10(alpha);
+            var write = /* @__PURE__ */ __name(function() {
+              return exact.slice(0, at.index) + tailText(at[2], nearWhole(at[3] ? Number(at[4]) - log : Number(at[4]) + log), at[3]);
+            }, "write");
+            return core.sign < 0 !== (core.sign === 2 || core.sign === -2) ? turned(write) : write();
+          }
+          __name(letterFormat, "letterFormat");
+          var EXACT_DIGITS = {
+            sciDecimalPlaces: 12,
+            singleLetterDigits: 12,
+            multiLetterDigits: 12,
+            epsilonDecimalPlaces: 12,
+            useCommas: false,
+            significantDigits: 0,
+            gradualDecimals: /* @__PURE__ */ __name(function(digits, decimals) {
+              return decimals;
+            }, "gradualDecimals")
+          };
+          function tailText(letter, x, minus) {
+            var region = regionOf(letter), rule = region === "scientific" ? gradual : gradualLetters;
+            var decimals = region === "scientific" ? sciDecimals : region === "letters" ? letterDecimals : region === "names" ? nameDecimals : epsilonDecimals;
+            var places = /* @__PURE__ */ __name(function(n) {
+              return rule ? rule(String(Math.floor(n)).length, decimals) : decimals;
+            }, "places");
+            if (withMantissa && !withMantissa(letter)) {
+              var near = Math.round(x * 1e3) / 1e3, error = region === "names" || region === "epsilon" ? 3e-6 : Math.min(3e-6, 3e-11 + 1e-12 * x);
+              if (Math.abs(x - near) < error) x = near;
+              var text = trimFixed(x, places(x));
+              if (String(Math.floor(Number(text))).length > String(Math.floor(x)).length) text = trimFixed(Number(text), places(Number(text)));
+              return letter + minus + grouped(text);
+            }
+            var whole = Math.floor(x), limit = letter.length > 1 && letter.slice(-1) === "a", f = x - whole;
+            var alpha = trimFixed(limit ? 2 * Math.pow(5, f) : Math.pow(10, f), places(whole), whole);
+            if (Number(alpha) >= 10) {
+              whole++;
+              alpha = trimFixed(limit ? 2 : 1, places(whole));
+            }
+            return alpha + letter + grouped(whole);
+          }
+          __name(tailText, "tailText");
+          function exponentText(x) {
+            return x < 0 ? turned(function() {
+              return tailText("e", -x, "-");
+            }) : tailText("e", x, "");
+          }
+          __name(exponentText, "exponentText");
+          function engineText(core) {
             var eng = letterEngine();
             if (!eng) return core.toString();
             var opts = eng.FORMAT_OPTIONS, saved = {}, k;
@@ -13670,7 +13765,7 @@ var MetaNum = (() => {
               for (k in saved) opts[k] = saved[k];
             }
           }
-          __name(letterFormat, "letterFormat");
+          __name(engineText, "engineText");
           var suffixMap = /* @__PURE__ */ Object.create(null);
           for (var si = 1; si < suffixes.length; si++) {
             if (suffixes[si]) suffixMap[suffixes[si].toLowerCase()] = si * 3;
@@ -13689,6 +13784,7 @@ var MetaNum = (() => {
             var suffixed = formatSuffix(exp, val);
             if (suffixed !== null) return suffixed;
             if (notation === "hypere") return "E" + trimFixed(Math.log10(val), sciDecimals);
+            if (withMantissa && !withMantissa("e")) return exponentText(Math.log10(val));
             var r = roundMantissa(val / Math.pow(10, exp), exp, sciDecimals);
             return r.mant + "e" + grouped(r.exp);
           }
@@ -13701,7 +13797,7 @@ var MetaNum = (() => {
             var text = trimFixed(scaled, suffixDecimals, val === null ? exp : 0);
             if (scaled < 999 && direction !== "ceil" || Number(text) < 1e3) return text + suffixes[idx];
             if (idx + 1 < suffixes.length && (idx + 1) * 3 < sciCutoffExp) return trimFixed(1, suffixDecimals) + suffixes[idx + 1];
-            return trimFixed(1, sciDecimals) + "e" + (idx + 1) * 3;
+            return withMantissa && !withMantissa("e") ? exponentText((idx + 1) * 3) : trimFixed(1, sciDecimals) + "e" + (idx + 1) * 3;
           }
           __name(formatSuffix, "formatSuffix");
           function formatELevel(eVal) {
@@ -13710,6 +13806,10 @@ var MetaNum = (() => {
                 return trimFixed(-eVal, sciDecimals);
               }) + "}\u207B\xB9";
               return "{10, " + trimFixed(eVal, sciDecimals) + "}";
+            }
+            if (withMantissa && Math.abs(eVal) < 1e9 && (eVal < 0 || notation !== "hypere" && notation !== "arrow") && !withMantissa("e")) {
+              var named = eVal < 0 ? null : formatSuffix(eVal, null);
+              return named !== null ? named : exponentText(eVal);
             }
             if (eVal < 0) {
               var pe = -eVal;
@@ -13783,14 +13883,7 @@ var MetaNum = (() => {
               return formatRepeat("e", eLayer) + grouped(trimFixed(mag, letterDecimals));
             }
             if (height >= 1e9) return "F" + formatPlain(height);
-            var hInt = Math.floor(height);
-            var hFrac = height - hInt;
-            var alpha = trimFixed(Math.pow(10, hFrac), letterDecimals, hInt);
-            if (Number(alpha) >= 10) {
-              alpha = trimFixed(1, letterDecimals);
-              hInt++;
-            }
-            return alpha + "F" + grouped(hInt);
+            return tailText("F", height, "");
           }
           __name(formatTowerTier0, "formatTowerTier0");
           function finiteTop(core) {
@@ -13799,8 +13892,8 @@ var MetaNum = (() => {
             return CoreMetaNum._arrowCoordinate(core);
           }
           __name(finiteTop, "finiteTop");
-          function heightText(h) {
-            return Number.isInteger(h) ? String(h) : trimFixed(h, letterDecimals);
+          function heightText(h, decimals) {
+            return Number.isInteger(h) ? String(h) : trimFixed(h, decimals === void 0 ? letterDecimals : decimals);
           }
           __name(heightText, "heightText");
           function levelsOf(core, limit) {
@@ -13820,7 +13913,7 @@ var MetaNum = (() => {
               sciThreshold: 9
             };
             try {
-              text = letterFormat(core);
+              text = engineText(core);
             } finally {
               letterOpts = before;
             }
@@ -13882,7 +13975,7 @@ var MetaNum = (() => {
               var name = /* @__PURE__ */ __name(function(c2) {
                 return "10{" + (c2.length === 1 ? c2[0] : "\u03C9" + (c2[1] > 1 ? "\xB7" + c2[1] : "") + (c2[0] ? "+" + c2[0] : "")) + "}";
               }, "name");
-              return levels.front.map(name).join("") + (levels.level ? name(levels.level) + grouped(heightText(levels.x)) : formatPositive(levels.inner));
+              return levels.front.map(name).join("") + (levels.level ? name(levels.level) + grouped(heightText(levels.x, nameDecimals)) : formatPositive(levels.inner));
             }
             var alpha = Math.max(1, at.index), towers = at.layer;
             while (alpha >= 10) {
@@ -13890,16 +13983,16 @@ var MetaNum = (() => {
               towers++;
             }
             if (towers > 3) return letterFormat(core);
-            var power = Math.floor(alpha + 1e-12), c = trimFixed(Math.pow(10, Math.max(0, alpha - power)), letterDecimals, 1);
+            var power = Math.floor(alpha + 1e-12), c = trimFixed(Math.pow(10, Math.max(0, alpha - power)), nameDecimals, 1);
             if (Number(c) >= 10) {
-              c = trimFixed(1, letterDecimals);
+              c = trimFixed(1, nameDecimals);
               power++;
             }
             if (power === 10) {
               power = 1;
               towers++;
             }
-            if (towers > 3) return trimFixed(1, letterDecimals) + "\u03B5" + towers;
+            if (towers > 3) return tailText("\u03B5", towers, "");
             return "10{" + ["", "\u03C9^(", "\u03C9^\u03C9^("][towers - 1] + (power === 1 ? "\u03C9" : "\u03C9^" + power) + "\xB7" + c + (towers > 1 ? ")" : "") + "}10";
           }
           __name(ordinalFormat, "ordinalFormat");
@@ -13947,7 +14040,7 @@ var MetaNum = (() => {
                   x = 2 * Math.pow(5, x);
                 }
               }
-              text = beafText(level, heightText(nearWhole(x)));
+              text = beafText(level, heightText(nearWhole(x), nameDecimals));
             }
             for (var f = levels.front.length - 1; f >= 0; f--) {
               level = levels.front[f];
@@ -14192,6 +14285,10 @@ var MetaNum = (() => {
             if (up && up[2].length === up[4].length && (up[2].length > 1 || /[ωw]/.test(up[3]) || !/^[\d.]+$/.test(up[5]))) {
               var opValue = up[2].length > 1 ? /^\d+$/.test(up[3]) ? applyLevel([Number(up[3]), up[2].length - 1], parse(up[5], parseOpts)) : MetaNum.NaN : readOrdinalLevel(up[3].replace(/w/g, "\u03C9").replace(/\s/g, ""), up[5], parseOpts);
               return up[1] ? opValue.neg() : opValue;
+            }
+            var real = /^(-?[!@#$%&~<>?ε]?(?:[A-Z][a-z]*)*?)([A-Z][a-z]*)(\d+)(\.\d+)$/.exec(s);
+            if (real && (real[2].length > 1 || /[^-A-Z]/.test(real[1]))) {
+              s = real[1] + (/[a-z]a$|^[A-Z]a$/.test(real[2]) ? 2 * Math.pow(5, Number(real[4])) : Math.pow(10, Number(real[4]))).toFixed(14) + real[2] + real[3];
             }
             if (mode === "arrow" || mode === "auto" && /^\d+(?:\.\d+)?\{\d+\}\d+(?:\.\d+)?$/.test(s)) {
               var am = /^(\d+(?:\.\d+)?)\{(\d+)\}(\d+(?:\.\d+)?)$/.exec(s);

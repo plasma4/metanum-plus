@@ -65,9 +65,10 @@ The formatter takes one options object, either through `createFormatter(config)`
   - `suffix`, `scientific`, `psi`, `hypere`, `beaf`, and `arrow` force one style
   - `letter` uses base MetaNum's letter notation for every value
   - `full` prints the exact canonical string (`M0:1:98:10000000000` for `F100`)
-- `precision` (default `3`) is the number of decimals shown, and `decimals` sets it by kind of number: `{ plain, suffix, scientific, letters }`. See [Decimals and commas](#decimals-and-commas).
+- `precision` (default `3`) is the number of decimals shown, and `decimals` sets it by kind of number: `{ plain, suffix, scientific, letters, names, epsilon }`. See [Decimals and commas](#decimals-and-commas).
 - `significantDigits` (off by default) shows that many digits in all instead: with 4, `1.234K`, `12.35K` and `123.5K`. Digits before the point are never cut.
 - `gradualDecimals` (default `true`) shows fewer decimals in front of a long exponent (`1.568e9,999`, `1.57e10,000`, `1.6e100,000`). See [Decimals and commas](#decimals-and-commas).
+- `mantissa` (default `true`) switches between `1.235F6` and `F6.091`, for everything or by kind of number: `"scientific"` keeps the mantissa in front of `e` only. See [Mantissa or not](#mantissa-or-not).
 - `useCommas` (default `true`) groups digits everywhere: `1.57e12,345`, `3.162F12,345`, `E1#12,345.500`. BEAF arrays stay ungrouped, since a comma ends an entry there.
 - `rounding` (default `"round"`) is `"floor"`, `"round"` or `"ceil"`, of the value, like `Math.floor`: the floor of -1.234 at two decimals is `-1.24`. See [Rounding](#rounding).
 - `layers` (default `"symbols"`) is how levels past the letters are written: `"symbols"` gives `!1.791J5` and `#1.000N10`, `"epsilon"` gives `5.253ε1` and `1.000ε4`, and `"ordinal"` writes the level itself from ω up: `10{ω·2+3}4.500`. See [Above the letters](#above-the-letters).
@@ -94,6 +95,8 @@ f.format("1.5678e50");   // "1.568e50"     scientific: the number before e
 f.format("F5.5");        // "3.162F5"      letters, towers, arrows and arrays
 ```
 
+`names` (`Aa` and later, and ordinal levels) and `epsilon` (`ε`) follow `letters` unless you set them.
+
 `gradualDecimals` decides how many of the `scientific` decimals stay as the exponent gets longer. The default drops one per digit past the fourth, which keeps the text at most 11 characters long up to `e9,999,999`:
 
 | `gradualDecimals` | e999 | e1,000 | e10,000 | e100,000 | e1,000,000 |
@@ -102,9 +105,25 @@ f.format("F5.5");        // "3.162F5"      letters, towers, arrows and arrays
 | `{ after: 3 }`: start one digit earlier | `1.568` | `1.57` | `1.6` | `2` | `2` |
 | `{ step: 2 }`: drop one per two digits | `1.568` | `1.568` | `1.57` | `1.57` | `1.6` |
 | `{ min: 1 }`: always keep one | `1.568` | `1.568` | `1.57` | `1.6` | `1.6` |
+| `{ letters: true }`: also in front of `F` and later letters | `1.568` | `1.568` | `1.57` | `1.6` | `2` |
 | `false`: keep them all | `1.568` | `1.568` | `1.568` | `1.568` | `1.568` |
 
 For any other rule, pass a function of the exponent's number of digits and the usual decimals: `gradualDecimals: (digits, decimals) => digits > 6 ? 0 : decimals`. With `significantDigits` the rule is not used.
+
+### Mantissa or not
+
+`1.235F6` and `F6.091` are the same number: `αFβ` is `F(β + log10 α)`. `mantissa` picks the form:
+
+| `mantissa` | | | | |
+|---|---|---|---|---|
+| `true` (default) | `1.500e50` | `1.235F6` | `3.950Aa275` | `3.000ε12` |
+| `"scientific"` | `1.500e50` | `F6.091` | `Aa275.423` | `ε12.477` |
+| `{ letters: false }` | `1.500e50` | `F6.091` | `3.950Aa275` | `3.000ε12` |
+| `false` | `e50.176` | `F6.091` | `Aa275.423` | `ε12.477` |
+
+An object sets each kind (`scientific`, `letters` for F to Z, `names` for `Aa` and later, `epsilon`), and what you leave out keeps its mantissa. A function decides by letter: `mantissa: (letter) => letter === "e" || letter === "F"`. Numbers with a suffix (`1.235M`), towers (`ee12.500`) and counts from 10^9 (`F2.000B`) stay as they are. For letters ending in "a" the mantissa runs from 2 to 10 in powers of 5, so `Aa275.423` is also the easier one to read.
+
+[examples/formatter.js](examples/formatter.js) has four complete setups: a game, every kind tuned on its own, numbers up to MetaNum's limit, and rules of your own.
 
 `x.format()` without options takes its settings from `FORMAT_OPTIONS` in `format-metanum.js` (`sciDecimalPlaces`, `sciDecimalThreshold`, `gradualDecimals`, `useCommas`, ...), listed in [the base README](docs/metanum-base-README.md#format-options).
 

@@ -36,11 +36,26 @@ is("function", row({ gradualDecimals: (digits) => (digits > 3 ? 1 : 3) }), "1.56
 is("letters", text("1.56789e12345", { notation: "letter", gradualDecimals: { after: 3 } }), "1.6E12,345");
 const kinds = { decimals: { plain: 1, suffix: 2, scientific: 4, letters: 0 } };
 is("kinds", [1.23456, 1234567, "1.23456e50", "3.162F7", "Ab7"].map((v) => text(v, kinds)).join(" "), "1.2 1.23M 1.2346e50 3F7 1Ab7");
-for (const bad of [{ decimals: { sufix: 2 } }, { gradualDecimals: { step: 0 } }, { beafStyle: "brace" }]) {
+for (const bad of [{ decimals: { sufix: 2 } }, { mantissa: "leters" }, { mantissa: { F: false } }, { gradualDecimals: { afer: 3 } }, { gradualDecimals: { step: 0 } }, { beafStyle: "brace" }]) {
   let threw = false;
   try { M.createFormatter(bad); } catch (e) { threw = true; }
   is(JSON.stringify(bad) + " is an error", threw, true);
 }
+
+// 2b. mantissa: "3.162F5" or "F5.500", by kind of number
+const many = ["1.5e50", "1.5e-50", "ee1234.5", "1.2345F6", "3.95Aa275", "2.024Ab6", "!1.769K7", "3ε12"];
+const each = (options) => many.map((v) => text(v, options)).join(" ");
+is("mantissa everywhere", each({}), "1.500e50 1.500e-50 ee1,234.500 1.235F6 3.950Aa275 2.024Ab6 !1.769K7 3.000ε12");
+is("mantissa for e", each({ mantissa: "scientific" }), "1.500e50 1.500e-50 ee1,234.500 F6.091 Aa275.423 Ab6.306 !K7.248 ε12.477");
+is("no mantissa", each({ mantissa: false }), "e50.176 e-49.824 ee1,234.500 F6.091 Aa275.423 Ab6.306 !K7.248 ε12.477");
+is("mantissa: names off", each({ mantissa: { names: false } }), "1.500e50 1.500e-50 ee1,234.500 1.235F6 Aa275.423 Ab6.306 !K7.248 3.000ε12".replace("!K7.248", "!1.769K7"));
+is("mantissa: function", each({ mantissa: (letter) => letter !== "Ab" }), "1.500e50 1.500e-50 ee1,234.500 1.235F6 3.950Aa275 Ab6.306 !1.769K7 3.000ε12");
+is("letter notation", text("1.5e50", { notation: "letter", mantissa: false }) + " " + text("1.5e12345", { notation: "letter", mantissa: false }), "E50.176 E12,345.18");
+is("floor of a long argument", text("5F1234567", { mantissa: false, precision: 2, rounding: "floor" }), "F1,234,567.69");
+is("floor of a negative", text(M("1.2345F6").neg(), { mantissa: false, precision: 2, rounding: "floor" }), "-F6.10");
+is("gradual letters", ["F12345.5", "F1234567.5"].map((v) => text(v, { gradualDecimals: { letters: true } }) + " " + text(v, { mantissa: false, gradualDecimals: { letters: true } })).join(" "), "3.16F12,345 F12,345.50 3F1,234,567 F1,234,568");
+is("one more digit", text("9.9996e9999", { mantissa: false }), "e10,000.00");
+{ const log = console.log; console.log = () => {}; try { require("./examples/formatter.js"); checks++; } finally { console.log = log; } } // throws where a text differs
 
 // 3. Levels from ω up
 const ordinal = { layers: "ordinal" }, beaf = { notation: "beaf" }, braces = { notation: "beaf", beafStyle: "braces" };
@@ -63,7 +78,7 @@ is("400 digits", M("1.000Ab" + digits).isNaN(), true);
 
 // 4. Over the whole range: every text reads back near its value, and a larger value never reads lower
 const step = +process.argv[2] || 0.1;
-for (const options of [ordinal, beaf, braces, { notation: "arrow", layers: "ordinal" }]) {
+for (const options of [ordinal, beaf, braces, { notation: "arrow", layers: "ordinal" }, { mantissa: false }, { mantissa: "scientific", rounding: "floor" }, { notation: "letter", layers: "epsilon", mantissa: false }]) {
   const f = M.createFormatter(options);
   let last = 0;
   for (let score = 1; score <= 100; score += step) {

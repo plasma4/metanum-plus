@@ -92,6 +92,7 @@ Open:
   and then jumped to `Aa1.351E16`. Six assertions in `test_mixed.js` pinned the cut and were changed on the user's decision of
   2026-12-30, so the file differs from upstream's there.
 - A fractional `b` in BEAF text follows the letters' rule, `MetaNum.BEAF()` its own interpolation: they differ for four and more entries.
+- Core `fromString("Ab3.5")` uses the hyperoperation's own interpolation, not Γ(β + log α); `parseNotation()` uses the letters' rule, as `format()` does.
 - The rounding tolerance is 3e-14 for plain numbers, up to 3e-6 for letters: the letter engine itself is not more exact there.
 
 ### Filed 2026-12-17
