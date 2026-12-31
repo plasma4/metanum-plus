@@ -41,7 +41,7 @@
 <div id="demo">
   <div class="now">
     <div><span>Score</span><b id="s"></b></div>
-    <div><span>Number</span><b id="v"></b></div>
+    <div><span>Number, rounded: x.format()</span><b id="v"></b></div>
   </div>
   <input id="r" type="range" min="0" max="100" step="0.01" value="23.7" aria-label="Score">
   <div class="strip" id="strip"></div>
@@ -85,7 +85,7 @@
   var AXIS = [["1", "1e10"], ["1e10", "F10"], ["F10", "F1e10"], ["F1e10", "N10"], ["N10", "10{1e10}10"]];
   var esc = function (t) { return String(t).replace(/[&<>]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]; }); };
   $("strip").innerHTML = INFO.map(function (b, i) { return '<button data-i="' + i + '">' + i * 10 + "–" + (i * 10 + 10) + "<span>" + b[0] + "</span></button>"; }).join("");
-  var STYLES = [["Letters", { notation: "letter" }], ["Letters, no mantissa", { notation: "letter", mantissa: false }], ["Letters, then ε", { notation: "letter", layers: "epsilon" }], ["Ordinal arrows", { layers: "ordinal" }],
+  var STYLES = [["Default: MetaNum.format(x)", {}], ["Letters", { notation: "letter" }], ["Letters, no mantissa", { notation: "letter", mantissa: false }], ["Letters, then ε", { notation: "letter", layers: "epsilon" }], ["Ordinal arrows", { layers: "ordinal" }],
     ["BEAF, arrays", { notation: "beaf" }], ["BEAF, braces", { notation: "beaf", beafStyle: "braces" }]].map(function (p) { return [p[0], MetaNum.createFormatter(p[1])]; });
   var hardy = makeHardyRead(MetaNum), slow = makeSGH(MetaNum), timer = 0;
   function rows(list) { return list.map(function (r) { return "<tr><td>" + r[0] + "</td>" + r[1] + "</tr>"; }).join(""); }
@@ -101,11 +101,11 @@
     $("ord").innerHTML = rows([["Fast-growing (FGH)", cut(level)], ["Hardy (HH)", cut(h ? "H_{" + h.text + "}(10)" : "the number is under 10")],
       ["Slow-growing (SGH)", cut(g && g.text ? "g_{" + g.text + "}(10)" : "no reading")]]);
   }
-  $("ord").onclick = $("ord").onkeydown = function (e) { var c = e.target.closest(".pick"); if (c && (e.type === "click" || e.key === "Enter")) { c.textContent = c.dataset.full; c.className = ""; } };
+  $("names").onclick = $("names").onkeydown = $("ord").onclick = $("ord").onkeydown = function (e) { var c = e.target.closest(".pick"); if (c && (e.type === "click" || e.key === "Enter")) { c.textContent = c.dataset.full; c.className = ""; } };
   function show() { var s = Number($("r").value); put(s, scale.fromScore(s)); }
   function put(s, x) {
     $("s").textContent = s.toFixed(2); $("v").textContent = x.format();
-    $("names").innerHTML = rows(STYLES.map(function (p) { return [p[0], "<td>" + esc(p[1].format(x)) + "</td>"]; }));
+    $("names").innerHTML = rows(STYLES.map(function (p) { return [p[0], "<td>" + esc(p[1].format(x)) + "</td>"]; }).concat([["Exact: x.toString()", cut(x.toString())]]));
     clearTimeout(timer); timer = setTimeout(function () { ordinals(x); }, 60); // up to 0.3 s for some numbers
     [].forEach.call($("strip").children, function (b, i) { b.className = i === Math.min(9, Math.floor(s / 10)) ? "on" : ""; });
   }

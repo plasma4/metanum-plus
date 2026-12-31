@@ -33,7 +33,7 @@ is("after 3", row({ gradualDecimals: { after: 3 } }), "1.568e999 1.57e1,000 1.6e
 is("step 2", row({ gradualDecimals: { step: 2 } }), "1.568e999 1.568e1,000 1.57e12,345 1.57e123,456 1.6e1,234,567");
 is("min 1", row({ gradualDecimals: { min: 1 } }), "1.568e999 1.568e1,000 1.57e12,345 1.6e123,456 1.6e1,234,567");
 is("function", row({ gradualDecimals: (digits) => (digits > 3 ? 1 : 3) }), "1.568e999 1.6e1,000 1.6e12,345 1.6e123,456 1.6e1,234,567");
-is("letters", text("1.56789e12345", { notation: "letter", gradualDecimals: { after: 3 } }), "1.6E12,345");
+is("letters", text("1.56789e12345", { notation: "letter", gradualDecimals: { after: 3 } }), "1.6e12,345");
 const kinds = { decimals: { plain: 1, suffix: 2, scientific: 4, letters: 0 } };
 is("kinds", [1.23456, 1234567, "1.23456e50", "3.162F7", "Ab7"].map((v) => text(v, kinds)).join(" "), "1.2 1.23M 1.2346e50 3F7 1Ab7");
 for (const bad of [{ decimals: { sufix: 2 } }, { mantissa: "leters" }, { mantissa: { F: false } }, { gradualDecimals: { afer: 3 } }, { gradualDecimals: { step: 0 } }, { beafStyle: "brace" }]) {
@@ -50,7 +50,7 @@ is("mantissa for e", each({ mantissa: "scientific" }), "1.500e50 1.500e-50 ee1,2
 is("no mantissa", each({ mantissa: false }), "e50.176 e-49.824 ee1,234.500 F6.091 Aa275.423 Ab6.306 !K7.248 ε12.477");
 is("mantissa: names off", each({ mantissa: { names: false } }), "1.500e50 1.500e-50 ee1,234.500 1.235F6 Aa275.423 Ab6.306 !K7.248 3.000ε12".replace("!K7.248", "!1.769K7"));
 is("mantissa: function", each({ mantissa: (letter) => letter !== "Ab" }), "1.500e50 1.500e-50 ee1,234.500 1.235F6 3.950Aa275 Ab6.306 !1.769K7 3.000ε12");
-is("letter notation", text("1.5e50", { notation: "letter", mantissa: false }) + " " + text("1.5e12345", { notation: "letter", mantissa: false }), "E50.176 E12,345.18");
+is("letter notation", text("1.5e50", { notation: "letter", mantissa: false }) + " " + text("1.5e12345", { notation: "letter", mantissa: false }), "e50.176 e12,345.18");
 is("floor of a long argument", text("5F1234567", { mantissa: false, precision: 2, rounding: "floor" }), "F1,234,567.69");
 is("floor of a negative", text(M("1.2345F6").neg(), { mantissa: false, precision: 2, rounding: "floor" }), "-F6.10");
 is("gradual letters", ["F12345.5", "F1234567.5"].map((v) => text(v, { gradualDecimals: { letters: true } }) + " " + text(v, { mantissa: false, gradualDecimals: { letters: true } })).join(" "), "3.16F12,345 F12,345.50 3F1,234,567 F1,234,568");
@@ -110,21 +110,62 @@ is("no name, no suffix", [1500, 1.5e6, 1.5e9, 999999999, 1.5e12, 1.5e15].map((v)
 is("no name, plain until the first", text(123456, { suffixes: gap.suffixes, suffixCutoff: 1e6 }), "123,456");
 
 const step = +process.argv[2] || 0.1;
-// Reciprocals: "1 / X" or "X⁻¹" wherever one is written, and both are read
+// Reciprocals: "1/X", "X⁻¹" or your own text wherever one is written, and all are read
 const tiny = ["1.5e-5", "-1.5e-5", "1/ee12345678901", "1/F100", "-1/F100", "1/Ab6", "1/!1.769K7"].map((v) => M.parseNotation(v));
 for (const base of [{}, { notation: "letter", letter: { smallNotationUseE: false } }, { notation: "beaf" }, { notation: "hypere" }, { layers: "ordinal" }, { layers: "epsilon", mantissa: false }]) {
-  for (const reciprocal of ["auto", "slash", "power"]) {
+  for (const [reciprocal, form] of [[undefined, /^-?1\/[^ (]/], ["slash", /^-?1\/[^ (]/], ["power", /⁻¹$/], [(x) => "1 / " + x, /^-?1 \/ [^(]/], [(x) => "1/(" + x + ")", /^-?1\/\(.*\)$/], [(x) => "one in " + x, /^-?one in /], [(x) => "[" + x + "]^-1", /^-?\[.*\]\^-1$/]]) {
     const f = M.createFormatter(Object.assign({ reciprocal }, base));
     for (const v of tiny) {
       const t = f.format(v), back = f.parse(t);
+      if (!/^-?(\d\.\d+e|E-|e-)/.test(t)) is(t + " has the form " + form, form.test(t), true); // (1.500e-5 is not written as one divided by X)
       is(JSON.stringify(base) + " " + reciprocal + " reads back " + t, back.isNegative() === v.isNegative() && Math.abs(bands.score(back.abs().rec()) - bands.score(v.abs().rec())) < 0.05, true);
-      is(t + " is " + reciprocal, reciprocal === "slash" ? t.includes("⁻¹") : reciprocal === "power" ? t.includes("1 / ") : false, false);
     }
   }
 }
 const inverse = (reciprocal, more) => tiny.map((v) => text(v, Object.assign({ reciprocal }, more))).join(" ");
-is("power", inverse("power"), "1.500e-5 -1.500e-5 EE1.235E10⁻¹ 1.000F100⁻¹ -1.000F100⁻¹ 1.000Ab6⁻¹ !1.769K7⁻¹");
-is("letters with a slash", inverse("slash", { notation: "letter", letter: { smallNotationUseE: false } }).slice(0, 24), "1 / 66,667 -1 / 66,667 1");
+is("power", inverse("power"), "1.500e-5 -1.500e-5 ee1.235e10⁻¹ 1.000F100⁻¹ -1.000F100⁻¹ 1.000Ab6⁻¹ !1.769K7⁻¹");
+is("letters with a slash", inverse("slash", { notation: "letter", letter: { smallNotationUseE: false } }).slice(0, 23), "1/66,666.7 -1/66,666.7 ");
+for (const reciprocal of ["auto", (x) => x, () => "tiny", (x) => x + x]) {
+  let threw = false;
+  try { M.createFormatter({ reciprocal }); } catch (e) { threw = /^reciprocal/.test(e.message); }
+  is("reciprocal: " + reciprocal + " is an error", threw, true);
+}
+
+// The exponent has a small e, behind a letter E (Fe is a name), and exponentLetter: "E" makes them all capital
+const powers = ["1.5e50", "1.5e-50", "ee1234.5", "FEE1.147E19", "F2463.2", "Ab5000000000", "1e1319000000", "1/ee12345678901"].map((v) => M.parseNotation(v));
+const row2 = (options) => powers.map((v) => text(v, options)).join(" ");
+is("small e", row2({}), "1.500e50 1.500e-50 ee1,234.500 FEE1.147e19 1.585F2,463 Ab5.000e9 e1.319B 1/ee1.235e10");
+is("capital E", row2({ exponentLetter: "E" }), "1.500E50 1.500E-50 EE1,234.500 FEE1.147E19 1.585F2,463 Ab5.000E9 E1.319B 1/EE1.235E10");
+is("x.format()", powers.map((v) => v.format()).join(" "), "1.500e50 1.500e-50 EE1.000E1,234".replace("EE1.000E1,234", M("ee1234.5").format()) + " FEE1.147e19 1.585F2,463 Ab5.000e9 e1.319e9 E-E1.235e10");
+{ const o = require("./format-metanum.js").FORMAT_OPTIONS; o.exponentLetter = "E"; try { is("x.format(), capital", M("1.5e50").format(), "1.500E50"); } finally { o.exponentLetter = "e"; } }
+for (const [name, f, end] of [["default", (x) => M.format(x), 100], ["capital", (x) => M.format(x, { exponentLetter: "E" }), 100], ["x.format()", (x) => x.format(), 100]]) {
+  for (let score = 3.03; score <= end; score += step * 2) for (const small of [false, true]) {
+    if (small && name === "x.format()" && Math.abs(score - 19) < 1) continue; // 1/10^^10.5 is shown as E-F9, without the fraction
+    const v = bands.fromScore(score), t = f(small ? v.rec() : v), b = M.parseNotation(t, {}, name === "capital" ? { exponentLetter: "E" } : undefined);
+    checks++;
+    if (!(Math.abs(bands.score(small ? b.rec() : b) - score) < 0.05) && failed++ < 15) console.log("FAIL | " + name + " at " + score.toFixed(2) + ": " + t);
+  }
+}
+// Fewer decimals as a number gets longer
+const line = (values, options) => values.map((v) => (options ? text(v, options) : M(v).format())).join(" ");
+const plains = [999.5, 999.9996, 1000, 1000.4, 1234.5678, 9999.996, 12345.678, 99999.96, 123456.78, -1234.567], wideSuffix = { suffixCutoff: 1e12 };
+is("plain, x.format()", line(plains), "999.500 1,000 1,000 1,000.40 1,234.57 10,000.0 12,345.7 100,000 123,456 -1,234.57");
+is("plain, no suffixes", line(plains, wideSuffix), "999.500 1,000.00 1,000 1,000.40 1,234.57 10,000.0 12,345.7 100,000 123,457 -1,234.57");
+is("plain: false", line([1234.5678, 12345.678], Object.assign({ gradualDecimals: { plain: false } }, wideSuffix)), "1,234.568 12,345.678");
+is("plain, own rule", line([1234.5678, 12345.678], Object.assign({ gradualDecimals: (digits, decimals, kind) => (kind === "plain" && digits > 4 ? 1 : decimals) }, wideSuffix)), "1,234.568 12,345.7");
+const eps = ["1.5ε12", "1.2345ε9999", "1.2345ε12345", "1.2345ε123456", "1.2345ε1000000", "1ε1000000000"];
+is("epsilon", line(eps, {}), "1.500ε12 1.234ε9,999 1.23ε12,345 1.2ε123,456 1ε1,000,000 ε1.000e9");
+is("epsilon, x.format()", line(eps), line(eps, {}));
+is("epsilon: false", line(eps.slice(2, 4), { gradualDecimals: { epsilon: false } }), "1.234ε12,345 1.234ε123,456");
+{ let last = 0; for (let v = 990; v < 2e6; v = v * 1.00037 + 0.0137) { const n = Number(M(v).format().replace(/,/g, "")); checks++; if (n < last && failed++ < 15) console.log("FAIL | goes down at " + v); last = n; } }
+is("the name Ee keeps its E", M("1/EeEe1.366Eb3").format(), "E-EeEe1.366Eb3");
+is("!I5 is !1.000I5", ["I5", "K12", "J5000"].map((t) => M("!" + t).eq("!1.000" + t)).join(), "true,true,true");
+for (let i = 0; i < 300; i++) { // 10{level}10 with up to nine digits in the level
+  const level = Array.from({ length: 2 + (i % 8) }, (_, k) => (i * 7919 + k * 104729 + ((i * k) ^ 5)) % 10); level[level.length - 1] ||= 1;
+  if (level.length === 2) continue;
+  const v = M.fromArray([[10], [1].concat(level)], 1, 0);
+  is("one row " + level + ": " + v.format(), Math.abs(bands.score(M(v.format())) - bands.score(v)) < 0.02, true);
+}
 
 // Spaces around a number
 for (const [t, want] of [["    123 ", 123], ["\t123\n", 123], ["\u00a0123\u00a0", 123], [" -5 ", -5], [" 1,234 ", 1234]]) {
@@ -137,7 +178,7 @@ is("run-length text is not a name", ["FEE2463.168", "FE24.103", "GFFFEEE3250.843
 for (const options of [{ precision: 0 }, { significantDigits: 1 }, { precision: 0, mantissa: false }, { notation: "psi", psiVariant: "rle" }, { notation: "psi", psiVariant: "rle", mantissa: false },
   { suffixCutoff: 1e40 }, { sciCutoffExp: 6 }, { sciCutoffExp: 100 }, { suffixes: [] }, { eChainCutoff: 1 }, { eChainCutoff: 9 }, { useCommas: false, suffixes: ["", "e", "E"] }]) {
   const f = M.createFormatter(options), room = options.precision === 0 || options.significantDigits === 1 ? 1 : 0.05;
-  // no mantissa and no decimals: "!I5" from the names on is base MetaNum's text for another number
+  // no mantissa and no decimals: names shown as whole numbers are too coarse to compare
   const end = options.precision === 0 && options.mantissa === false ? 50 : 100;
   for (let score = 0.07; score <= end; score += step * 2) {
     const t = f.format(bands.fromScore(score)), back = bands.score(f.parse(t));
@@ -153,7 +194,7 @@ const ordinal = { layers: "ordinal" }, beaf = { notation: "beaf" }, braces = { n
   ["Aac10", "10{ω^2·1.020}10", "{10, 10, 2, 1, 2}", "{10, 10, 2, 1, 2}"]].forEach(function (p) {
   is("ordinal " + p[0], text(p[0], ordinal), p[1]); is("array " + p[0], text(p[0], beaf), p[2]); is("braces " + p[0], text(p[0], braces), p[3]);
 });
-is("reciprocal", text(M("Ab3").rec(), ordinal), "1 / (10{ω+1}3)");
+is("reciprocal", text(M("Ab3").rec(), ordinal), "1/10{ω+1}3");
 is("negative", text(M("Ab3").neg(), beaf), "-{10, 3, 1, 2}");
 [["10{{1}}4", [10, 4, 1, 2]], ["10{{2}}3", [10, 3, 2, 2]], ["10{{{1}}}3", [10, 3, 1, 3]], ["{10,3,1,1,2}", [10, 3, 1, 1, 2]], ["10{3}4", [10, 4, 3]],
   ["10{ω+1}4", [10, 4, 1, 2]], ["10{ω^2+ω·3+2}5", [10, 5, 2, 4, 2]], ["{3,3,2}", [3, 3, 2]], ["{10,10,{10,10,3}}", [10, 10, M.TEN.arrow(3)(10)]]].forEach(function (p) {

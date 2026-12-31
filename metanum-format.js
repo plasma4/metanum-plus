@@ -67,12 +67,13 @@
   // exponent's number of digits and the usual decimals. true is { after: 4, step: 1, min: 0 }.
   function gradualRule(option) {
     if (option === false) return null;
-    if (typeof option === "function") return option;
+    if (typeof option === "function") return function (digits, decimals, kind) { return option(digits, decimals, kind || "scientific"); };
     var o = option && typeof option === "object" ? option : {};
-    checkKeys("gradualDecimals", o, ["after", "step", "min", "letters"]);
+    checkKeys("gradualDecimals", o, ["after", "step", "min", "plain", "epsilon", "letters"]);
     var after = o.after === undefined ? 4 : o.after, step = o.step === undefined ? 1 : o.step, min = o.min === undefined ? 0 : o.min;
     if (!(after >= 0 && step > 0 && min >= 0)) throw new Error("[MetaNumFormat] gradualDecimals needs after >= 0, step > 0 and min >= 0");
-    return function (digits, decimals) {
+    return function (digits, decimals, kind) {
+      if (kind === "plain") digits++; // 1,234.57 already, so that 999.999 and 12,345.7 have six digits too
       return digits <= after ? decimals : Math.max(Math.min(min, decimals), decimals - Math.ceil((digits - after) / step));
     };
   }
@@ -99,6 +100,27 @@
     return function (letter) { return option[regionOf(letter)] !== false; };
   }
 
+  // The exponent letter in text of the letter engine, which writes E for everything: "1.500e50", "F3e6,529", "ee1.319e9".
+  // Behind a letter it stays E ("FE1.472e2,463"), since "Fe" is the name after "Fd".
+  // The E in front of Hyper-E ("E1#5") stays too: `keepFront`.
+  function exponentStyle(text, letter, keepFront) {
+    if (letter === "E") return text.indexOf("e") < 0 ? text : text.replace(/(^-?|[\d\/ ])(e+)(?=-?\d)/g, function (all, before, es) { return before + es.toUpperCase(); });
+    if (text.indexOf("E") < 0) return text;
+    text = text.replace(/(\d)E(?=-?\d)/, "$1e");
+    return keepFront ? text : text.replace(/^(-?)(E+)(?=-?\d[\d.,]*(?:e\d[\d,]*)?$)/, function (all, minus, es) { return minus + es.toLowerCase(); });
+  }
+
+  // cfg.reciprocal as a function of text. `around` is what a custom one puts before and after X, for parse().
+  function inverseRule(option) {
+    if (option === undefined || option === "slash") return function (text) { return "1/" + text; };
+    if (option === "power") return function (text) { return text + "⁻¹"; };
+    if (typeof option !== "function") throw new Error("reciprocal must be \"slash\", \"power\" or a function of the text, like (x) => \"1 / \" + x");
+    var rule = function (text) { return String(option(text)); }, parts = rule("1.500F6").split("1.500F6");
+    if (parts.length !== 2 || !(parts[0] + parts[1]).trim()) throw new Error("reciprocal: the function must return the text it is given with something around it, like (x) => \"1 / \" + x");
+    rule.around = parts;
+    return rule;
+  }
+
   function createFormatter(userConfig) {
     var cfg = userConfig || {};
     var precision = cfg.precision !== undefined ? cfg.precision : 3;
@@ -116,8 +138,10 @@
     var significantDigits = cfg.significantDigits > 0 ? cfg.significantDigits : 0;
     var layers = choice(cfg, "layers", ["symbols", "epsilon", "ordinal"], "symbols");
     var beafStyle = choice(cfg, "beafStyle", ["array", "braces"], "array");
-    // How "one divided by X" is written: "1 / (X)", "X⁻¹", or as each notation does it by itself
-    var reciprocal = choice(cfg, "reciprocal", ["auto", "slash", "power"], "auto");
+    // "e" or "E" in front of an exponent: 1.500e50
+    var exponentLetter = choice(cfg, "exponentLetter", ["e", "E"], "e");
+    // How "one divided by X" is written: "1/X", "X⁻¹", or by a function of the text of X
+    var inverse = inverseRule(cfg.reciprocal), inverseAround = inverse.around;
     var useCommas = cfg.useCommas !== false;
     // Decimals by kind of number; `precision` is the one for all of them.
     var kinds = cfg.decimals || {};
@@ -126,7 +150,9 @@
     var letterDecimals = kind("letters", precision), nameDecimals = kind("names", letterDecimals), epsilonDecimals = kind("epsilon", letterDecimals);
     checkKeys("decimals", kinds, ["plain", "suffix"].concat(REGIONS));
     var gradual = gradualRule(cfg.gradualDecimals);
-    // The same rule for the letters: 3.162F99,999 and then 3.16F100,000
+    var gradualPlain = gradual && !(cfg.gradualDecimals && cfg.gradualDecimals.plain === false) ? gradual : null;
+    var gradualEpsilon = gradual && !(cfg.gradualDecimals && cfg.gradualDecimals.epsilon === false) ? gradual : null;
+    // The same rule for the letters: 3.162F9,999 and then 3.16F10,000
     var gradualLetters = gradual && cfg.gradualDecimals && cfg.gradualDecimals.letters === true ? gradual : null;
     // Which kinds of number keep a mantissa: "3.162F5" with one, "F5.500" without
     var withMantissa = mantissaRule(cfg.mantissa);
@@ -176,7 +202,11 @@
       letterOpts.multiLetterDigits = nameDecimals;
     }
     if (cfg.useCommas !== undefined) letterOpts.useCommas = useCommas;
-    if (cfg.gradualDecimals !== undefined) letterOpts.gradualDecimals = gradual || function (digits, decimals) { return decimals; };
+    if (cfg.gradualDecimals !== undefined) {
+      letterOpts.gradualDecimals = gradual || function (digits, decimals) { return decimals; };
+      letterOpts.gradualPlain = gradualPlain !== null;
+      letterOpts.gradualEpsilon = gradualEpsilon !== null;
+    }
     if (cfg.letter && typeof cfg.letter === "object") {
       for (var lk in cfg.letter) if (Object.prototype.hasOwnProperty.call(cfg.letter, lk)) letterOpts[lk] = cfg.letter[lk];
     }
@@ -185,7 +215,7 @@
       if (!withMantissa && !gradualLetters) return text;
       // Rewrite the αΓβ at the end from its argument x = β + log α, read off 12 decimals
       var TAIL = /(\d[\d.,]*)([A-Z][a-z]*|ε)(-?)(\d[\d,]*)$/, tail = TAIL.exec(text);
-      if (tail === null || !(gradualLetters && regionOf(tail[2]) !== "scientific") && !(withMantissa && !withMantissa(tail[2]))) return text;
+      if (tail === null || !(gradualLetters && (regionOf(tail[2]) === "letters" || regionOf(tail[2]) === "names")) && !(withMantissa && !withMantissa(tail[2]))) return text;
       var before = letterOpts, way = direction, exact;
       letterOpts = Object.assign({}, letterOpts, EXACT_DIGITS);
       direction = "round";
@@ -201,9 +231,9 @@
       gradualDecimals: function (digits, decimals) { return decimals; } };
     // Γ(x) as "F5.500" or as "3.162F5"
     function tailText(letter, x, minus) {
-      var region = regionOf(letter), rule = region === "scientific" ? gradual : gradualLetters;
+      var region = regionOf(letter), rule = region === "scientific" ? gradual : region === "epsilon" ? gradualEpsilon : gradualLetters;
       var decimals = region === "scientific" ? sciDecimals : region === "letters" ? letterDecimals : region === "names" ? nameDecimals : epsilonDecimals;
-      var places = function (n) { return rule ? rule(String(Math.floor(n)).length, decimals) : decimals; };
+      var places = function (n) { return rule ? rule(String(Math.floor(n)).length, decimals, region) : decimals; };
       if (withMantissa && !withMantissa(letter)) {
         // x carries an error of about 3e-11, more for a large count or a name: that much is not a reason to round
         var near = Math.round(x * 1000) / 1000, error = region === "names" || region === "epsilon" ? 3e-6 : Math.min(3e-6, 3e-11 + 1e-12 * x);
@@ -271,7 +301,9 @@
       if (notation === "beaf") return "{" + (Number.isInteger(val) ? String(val) : trimFixed(val, plainDecimals)) + "}";
       if (val < suffixCutoff) {
         if (Number.isInteger(val)) return grouped(val);
-        var fixed = trimFixed(val, plainDecimals);
+        // 999.999, 1,234.57, 12,345.7, 123,457
+        var fixed = trimFixed(val, gradualPlain && val >= 1000 ? gradualPlain(String(Math.floor(val)).length, plainDecimals, "plain") : plainDecimals);
+        if (gradualPlain && Number(fixed) >= 1000 && Math.floor(Number(fixed)) > Math.floor(val)) fixed = trimFixed(Number(fixed), gradualPlain(String(Math.floor(Number(fixed))).length, plainDecimals, "plain"));
         if (val < suffixCutoff - 1 && direction !== "ceil" || Number(fixed) < suffixCutoff) return grouped(fixed);
         val = suffixCutoff; // 999.9999 rounds up to the first suffix
       }
@@ -299,7 +331,7 @@
 
     function formatELevel(eVal) {
       if (notation === "beaf") {
-        if (eVal < 0) return "{10, " + turned(function () { return trimFixed(-eVal, sciDecimals); }) + "}⁻¹";
+        if (eVal < 0) return inverse("{10, " + turned(function () { return trimFixed(-eVal, sciDecimals); }) + "}");
         return "{10, " + trimFixed(eVal, sciDecimals) + "}";
       }
       if (withMantissa && Math.abs(eVal) < 1e9 && (eVal < 0 || notation !== "hypere" && notation !== "arrow") && !withMantissa("e")) {
@@ -317,7 +349,7 @@
           var rs = roundMantissa(mant, -expOut, sciDecimals);
           return rs.mant + "e" + grouped(rs.exp);
         }
-        return "1 / " + turned(function () { return formatELevel(pe); });
+        return inverse(turned(function () { return formatELevel(pe); }));
       }
       var suffixed = formatSuffix(eVal, null);
       if (suffixed !== null) return suffixed;
@@ -517,6 +549,9 @@
 
     // `core` is positive (sign 1) and beyond the Tier-0 range.
     function formatTier1(core) {
+      return exponentStyle(writeTier1(core), "e", notation === "hypere");
+    }
+    function writeTier1(core) {
       if (notation === "arrow" || notation === "beaf" || notation === "hypere") {
         var ft = finiteTop(core);
         if (ft) {
@@ -567,7 +602,11 @@
       var m = MetaNum.fromValue_noAlloc(x);
       if (fullPrecision) return Codec.toCanonicalString(m);
       if (m.isNaN()) return "NaN";
-      if (notation === "letter") return letterFormat(m.toCore());
+      if (notation === "letter") {
+        // the letter engine has its own ⁻¹ (smallNotationUseE: false)
+        var letterText = exponentStyle(letterFormat(m.toCore()), "e"), over = /^(-?)(.+)⁻¹$/.exec(letterText);
+        return over ? over[1] + inverse(over[2]) : letterText;
+      }
       if (m.isZero()) return "0";
       if (m.isInfinite()) return m.isNegative() ? "-Infinity" : "Infinity";
 
@@ -585,14 +624,7 @@
       if (c.sign !== 2) return formatTier1(c);
       var whole = c.clone();
       whole.sign = 1;
-      return "1 / (" + turned(function () { return formatTier1(whole); }) + ")";
-    }
-
-    function formatReciprocal(x) {
-      var text = format(x), m;
-      if (reciprocal === "slash" && (m = /^(-?)(.+)⁻¹$/.exec(text))) return m[1] + "1 / " + (/^[\d.,]+$/.test(m[2]) ? m[2] : "(" + m[2] + ")");
-      if (reciprocal === "power" && (m = /^(-?)1 \/ (?:\((.+)\)|(.+))$/.exec(text))) return m[1] + (m[2] || m[3]) + "⁻¹";
-      return text;
+      return inverse(turned(function () { return formatTier1(whole); }));
     }
 
     // The core parser returns 0 for text it cannot read. 0 is only an answer for a zero.
@@ -694,7 +726,7 @@
         var suffixed = readSuffixed(s);
         if (suffixed) return suffixed;
         // "e1.000B" is 10^(1.000B), "F1.000B" is 10^^(1.000B)
-        var count = mode === "auto" && /^(-?)(e+|F)(\d.*)$/.exec(s), inside = count ? readSuffixed(count[3]) : null;
+        var count = mode === "auto" && /^(-?)([eE]+|F)(\d.*)$/.exec(s), inside = count ? readSuffixed(count[3]) : null;
         if (inside) {
           if (count[2] === "F") inside = MetaNum.TEN.tetrate(inside);
           else for (var es = count[2].length; es > 0; es--) inside = MetaNum.TEN.pow(inside);
@@ -702,8 +734,14 @@
         }
       }
 
-      // 1b. Reciprocal spellings, in any notation: "1 / (X)" and "1 / 1e500.000"
-      // as this formatter writes them, and "1/X", "X⁻¹", "X^-1" as typed.
+      // 1b. Reciprocal spellings, in any notation: the one of a `reciprocal` function, "1/X" and "1 / (X)", "X⁻¹", "X^-1"
+      if (inverseAround) {
+        var minus = s[0] === "-" ? 1 : 0, shown = s.slice(minus), head = inverseAround[0].trim(), tail = inverseAround[1].trim();
+        if (shown.length > head.length + tail.length && shown.slice(0, head.length) === head && shown.slice(shown.length - tail.length) === tail) {
+          var below = parse(shown.slice(head.length, shown.length - tail.length), parseOpts).rec();
+          if (!below.isNaN()) return minus ? below.neg() : below;
+        }
+      }
       if (Parse) {
         var recP = Parse.splitReciprocal(s);
         if (recP.reciprocal && recP.body) {
@@ -716,6 +754,13 @@
           var recOld = parse(recM[2], parseOpts).rec();
           return recM[1] ? recOld.neg() : recOld;
         }
+      }
+
+      // "E-Ab4.319" is 10^-(Ab4.319): the letters below have the real argument
+      var minusPower = /^(-?)[eE]-([^\d-].*\d\.\d+)$/.exec(s);
+      if (minusPower && mode === "auto") {
+        var power = MetaNum.TEN.pow(parse(minusPower[2], parseOpts)).rec();
+        return minusPower[1] ? power.neg() : power;
       }
 
       // 2. Suffix mode: a suffix or plain text, no notation of its own
@@ -821,7 +866,7 @@
     readSuffixes();
 
     return {
-      format: reciprocal === "auto" ? format : formatReciprocal,
+      format: exponentLetter === "e" ? format : function (x) { return exponentStyle(format(x), "E"); },
       parse: parse,
       config: cfg
     };
@@ -856,12 +901,17 @@
   MetaNum.parseNotation = function (text, parseOpts, config) { return formatterFor(config).parse(text, parseOpts); };
 
   // x.format() keeps the base MetaNum call — x.format(precision, small) prints
-  // letter notation — and also takes an options object or a formatter:
+  // letter notation, with the "e" of FORMAT_OPTIONS.exponentLetter — and also takes an options object or a formatter:
   //   x.format({ notation: "suffix", precision: 2 })
-  var legacyFormat = MetaNum.prototype.format;
+  var legacyFormat = MetaNum.prototype.format, engineOptions = letterEngine() && letterEngine().FORMAT_OPTIONS;
+  if (engineOptions && engineOptions.exponentLetter === undefined) { // what x.format() does differently from base MetaNum
+    engineOptions.exponentLetter = "e";
+    engineOptions.gradualPlain = engineOptions.gradualEpsilon = true;
+    engineOptions.epsilonDecimalPlaces = 3; // (the sixth decimal is already noise: 1.499997ε12,345)
+  }
   MetaNum.prototype.format = function (arg, small) {
     if (arg !== null && typeof arg === "object") return formatterFor(arg).format(this);
-    return legacyFormat.call(this, arg, small);
+    return exponentStyle(legacyFormat.call(this, arg, small), engineOptions ? engineOptions.exponentLetter : "e");
   };
 
   var api = {

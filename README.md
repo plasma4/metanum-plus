@@ -67,9 +67,10 @@ The formatter takes one options object ([written out in full below](#the-default
   - `full` prints the exact canonical string (`M0:1:98:10000000000` for `F100`)
 - `precision` (default `3`) is the number of decimals shown, and `decimals` sets it by kind of number: `{ plain, suffix, scientific, letters, names, epsilon }`. See [Decimals and commas](#decimals-and-commas).
 - `significantDigits` (off by default) shows that many digits in all instead: with 4, `1.234K`, `12.35K` and `123.5K`. Digits before the point are never cut.
-- `gradualDecimals` (default `true`) shows fewer decimals in front of a long exponent (`1.568e9,999`, `1.57e10,000`, `1.6e100,000`). See [Decimals and commas](#decimals-and-commas).
+- `gradualDecimals` (default `true`) shows fewer decimals as a number gets longer (`1,234.57` and `12,345.7`, `1.568e9,999` and `1.57e10,000`, `1.23ε12,345`). See [Decimals and commas](#decimals-and-commas).
 - `mantissa` (default `true`) switches between `1.235F6` and `F6.091`, for everything or by kind of number: `"scientific"` keeps the mantissa in front of `e` only. See [Mantissa or not](#mantissa-or-not).
-- `reciprocal` (default `"auto"`) is how "one divided by X" is written: `"slash"` gives `1 / (1.000F100)`, `"power"` gives `1.000F100⁻¹`, and `"auto"` leaves it to the notation (`"beaf"` and `"letter"` use ⁻¹ for some numbers). Ordinary small numbers stay `1.500e-5`.
+- `reciprocal` (default `"slash"`) is how "one divided by X" is written: `"slash"` gives `1/1.000F100`, `"power"` gives `1.000F100⁻¹`, and a function gives your own text. Ordinary small numbers stay `1.500e-5`. See [Your own functions](#your-own-functions).
+- `exponentLetter` (default `"e"`) is the letter in front of an exponent: `1.500e50`, or `1.500E50` with `"E"`. See [Small e and capital E](#small-e-and-capital-e).
 - `useCommas` (default `true`) groups digits everywhere: `1.57e12,345`, `3.162F12,345`, `E1#12,345.500`. BEAF arrays stay ungrouped, since a comma ends an entry there.
 - `rounding` (default `"round"`) is `"floor"`, `"round"` or `"ceil"`, of the value, like `Math.floor`: the floor of -1.234 at two decimals is `-1.24`. See [Rounding](#rounding).
 - `layers` (default `"symbols"`) is how levels past the letters are written: `"symbols"` gives `!1.791J5` and `#1.000N10`, `"epsilon"` gives `5.253ε1` and `1.000ε4`, and `"ordinal"` writes the level itself from ω up: `10{ω·2+3}4.500`. See [Above the letters](#above-the-letters).
@@ -104,10 +105,12 @@ const defaults = MetaNum.createFormatter({
     epsilon: 3,              // 3.000ε12
   },
   significantDigits: 0,      // above 0: this many digits in all, instead of the decimals above
-  gradualDecimals: {         // fewer decimals in front of a long exponent; false keeps them all
+  gradualDecimals: {         // fewer decimals as the number gets longer; false keeps them all
     after: 4,                // 1.568e9,999       all of them up to a 4-digit exponent
     step: 1,                 // 1.57e10,000       then one fewer per digit
     min: 0,                  // 2e1,000,000       down to none
+    plain: true,             // 1,234.57 and 12,345.7 (only seen with a suffixCutoff above 1000)
+    epsilon: true,           // 1.23ε12,345 and 1ε1,000,000
     letters: false,          // true: the same in front of F and later letters
   },
   // gradualDecimals: (digits, decimals) => (digits > 6 ? 0 : decimals), // your own rule, by exponent length
@@ -120,8 +123,11 @@ const defaults = MetaNum.createFormatter({
   // mantissa: "scientific", // 1.500e50 keeps it, F6.091 and everything after does not
   // mantissa: (letter) => letter === "e" || letter === "F", // your own rule, by letter
   useCommas: true,           // 1.57e12,345, F1,234,567.500
-  reciprocal: "auto",        // tiny numbers, below about 1e-1,000,000,000: 1 / (1.000F100)
+  exponentLetter: "e",       // 1.500e50
+  // exponentLetter: "E",    // 1.500E50
+  reciprocal: "slash",       // tiny numbers, below about 1e-1,000,000,000: 1/1.000F100
   // reciprocal: "power",    // 1.000F100⁻¹
+  // reciprocal: (x) => "1 / " + x, // 1 / 1.000F100, or any other text around x
 
   // Where each style starts
   suffixCutoff: 1000,        // plain below this, suffixes from here
@@ -149,28 +155,27 @@ const defaults = MetaNum.createFormatter({
 | Number | `MetaNum.format(x)` | `x.format()` |
 |---|---|---|
 | 1234567 | `1.235M` | `1,234,567` |
-| 1.5 trillion | `1.500T` | `1.500E12` |
-| 0.000015 | `1.500e-5` | `1.500E-5` |
+| 1.5 trillion | `1.500T` | `1.500e12` |
+| 1 / F100 | `1/1.000F100` | `E-1.000F99` |
 
-It has no suffixes. Its E is a capital because it is the first of the letters E, F, G and so on. If you like that style better, start from this config:
+It has no suffixes. If you like that style better, start from this config:
 
 ```js
 const letters = MetaNum.createFormatter({
   notation: "letter",
   precision: 3,
-  decimals: { epsilon: 6 },          // 3.000000ε12
   // significantDigits: 4,           // 1.234, 12.34 and 123.4: always four digits
   // rounding: "floor",
-  // mantissa: false,                // E12.176 and F6.091 instead of 1.500E12 and 1.235F6
-  // layers: "epsilon",              // 4.000000ε1 instead of !2.000Aa4
-  // reciprocal: "slash",            // 1 / 66,667 instead of 66,667⁻¹ (see smallNotationUseE)
+  // mantissa: false,                // e12.176 and F6.091 instead of 1.500e12 and 1.235F6
+  // layers: "epsilon",              // 4.000ε1 instead of !2.000Aa4
+  // reciprocal: "power",            // 66,666.7⁻¹ instead of 1/66,666.7 (see smallNotationUseE)
   letter: {
-    smallNotationUseE: true,         // 0.000015 is 1.500E-5
-    // smallNotationUseE: false,     // 0.000015 is 66,667⁻¹, which means 1 / 66,667
+    smallNotationUseE: true,         // 0.000015 is 1.500e-5
+    // smallNotationUseE: false,     // 0.000015 is 1/66,666.7
     smallNotationThreshold: 3,       // numbers below 0.001 (10^-3) are written that way
-    decimalThreshold: 3,             // decimals below 10^3, whole numbers from there
-    sciThreshold: 9,                 // E from 10^9
-    sciDecimalThreshold: 4,          // decimals in front of E up to a 4-digit exponent, then gradualDecimals
+    decimalThreshold: 3,             // all decimals below 10^3, then one fewer per digit: 1,234.57
+    sciThreshold: 9,                 // e from 10^9
+    sciDecimalThreshold: 4,          // all decimals in front of e up to a 4-digit exponent, then gradualDecimals
     repeatLetterThreshold: 3,
     multiLetterRepeatThreshold: 3,
     multiLetterLimit: 4,
@@ -178,7 +183,43 @@ const letters = MetaNum.createFormatter({
 });
 ```
 
-One small difference remains. For 1234.9, `x.format()` drops the decimals and shows `1,234`, while this formatter rounds and shows `1,235`.
+One small difference remains. Where no decimals are shown, `x.format()` cuts and this formatter rounds: 123456.9 is `123,456` or `123,457`.
+
+### Small e and capital E
+
+`e` is only for exponents: `1.500e50`, `1.500e-5`, `ee1,234.500`, `F3e6,529,877`. Right behind another letter it has to be a capital, as in `FE1.472e2,463`, because `Fe` is a letter name of its own (it comes after `Fd`). There E is one of the letters E, F, G and means "10 to the power of".
+
+`exponentLetter: "E"` writes every exponent with a capital. For `x.format()` without options, set `exponentLetter` in `FORMAT_OPTIONS` of `format-metanum.js`. Both are read back. Engineering notation is something else: exponents that are multiples of 3, which is what the suffixes already do.
+
+### Your own functions
+
+Three options take a function in place of a fixed choice:
+
+```js
+const mine = MetaNum.createFormatter({
+  // the text of X in, the text of "one divided by X" out
+  reciprocal: (x) => "1 / " + x,
+  // digits in the exponent and the usual decimals in, decimals to show out
+  gradualDecimals: (digits, decimals) => (digits > 4 ? 1 : decimals),
+  // a letter in, true for 1.235F6 or false for F6.091 out
+  mantissa: (letter) => letter === "e",
+});
+mine.format(MetaNum.from("F100").rec()); // "1 / F100.000"
+mine.format("1.5678e12345");             // "1.6e12,345"
+```
+
+A minus sign is put in front of what `reciprocal` returns. `mine.parse()` reads your text back, so the function has to put the same text around every X; one that leaves X out is an error.
+
+For anything these cannot do, wrap a formatter. An object with `format` and `parse` works wherever options do:
+
+```js
+const base = MetaNum.createFormatter();
+const coins = {
+  format: (x) => base.format(x) + " coins",
+  parse: (text) => base.parse(text.replace(/ coins$/, "")),
+};
+MetaNum.format(1234567, coins); // "1.235M coins"
+```
 
 ### Suffixes and reading them back
 
@@ -215,7 +256,12 @@ f.format("F5.5");        // "3.162F5"      letters, towers, arrows and arrays
 | `{ letters: true }`: also in front of `F` and later letters | `1.568` | `1.568` | `1.57` | `1.6` | `2` |
 | `false`: keep them all | `1.568` | `1.568` | `1.568` | `1.568` | `1.568` |
 
-For any other rule, pass a function of the exponent's number of digits and the usual decimals: `gradualDecimals: (digits, decimals) => digits > 6 ? 0 : decimals`. With `significantDigits` the rule is not used.
+Two more kinds of number follow the rule, and `plain: false` or `epsilon: false` leaves one out:
+
+- **Plain numbers from 1,000 on** start one digit earlier, which keeps them at six digits: `999.500`, `1,234.57`, `12,345.7`, `123,457`. Whole numbers show no decimals (`1,000`).
+- **The number before ε**, by the length of the count after it: `1.234ε9,999`, `1.23ε12,345`, `1ε1,000,000`.
+
+For any other rule, pass a function of the number of digits (of the exponent or count, or before the point of a plain number), the usual decimals and the kind of number (`"scientific"`, `"plain"`, `"epsilon"`): `gradualDecimals: (digits, decimals) => digits > 6 ? 0 : decimals`. With `significantDigits` the rule is not used.
 
 ### Mantissa or not
 
@@ -228,7 +274,7 @@ For any other rule, pass a function of the exponent's number of digits and the u
 | `{ letters: false }` | `1.500e50` | `F6.091` | `3.950Aa275` | `3.000ε12` |
 | `false` | `e50.176` | `F6.091` | `Aa275.423` | `ε12.477` |
 
-An object sets each kind (`scientific`, `letters` for F to Z, `names` for `Aa` and later, `epsilon`), and what you leave out keeps its mantissa. A function decides by letter: `mantissa: (letter) => letter === "e" || letter === "F"`. Numbers with a suffix (`1.235M`), towers (`ee12.500`) and counts from 10^9 (`F2.000B`) stay as they are. For letters ending in "a" the mantissa runs from 2 to 10 in powers of 5, so `Aa275.423` is also the easier one to read. Keep at least one decimal for names if you turn their mantissa off: without either, `!I5` and `Ge8` are also the text of other numbers, and do not read back right.
+An object sets each kind (`scientific`, `letters` for F to Z, `names` for `Aa` and later, `epsilon`), and what you leave out keeps its mantissa. A function decides by letter: `mantissa: (letter) => letter === "e" || letter === "F"`. Numbers with a suffix (`1.235M`), towers (`ee12.500`) and counts from 10^9 (`F2.000B`) stay as they are. For letters ending in "a" the mantissa runs from 2 to 10 in powers of 5, so `Aa275.423` is also the easier one to read. Keep at least one decimal for names if you turn their mantissa off: without either, only whole numbers are left.
 
 [examples/formatter.js](examples/formatter.js) has four complete setups: a game, every kind tuned on its own, numbers up to MetaNum's limit, and rules of your own.
 
@@ -245,7 +291,7 @@ cost.format(1000001); // "1.01M"
 
 With this pair, something that looks affordable is. The other way round it can look 0.01 short when it is not, so compare the values in the code and not the texts. A value within the last few bits of a round number counts as that number (`1.1999999999999997` is `1.200` with `"floor"`).
 
-`x.format()` without options keeps base MetaNum's way: the nearest value, but numbers shown without decimals are cut (`1,234` for 1234.9). It also drops the decimals of `αEβ` gradually (`1.568E9,999`, `1.57E10,000`), where base MetaNum drops them all from `E1,000`; `sciDecimalThreshold: 3` with `gradualDecimals: false` in the letter engine's `FORMAT_OPTIONS` is the old way.
+`x.format()` without options keeps base MetaNum's way: the nearest value, but numbers shown without decimals are cut (`123,456` for 123456.9). Base MetaNum writes a capital E, drops all decimals at once (`1,234` from 1000 on and `1E1,000`), and shows six in front of ε. To get that back, set these in the letter engine's `FORMAT_OPTIONS`: `exponentLetter: "E"`, `gradualDecimals: false`, `sciDecimalThreshold: 3`, `epsilonDecimalPlaces: 6`.
 
 ### Above the letters
 

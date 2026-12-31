@@ -7753,10 +7753,25 @@
     return n > 0 ? Q._applyOrdinalRows(value, before, n) : value;
   }
 
+  // The x of 10{x}10 = 10{level}height, where 10{n + f}10 is 10{n + 1}(2 * 5^f). A height outside [2, 10) belongs to
+  // another level: 10{l}h = 10{l-1}(10^(h-1)) up to 2, and 10{l}h = 10{l+1}(1+z) with 10{l+1}z = h from 10 on.
+  function diagonalLevel(level, height) {
+    while (height < 2 && level > 1) { height = Math.pow(10, height - 1); level--; }
+    if (height >= 10) {
+      var z = 1;
+      while (height > 10) { height = Math.log10(height); z += height > 10 ? 1 : Math.log10(height); } // 10^^z
+      for (var l = 3; l <= level + 1 && z > 1; l++) z = 1 + Math.log10(z);
+      height = 1 + z;
+      level++;
+    }
+    return level - 1 + Math.log(height / 2) / Math.log(5);
+  }
+
   // What format() writes above Z and after a symbol: [symbol][letters]αΓβ, "3.000Ad98", "BaBa1.020J2", "!1.791J5".
   // αΓβ is Γ(β + log10 α), with log5(α/2) for the letters that end in "a"; the letters in front are applied to it
   // from the right. Null for text of another form.
   function readDisplayText(text) {
+    text = text.replace(/(\d)e(?=\d[\d,]*$)/, "$1E");                                 // "Aa5.000e9", as MetaNum+ writes it
     var m = text.match(/^([!@#$%&~<>?]?)((?:[A-Z][a-z]*)*)(\d[\d,]*(?:\.\d+)?)([A-Z][a-z]*)(\d[\d,]*)$/);
     if (!m || !m[1] && !m[2] && m[4].length === 1) return null;
     if (/^Aa+$/.test(m[4]) && !m[2]) return null;                                  // read below, exactly for whole values
@@ -7777,7 +7792,7 @@
     if (value === null || value.isNaN() || layers === 0) return value;
     // "!" puts one ω^ on the level x of 10{x}10
     var at = value.layer === 0 ? Q._arrowCoordinate(value) : null;
-    var level = at === null ? Infinity : at.level - 1 + Math.log(at.height / 2) / Math.log(5);
+    var level = at === null ? Infinity : diagonalLevel(at.level, at.height);
     if (level < 10 - 1e-9) return level >= 0 ? Q._atLevel(level, layers) : null;
     value = value.clone();
     value.layer += layers;
@@ -8586,6 +8601,9 @@
       // normalizer rewrite the inner cascade into a row and lose its shape.
       var symSingleMatch = rem.match(/^([!@#\$%&~<>?])([A-Z])(\d+(?:\.\d+)?(?:[Ee]\d+)?)$/);
       if (symSingleMatch) {
+        // "!I5" is "!1.000I5"
+        var ssShown = symSingleMatch[2] === "E" ? null : readDisplayText(symSingleMatch[1] + "1" + symSingleMatch[2] + symSingleMatch[3]);
+        if (ssShown) return negateIt ? ssShown.neg() : ssShown;
         var ssVal = Q.fromString(symSingleMatch[2] + symSingleMatch[3]);
         ssVal.layer = (ssVal.layer || 0) +
           ("!@#$%&~<>?".indexOf(symSingleMatch[1]) + 1);

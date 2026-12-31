@@ -741,6 +741,8 @@
         var written = Parse.readLetters(t);
         if (written !== null) return fromCore(written);
       }
+      // "e-5.973e505" is "E-5.973E505"
+      if (typeof s === "string" && t.charCodeAt(0) !== 123) s = t.replace(/^(-?)(e+)(?=-\d[\d.,]*[eE]\d)/, function (all, minus, es) { return minus + es.toUpperCase(); });
       return fromCore(CoreMetaNum.fromString(s));
     }
     static fromJSON(j) {

@@ -23,12 +23,13 @@ check("BEAF formatting and round-trip parsing across regimes", () => {
   const fBeaf = createFormatter({ notation: "beaf", precision: 0 });
   assert.strictEqual(fBeaf.format(42), "{42}");
   assert.strictEqual(fBeaf.format(new MetaNum("1e500")), "{10, 500}");
-  assert.strictEqual(fBeaf.format(MetaNum.TEN.pow(-500)), "{10, 500}⁻¹");
+  assert.strictEqual(fBeaf.format(MetaNum.TEN.pow(-500)), "1/{10, 500}");
   assert.strictEqual(fBeaf.format(new MetaNum("F100")), "{10, 100, 2}");
   assert.strictEqual(fBeaf.format(new MetaNum("G10")), "{10, 10, 3}");
 
   assert.ok(fBeaf.parse("{10, 500}", { mode: "beaf" }).eq("1e500"));
   assert.ok(fBeaf.parse("{10, 500}⁻¹", { mode: "beaf" }).eq(MetaNum.TEN.pow(-500)));
+  assert.ok(fBeaf.parse("1/{10, 500}", { mode: "beaf" }).eq(MetaNum.TEN.pow(-500)));
   assert.ok(fBeaf.parse("{10, 5, 3}", { mode: "beaf" }).eq(MetaNum.TEN.arrow(3)(5)));
   assert.ok(fBeaf.parse("{10, 4, 1, 2}", { mode: "beaf" }).eq(MetaNum.TEN.expande(4)));
 });

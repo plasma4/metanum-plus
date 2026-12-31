@@ -93,11 +93,16 @@ Open:
   2026-12-30, so the file differs from upstream's there.
 - A fractional `b` in BEAF text follows the letters' rule, `MetaNum.BEAF()` its own interpolation: they differ for four and more entries.
 - Core `fromString("Ab3.5")` uses the hyperoperation's own interpolation, not Γ(β + log α); `parseNotation()` uses the letters' rule, as `format()` does.
-- **Fixed here, upstream in #113 (open):** with 0 decimals (or 1 significant digit) the letter engine wrote `Aa3.F6` and `Aa1GG2G9`, which are not
+- **Fixed here, upstream in #113 (merged):** with 0 decimals (or 1 significant digit) the letter engine wrote `Aa3.F6` and `Aa1GG2G9`, which are not
   numbers (`ensureBinaryForm`); now `Aa3F6` and `AaGG2G9`.
-- **Open, in upstream too:** a letter behind a symbol gets a count of 10 or more just above some borders (`!1.099H24` at score 72.504,
-  `!2.001I47,561` at 73.756, `!1.008J11` at 75, `!1.881K4,674` at 76.251) and reads back too high, up to score 80. 7 of 2,500 values
-  between scores 70 and 80, with `x.format()` as well. The stored value is right; only the text is wrong. Found 2026-12-30.
+- **Fixed here, upstream in #114 (open):** the reader took a letter behind a symbol wrongly: every one in base MetaNum, and those with a
+  count of 10 or more here (`!1.881K4,674` read as score 80, not 76.251). The text was right. `!I5` now reads as `!1.000I5` here only.
+- **Fixed here, upstream in #115 (open):** 10{ω^5 + ...}10 with one row of digits was printed with the first digit alone (`!1.000K10`).
+- **Fixed here, not upstream:** `1/EeEe1.366Eb3` was `E-eEe1.366Eb3`: the E of a name was taken for a power of ten.
+- **Open, minor:** `x.format()` of 1/10^^10.5 is `E-F9`, without the fraction. The scorer's `fromScore()` can be off by up to 0.01
+  between scores 50 and 70 (about 1 value in 30 by more than 0.001) and within a millionth of ω^4; it never goes down.
+- MetaNum+ style, decided 2026-12-30: `e` in exponents, `1/X`, fewer decimals for longer plain numbers and in front of ε. The engine
+  options `gradualPlain` and `gradualEpsilon` are off in the shared file and switched on by `metanum-format.js`.
 - The rounding tolerance is 3e-14 for plain numbers, up to 3e-6 for letters: the letter engine itself is not more exact there.
 
 ### Filed 2026-12-17

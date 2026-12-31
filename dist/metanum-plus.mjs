@@ -68,6 +68,10 @@ var require_format_metanum = __commonJS({
       //0~15
       gradualDecimals: true,
       //true, false, or a function (digits of β, sciDecimalPlaces) => decimals of α
+      gradualPlain: false,
+      //true/false: 1,234.57, 12,345.7, 123,457 instead of no decimals from 10^decimalThreshold on (MetaNum+: true)
+      gradualEpsilon: false,
+      //true/false: gradualDecimals in front of ε as well (MetaNum+: true)
       singleLetterDigits: 3,
       //0~9
       repeatLetterThreshold: 3,
@@ -163,12 +167,27 @@ var require_format_metanum = __commonJS({
     }
     __name(regularFormat, "regularFormat");
     function plainText(n, more) {
+      if (FORMAT_OPTIONS2.gradualPlain && FORMAT_OPTIONS2.gradualDecimals && FORMAT_OPTIONS2.decimalThreshold > 0 && n % 1) {
+        let size = String(Math.floor(n)).length, first = Math.max(3, FORMAT_OPTIONS2.decimalThreshold);
+        for (let digits = size; digits > first && digits <= FORMAT_OPTIONS2.sciThreshold; digits++) {
+          let places = gradualPlaces(digits, FORMAT_OPTIONS2.decimalPlaces | 0, first, "plain");
+          if (places <= 0 && digits === size) break;
+          if (digits > size) return regularFormat(Math.pow(10, size), Math.max(0, places));
+          let shown2 = regularFormat(n, places);
+          if (Number(shown2.replace(/,/g, "")) < Math.pow(10, digits)) return shown2;
+        }
+      }
       let whole = FORMAT_OPTIONS2.decimalThreshold > 0 ? Math.pow(10, Math.max(3, FORMAT_OPTIONS2.decimalThreshold)) : Infinity;
       let text = regularFormat(n, n >= whole ? 0 : FORMAT_OPTIONS2.decimalPlaces + more), shown = Number(text.replace(/,/g, ""));
       if (shown >= Math.pow(10, Math.max(3, FORMAT_OPTIONS2.sciThreshold))) return formatR0Arg(shown, 3);
       return n < whole && shown >= whole ? regularFormat(shown, 0) : text;
     }
     __name(plainText, "plainText");
+    function gradualPlaces(digits, places, from, kind) {
+      if (typeof FORMAT_OPTIONS2.gradualDecimals === "function") return FORMAT_OPTIONS2.gradualDecimals(digits, places, kind);
+      return FORMAT_OPTIONS2.gradualDecimals && digits > from ? Math.max(0, places - (digits - from)) : places;
+    }
+    __name(gradualPlaces, "gradualPlaces");
     function metaPolarize(r0, num) {
       if (FORMAT_DEBUG >= 1) console.log("metaPolarize input:", JSON.stringify(r0));
       if (r0.length === 0) r0 = [0];
@@ -678,7 +697,10 @@ var require_format_metanum = __commonJS({
       }
       let top = rows[0], rest = rows.slice(1), most = Math.max(2, FORMAT_OPTIONS2.multiLetterRepeatThreshold);
       let plain = r0.length === 1 && finiteRows.length === 0;
-      if (rest.length === 0 && plain && top.n === 1 && top.A.length <= 10) return null;
+      let power = top.A[top.A.length - 1] === 1 && top.A.slice(0, -1).every(function(c) {
+        return c === 0;
+      });
+      if (rest.length === 0 && plain && top.n === 1 && top.A.length <= 10 && (power || levelHasLetter(top.A))) return null;
       if (!levelHasLetter(top.A)) {
         if (top.A.length <= Math.max(2, FORMAT_OPTIONS2.multiLetterLimit | 0)) return pastAlphabet(top.A, rows, r0, finiteRows, precision);
         let x = Math.log10(levelIndex(rows, r0, finiteRows, Infinity)), n = Math.floor(x + 1e-12);
@@ -804,7 +826,7 @@ var require_format_metanum = __commonJS({
               return format2(recipFmt, precision, small);
             });
             var magStr = recipStr;
-            var eRun = recipStr.match(/^(E+)(.*)$/);
+            var eRun = recipStr.match(/^(E+(?![a-z]))(.*)$/);
             var rm = recipStr.match(/^(\d(?:\.\d+)?)([A-Z])((?:\d[\d,]*)?)$/);
             if (eRun && !rm) {
               var restStr = eRun[2];
@@ -915,7 +937,9 @@ var require_format_metanum = __commonJS({
         alpha = Math.log10(alpha);
         beta++;
       }
-      return regularFormat(alpha, FORMAT_OPTIONS2.epsilonDecimalPlaces | 0) + "\u03B5" + commaFormat(beta);
+      let places = FORMAT_OPTIONS2.epsilonDecimalPlaces | 0;
+      if (FORMAT_OPTIONS2.gradualEpsilon) places = gradualPlaces(String(beta).length, places, FORMAT_OPTIONS2.sciDecimalThreshold | 0, "epsilon");
+      return regularFormat(alpha, places) + "\u03B5" + commaFormat(beta);
     }
     __name(epsilonText, "epsilonText");
     function formatLayer(num, precision, precision2, precision3, precision4) {
@@ -8723,7 +8747,26 @@ var require_metanum = __commonJS({
         return n > 0 ? Q._applyOrdinalRows(value, before, n) : value;
       }
       __name(letterValue, "letterValue");
+      function diagonalLevel(level, height) {
+        while (height < 2 && level > 1) {
+          height = Math.pow(10, height - 1);
+          level--;
+        }
+        if (height >= 10) {
+          var z = 1;
+          while (height > 10) {
+            height = Math.log10(height);
+            z += height > 10 ? 1 : Math.log10(height);
+          }
+          for (var l = 3; l <= level + 1 && z > 1; l++) z = 1 + Math.log10(z);
+          height = 1 + z;
+          level++;
+        }
+        return level - 1 + Math.log(height / 2) / Math.log(5);
+      }
+      __name(diagonalLevel, "diagonalLevel");
       function readDisplayText(text) {
+        text = text.replace(/(\d)e(?=\d[\d,]*$)/, "$1E");
         var m = text.match(/^([!@#$%&~<>?]?)((?:[A-Z][a-z]*)*)(\d[\d,]*(?:\.\d+)?)([A-Z][a-z]*)(\d[\d,]*)$/);
         if (!m || !m[1] && !m[2] && m[4].length === 1) return null;
         if (/^Aa+$/.test(m[4]) && !m[2]) return null;
@@ -8743,7 +8786,7 @@ var require_metanum = __commonJS({
         for (var i = names.length - 1; i >= 0 && value !== null; i--) value = apply(names[i], value);
         if (value === null || value.isNaN() || layers === 0) return value;
         var at = value.layer === 0 ? Q._arrowCoordinate(value) : null;
-        var level = at === null ? Infinity : at.level - 1 + Math.log(at.height / 2) / Math.log(5);
+        var level = at === null ? Infinity : diagonalLevel(at.level, at.height);
         if (level < 10 - 1e-9) return level >= 0 ? Q._atLevel(level, layers) : null;
         value = value.clone();
         value.layer += layers;
@@ -9389,6 +9432,8 @@ var require_metanum = __commonJS({
           rem = rem.replace(/^([!@#\$%&~<>?]?)1\.0+(?=[A-Z])/, "$1");
           var symSingleMatch = rem.match(/^([!@#\$%&~<>?])([A-Z])(\d+(?:\.\d+)?(?:[Ee]\d+)?)$/);
           if (symSingleMatch) {
+            var ssShown = symSingleMatch[2] === "E" ? null : readDisplayText(symSingleMatch[1] + "1" + symSingleMatch[2] + symSingleMatch[3]);
+            if (ssShown) return negateIt ? ssShown.neg() : ssShown;
             var ssVal = Q.fromString(symSingleMatch[2] + symSingleMatch[3]);
             ssVal.layer = (ssVal.layer || 0) + ("!@#$%&~<>?".indexOf(symSingleMatch[1]) + 1);
             if (negateIt) ssVal.sign = -1;
@@ -11350,6 +11395,9 @@ var require_metanum_plus = __commonJS({
             var written = Parse.readLetters(t);
             if (written !== null) return fromCore(written);
           }
+          if (typeof s === "string" && t.charCodeAt(0) !== 123) s = t.replace(/^(-?)(e+)(?=-\d[\d.,]*[eE]\d)/, function(all, minus, es) {
+            return minus + es.toUpperCase();
+          });
           return fromCore(CoreMetaNum.fromString(s));
         }
         static fromJSON(j) {
@@ -13592,12 +13640,15 @@ var require_metanum_format = __commonJS({
       __name(choice, "choice");
       function gradualRule(option) {
         if (option === false) return null;
-        if (typeof option === "function") return option;
+        if (typeof option === "function") return function(digits, decimals, kind) {
+          return option(digits, decimals, kind || "scientific");
+        };
         var o = option && typeof option === "object" ? option : {};
-        checkKeys("gradualDecimals", o, ["after", "step", "min", "letters"]);
+        checkKeys("gradualDecimals", o, ["after", "step", "min", "plain", "epsilon", "letters"]);
         var after = o.after === void 0 ? 4 : o.after, step = o.step === void 0 ? 1 : o.step, min = o.min === void 0 ? 0 : o.min;
         if (!(after >= 0 && step > 0 && min >= 0)) throw new Error("[MetaNumFormat] gradualDecimals needs after >= 0, step > 0 and min >= 0");
-        return function(digits, decimals) {
+        return function(digits, decimals, kind) {
+          if (kind === "plain") digits++;
           return digits <= after ? decimals : Math.max(Math.min(min, decimals), decimals - Math.ceil((digits - after) / step));
         };
       }
@@ -13631,6 +13682,33 @@ var require_metanum_format = __commonJS({
         };
       }
       __name(mantissaRule, "mantissaRule");
+      function exponentStyle(text, letter, keepFront) {
+        if (letter === "E") return text.indexOf("e") < 0 ? text : text.replace(/(^-?|[\d\/ ])(e+)(?=-?\d)/g, function(all, before, es) {
+          return before + es.toUpperCase();
+        });
+        if (text.indexOf("E") < 0) return text;
+        text = text.replace(/(\d)E(?=-?\d)/, "$1e");
+        return keepFront ? text : text.replace(/^(-?)(E+)(?=-?\d[\d.,]*(?:e\d[\d,]*)?$)/, function(all, minus, es) {
+          return minus + es.toLowerCase();
+        });
+      }
+      __name(exponentStyle, "exponentStyle");
+      function inverseRule(option) {
+        if (option === void 0 || option === "slash") return function(text) {
+          return "1/" + text;
+        };
+        if (option === "power") return function(text) {
+          return text + "\u207B\xB9";
+        };
+        if (typeof option !== "function") throw new Error('reciprocal must be "slash", "power" or a function of the text, like (x) => "1 / " + x');
+        var rule = /* @__PURE__ */ __name(function(text) {
+          return String(option(text));
+        }, "rule"), parts = rule("1.500F6").split("1.500F6");
+        if (parts.length !== 2 || !(parts[0] + parts[1]).trim()) throw new Error('reciprocal: the function must return the text it is given with something around it, like (x) => "1 / " + x');
+        rule.around = parts;
+        return rule;
+      }
+      __name(inverseRule, "inverseRule");
       function createFormatter2(userConfig) {
         var cfg = userConfig || {};
         var precision = cfg.precision !== void 0 ? cfg.precision : 3;
@@ -13648,7 +13726,8 @@ var require_metanum_format = __commonJS({
         var significantDigits = cfg.significantDigits > 0 ? cfg.significantDigits : 0;
         var layers = choice(cfg, "layers", ["symbols", "epsilon", "ordinal"], "symbols");
         var beafStyle = choice(cfg, "beafStyle", ["array", "braces"], "array");
-        var reciprocal = choice(cfg, "reciprocal", ["auto", "slash", "power"], "auto");
+        var exponentLetter = choice(cfg, "exponentLetter", ["e", "E"], "e");
+        var inverse = inverseRule(cfg.reciprocal), inverseAround = inverse.around;
         var useCommas = cfg.useCommas !== false;
         var kinds = cfg.decimals || {};
         function kind(name, fallback) {
@@ -13659,6 +13738,8 @@ var require_metanum_format = __commonJS({
         var letterDecimals = kind("letters", precision), nameDecimals = kind("names", letterDecimals), epsilonDecimals = kind("epsilon", letterDecimals);
         checkKeys("decimals", kinds, ["plain", "suffix"].concat(REGIONS));
         var gradual = gradualRule(cfg.gradualDecimals);
+        var gradualPlain = gradual && !(cfg.gradualDecimals && cfg.gradualDecimals.plain === false) ? gradual : null;
+        var gradualEpsilon = gradual && !(cfg.gradualDecimals && cfg.gradualDecimals.epsilon === false) ? gradual : null;
         var gradualLetters = gradual && cfg.gradualDecimals && cfg.gradualDecimals.letters === true ? gradual : null;
         var withMantissa = mantissaRule(cfg.mantissa);
         smallCutoff = plainDecimals >= 1 ? Math.pow(10, -plainDecimals) : 1e-3;
@@ -13704,9 +13785,13 @@ var require_metanum_format = __commonJS({
           letterOpts.multiLetterDigits = nameDecimals;
         }
         if (cfg.useCommas !== void 0) letterOpts.useCommas = useCommas;
-        if (cfg.gradualDecimals !== void 0) letterOpts.gradualDecimals = gradual || function(digits, decimals) {
-          return decimals;
-        };
+        if (cfg.gradualDecimals !== void 0) {
+          letterOpts.gradualDecimals = gradual || function(digits, decimals) {
+            return decimals;
+          };
+          letterOpts.gradualPlain = gradualPlain !== null;
+          letterOpts.gradualEpsilon = gradualEpsilon !== null;
+        }
         if (cfg.letter && typeof cfg.letter === "object") {
           for (var lk in cfg.letter) if (Object.prototype.hasOwnProperty.call(cfg.letter, lk)) letterOpts[lk] = cfg.letter[lk];
         }
@@ -13714,7 +13799,7 @@ var require_metanum_format = __commonJS({
           var text = engineText(core);
           if (!withMantissa && !gradualLetters) return text;
           var TAIL = /(\d[\d.,]*)([A-Z][a-z]*|ε)(-?)(\d[\d,]*)$/, tail = TAIL.exec(text);
-          if (tail === null || !(gradualLetters && regionOf(tail[2]) !== "scientific") && !(withMantissa && !withMantissa(tail[2]))) return text;
+          if (tail === null || !(gradualLetters && (regionOf(tail[2]) === "letters" || regionOf(tail[2]) === "names")) && !(withMantissa && !withMantissa(tail[2]))) return text;
           var before = letterOpts, way = direction, exact;
           letterOpts = Object.assign({}, letterOpts, EXACT_DIGITS);
           direction = "round";
@@ -13745,10 +13830,10 @@ var require_metanum_format = __commonJS({
           }, "gradualDecimals")
         };
         function tailText(letter, x, minus) {
-          var region = regionOf(letter), rule = region === "scientific" ? gradual : gradualLetters;
+          var region = regionOf(letter), rule = region === "scientific" ? gradual : region === "epsilon" ? gradualEpsilon : gradualLetters;
           var decimals = region === "scientific" ? sciDecimals : region === "letters" ? letterDecimals : region === "names" ? nameDecimals : epsilonDecimals;
           var places = /* @__PURE__ */ __name(function(n) {
-            return rule ? rule(String(Math.floor(n)).length, decimals) : decimals;
+            return rule ? rule(String(Math.floor(n)).length, decimals, region) : decimals;
           }, "places");
           if (withMantissa && !withMantissa(letter)) {
             var near = Math.round(x * 1e3) / 1e3, error = region === "names" || region === "epsilon" ? 3e-6 : Math.min(3e-6, 3e-11 + 1e-12 * x);
@@ -13824,7 +13909,8 @@ var require_metanum_format = __commonJS({
           if (notation === "beaf") return "{" + (Number.isInteger(val) ? String(val) : trimFixed(val, plainDecimals)) + "}";
           if (val < suffixCutoff) {
             if (Number.isInteger(val)) return grouped(val);
-            var fixed = trimFixed(val, plainDecimals);
+            var fixed = trimFixed(val, gradualPlain && val >= 1e3 ? gradualPlain(String(Math.floor(val)).length, plainDecimals, "plain") : plainDecimals);
+            if (gradualPlain && Number(fixed) >= 1e3 && Math.floor(Number(fixed)) > Math.floor(val)) fixed = trimFixed(Number(fixed), gradualPlain(String(Math.floor(Number(fixed))).length, plainDecimals, "plain"));
             if (val < suffixCutoff - 1 && direction !== "ceil" || Number(fixed) < suffixCutoff) return grouped(fixed);
             val = suffixCutoff;
           }
@@ -13850,9 +13936,9 @@ var require_metanum_format = __commonJS({
         __name(formatSuffix, "formatSuffix");
         function formatELevel(eVal) {
           if (notation === "beaf") {
-            if (eVal < 0) return "{10, " + turned(function() {
+            if (eVal < 0) return inverse("{10, " + turned(function() {
               return trimFixed(-eVal, sciDecimals);
-            }) + "}\u207B\xB9";
+            }) + "}");
             return "{10, " + trimFixed(eVal, sciDecimals) + "}";
           }
           if (withMantissa && Math.abs(eVal) < 1e9 && (eVal < 0 || notation !== "hypere" && notation !== "arrow") && !withMantissa("e")) {
@@ -13869,9 +13955,9 @@ var require_metanum_format = __commonJS({
               var rs = roundMantissa(mant, -expOut, sciDecimals);
               return rs.mant + "e" + grouped(rs.exp);
             }
-            return "1 / " + turned(function() {
+            return inverse(turned(function() {
               return formatELevel(pe);
-            });
+            }));
           }
           var suffixed = formatSuffix(eVal, null);
           if (suffixed !== null) return suffixed;
@@ -14108,6 +14194,10 @@ var require_metanum_format = __commonJS({
         }
         __name(beafLevels, "beafLevels");
         function formatTier1(core) {
+          return exponentStyle(writeTier1(core), "e", notation === "hypere");
+        }
+        __name(formatTier1, "formatTier1");
+        function writeTier1(core) {
           if (notation === "arrow" || notation === "beaf" || notation === "hypere") {
             var ft = finiteTop(core);
             if (ft) {
@@ -14149,12 +14239,15 @@ var require_metanum_format = __commonJS({
           }
           return text;
         }
-        __name(formatTier1, "formatTier1");
+        __name(writeTier1, "writeTier1");
         function format2(x) {
           var m = MetaNum2.fromValue_noAlloc(x);
           if (fullPrecision) return Codec.toCanonicalString(m);
           if (m.isNaN()) return "NaN";
-          if (notation === "letter") return letterFormat(m.toCore());
+          if (notation === "letter") {
+            var letterText = exponentStyle(letterFormat(m.toCore()), "e"), over = /^(-?)(.+)⁻¹$/.exec(letterText);
+            return over ? over[1] + inverse(over[2]) : letterText;
+          }
           if (m.isZero()) return "0";
           if (m.isInfinite()) return m.isNegative() ? "-Infinity" : "Infinity";
           if (m.isNegative() && rounding === "round") return "-" + formatPositive(m.neg());
@@ -14174,18 +14267,11 @@ var require_metanum_format = __commonJS({
           if (c.sign !== 2) return formatTier1(c);
           var whole = c.clone();
           whole.sign = 1;
-          return "1 / (" + turned(function() {
+          return inverse(turned(function() {
             return formatTier1(whole);
-          }) + ")";
+          }));
         }
         __name(formatPositive, "formatPositive");
-        function formatReciprocal(x) {
-          var text = format2(x), m;
-          if (reciprocal === "slash" && (m = /^(-?)(.+)⁻¹$/.exec(text))) return m[1] + "1 / " + (/^[\d.,]+$/.test(m[2]) ? m[2] : "(" + m[2] + ")");
-          if (reciprocal === "power" && (m = /^(-?)1 \/ (?:\((.+)\)|(.+))$/.exec(text))) return m[1] + (m[2] || m[3]) + "\u207B\xB9";
-          return text;
-        }
-        __name(formatReciprocal, "formatReciprocal");
         function orNaN(value, text) {
           if (!value.isZero() || /^[-+]?(?:0[\d,]*(?:\.0*)?|\.0+)(?:e[-+]?\d+)?$/i.test(text) && !/^[^e]*[1-9]/i.test(text)) return value;
           if (/^[[{]/.test(text)) {
@@ -14294,11 +14380,18 @@ var require_metanum_format = __commonJS({
           if (mode === "auto" || mode === "suffix") {
             var suffixed = readSuffixed(s);
             if (suffixed) return suffixed;
-            var count = mode === "auto" && /^(-?)(e+|F)(\d.*)$/.exec(s), inside = count ? readSuffixed(count[3]) : null;
+            var count = mode === "auto" && /^(-?)([eE]+|F)(\d.*)$/.exec(s), inside = count ? readSuffixed(count[3]) : null;
             if (inside) {
               if (count[2] === "F") inside = MetaNum2.TEN.tetrate(inside);
               else for (var es = count[2].length; es > 0; es--) inside = MetaNum2.TEN.pow(inside);
               return count[1] ? inside.neg() : inside;
+            }
+          }
+          if (inverseAround) {
+            var minus = s[0] === "-" ? 1 : 0, shown = s.slice(minus), head = inverseAround[0].trim(), tail = inverseAround[1].trim();
+            if (shown.length > head.length + tail.length && shown.slice(0, head.length) === head && shown.slice(shown.length - tail.length) === tail) {
+              var below = parse(shown.slice(head.length, shown.length - tail.length), parseOpts).rec();
+              if (!below.isNaN()) return minus ? below.neg() : below;
             }
           }
           if (Parse) {
@@ -14313,6 +14406,11 @@ var require_metanum_format = __commonJS({
               var recOld = parse(recM[2], parseOpts).rec();
               return recM[1] ? recOld.neg() : recOld;
             }
+          }
+          var minusPower = /^(-?)[eE]-([^\d-].*\d\.\d+)$/.exec(s);
+          if (minusPower && mode === "auto") {
+            var power = MetaNum2.TEN.pow(parse(minusPower[2], parseOpts)).rec();
+            return minusPower[1] ? power.neg() : power;
           }
           if (mode === "suffix") return orNaN(new MetaNum2(s), s);
           if (mode === "hypere" || mode === "auto" && /^-?E+[\d.]+#/.test(s)) {
@@ -14383,7 +14481,9 @@ var require_metanum_format = __commonJS({
         __name(parse, "parse");
         readSuffixes();
         return {
-          format: reciprocal === "auto" ? format2 : formatReciprocal,
+          format: exponentLetter === "e" ? format2 : function(x) {
+            return exponentStyle(format2(x), "E");
+          },
           parse,
           config: cfg
         };
@@ -14413,10 +14513,15 @@ var require_metanum_format = __commonJS({
       MetaNum2.parseNotation = function(text, parseOpts, config) {
         return formatterFor(config).parse(text, parseOpts);
       };
-      var legacyFormat = MetaNum2.prototype.format;
+      var legacyFormat = MetaNum2.prototype.format, engineOptions = letterEngine() && letterEngine().FORMAT_OPTIONS;
+      if (engineOptions && engineOptions.exponentLetter === void 0) {
+        engineOptions.exponentLetter = "e";
+        engineOptions.gradualPlain = engineOptions.gradualEpsilon = true;
+        engineOptions.epsilonDecimalPlaces = 3;
+      }
       MetaNum2.prototype.format = function(arg, small) {
         if (arg !== null && typeof arg === "object") return formatterFor(arg).format(this);
-        return legacyFormat.call(this, arg, small);
+        return exponentStyle(legacyFormat.call(this, arg, small), engineOptions ? engineOptions.exponentLetter : "e");
       };
       var api = {
         createFormatter: createFormatter2,

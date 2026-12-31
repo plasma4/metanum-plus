@@ -129,7 +129,7 @@ check("values above tetration are shown at their own level", () => {
   // ordinal levels have no arrow / BEAF spelling: letter notation, not an invented array
   const exp3 = MetaNum.from(10).expande(3);
   assert.strictEqual(MetaNum.format(exp3, { notation: "arrow" }), MetaNum.format(exp3, { notation: "letter" }));
-  assert.strictEqual(MetaNum.format(MetaNum.from("G5").rec()), "1 / (1.000G5)");
+  assert.strictEqual(MetaNum.format(MetaNum.from("G5").rec()), "1/1.000G5");
   assert.strictEqual(MetaNum.format(g7neg()), "-1.000G7");
   function g7neg() { return MetaNum.from(10).arrow(3)(7).neg(); }
 });
@@ -142,6 +142,7 @@ check("parseNotation reads what the formatter writes", () => {
   assert.ok(MetaNum.parseNotation("G7.000").eq(MetaNum.from(10).arrow(3)(7)));
   assert.ok(MetaNum.parseNotation("10{30}5").eq(MetaNum.from(10).arrow(30)(5)));
   assert.ok(MetaNum.parseNotation("{10, 5, 30}").eq(MetaNum.from(10).arrow(30)(5)));
+  assert.ok(MetaNum.parseNotation("1/1.000G5").eq(MetaNum.from("G5").rec()));
   assert.ok(MetaNum.parseNotation("1 / (1.000G5)").eq(MetaNum.from("G5").rec()));
   assert.ok(MetaNum.parseNotation("-1 / (1.000G5)").eq(MetaNum.from("G5").rec().neg()));
   assert.ok(MetaNum.parseNotation("1.000e-500").eq(MetaNum.from(10).pow(-500)));

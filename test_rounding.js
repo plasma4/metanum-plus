@@ -48,8 +48,8 @@ const letters = M.createFormatter({ notation: "letter" }), own = M.createFormatt
   if (p[0] !== "9.99996e35") is("just below " + p[1], own.format(M(p[0])), own.format(M(p[1])));
 });
 // 4. Every letter's count goes scientific at 10^9
-["F", "G", "Aa", "ε"].forEach(function (l) { is(l + "2e9", letters.format(M(l + "2000000000")), l + "2.000E9"); });
-[["expande", "Ab"], ["aperioexpande", "Ba"]].forEach(function (p) { is(p[0], letters.format(M(10)[p[0]](2e9)), p[1] + "2.000E9"); });
+["F", "G", "Aa", "ε"].forEach(function (l) { is(l + "2e9", letters.format(M(l + "2000000000")), l + "2.000e9"); });
+[["expande", "Ab"], ["aperioexpande", "Ba"]].forEach(function (p) { is(p[0], letters.format(M(10)[p[0]](2e9)), p[1] + "2.000e9"); });
 // 5. Exact numbers never move, and a rounding error of the last bit is not a reason to
 [0.3, 1.1, 1.2, 1234, 4.35, 999999, 1e6, 123456000, "2e20", "3e100", "7e1000", "1.5e50", "1.5F5", "2ε12"].forEach(function (x) {
   const text = make({}).map((f) => f.format(M(x))); check(x + " exact: " + text, text[0] === text[1] && text[1] === text[2]);
@@ -59,16 +59,16 @@ is("1.1999999999999997 rounded down", make({})[0].format(1.1999999999999997), "1
 // 6. The usual pair: what you have rounded down, what it costs rounded up
 const have = M.createFormatter({ rounding: "floor", precision: 2 }), cost = M.createFormatter({ rounding: "ceil", precision: 2 });
 is("have", have.format(999999), "999.99K"); is("cost", cost.format(1000001), "1.01M"); is("debt, floor", have.format(-1.231), "-1.24");
-is("1 in 3, floor", have.format(M("F9").rec()), "1 / (1.00F9)");
+is("1 in 3, floor", have.format(M("F9").rec()), "1/1.00F9");
 // 6b. gradualDecimals: one decimal fewer per digit of the exponent past the fourth
 {
   const big = ["1.4e1000", "1.6e1000", "9.9996e9999", "1.56789e12345", "1.56789e-12345", "1.56789e123456", "1.56789e1234567"].map((t) => M(t));
-  is("gradual, x.format()", big.map((x) => x.format()).join(" "), "1.400E1,000 1.600E1,000 1.00E10,000 1.57E12,345 1.57E-12,345 1.6E123,456 1E1,234,567");
+  is("gradual, x.format()", big.map((x) => x.format()).join(" "), "1.400e1,000 1.600e1,000 1.00e10,000 1.57e12,345 1.57e-12,345 1.6e123,456 1e1,234,567");
   is("gradual, createFormatter", big.map((x) => M.createFormatter().format(x)).join(" "), "1.400e1,000 1.600e1,000 1.00e10,000 1.57e12,345 1.57e-12,345 1.6e123,456 2e1,234,567");
   is("gradual, floor", big.map((x) => M.createFormatter({ rounding: "floor" }).format(x)).join(" "), "1.400e1,000 1.600e1,000 9.999e9,999 1.56e12,345 1.56e-12,345 1.5e123,456 1e1,234,567");
   const all = M.createFormatter({ gradualDecimals: false });
   is("all decimals kept", all.format(big[6]), "1.568e1,234,567");
-  is("all decimals kept, letters", M.createFormatter({ gradualDecimals: false, notation: "letter" }).format(big[6]), "1.568E1,234,567");
+  is("all decimals kept, letters", M.createFormatter({ gradualDecimals: false, notation: "letter" }).format(big[6]), "1.568e1,234,567");
 }
 
 // 7. significantDigits
@@ -77,10 +77,10 @@ const four = M.createFormatter({ significantDigits: 4 });
   .forEach(function (p) { is("4 digits of " + p[0], four.format(M(p[0])), p[1]); });
 // 8. Options: old names, misspelled values, and nothing left behind in the shared settings
 const F = require("./format-metanum.js").FORMAT_OPTIONS, before = JSON.stringify(F);
-F.sciSignificantDigits = 1; is("old option name", M(1.2345e20).format(), "1.2E20"); F.sciDecimalPlaces = 3; is("old name reads", F.sciSignificantDigits, 3);
+F.sciSignificantDigits = 1; is("old option name", M(1.2345e20).format(), "1.2e20"); F.sciDecimalPlaces = 3; is("old name reads", F.sciSignificantDigits, 3);
 for (const bad of [{ rounding: "flor" }, { layers: "omega" }]) { let threw = false; try { M.createFormatter(bad); } catch (e) { threw = true; } check(JSON.stringify(bad) + " is an error", threw); }
 is("shared settings", JSON.stringify(F), before);
-is("x.format() still cuts whole numbers", M(1234.9).format() + " " + M(1234.9).format({ notation: "letter" }), "1,234 1,235");
+is("x.format() still cuts whole numbers", M(123456.9).format() + " " + M(123456.9).format({ notation: "letter" }), "123,456 123,457");
 
 console.log("ROUNDING | checks=" + checks + " failed=" + failed);
 process.exit(failed ? 1 : 0);

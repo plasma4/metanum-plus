@@ -38,6 +38,8 @@ const FORMAT_OPTIONS = {
   sciDecimalPlaces: 3,          //0~9
   sciDecimalThreshold: 4,       //0~15
   gradualDecimals: true,        //true, false, or a function (digits of β, sciDecimalPlaces) => decimals of α
+  gradualPlain: false,          //true/false: 1,234.57, 12,345.7, 123,457 instead of no decimals from 10^decimalThreshold on (MetaNum+: true)
+  gradualEpsilon: false,        //true/false: gradualDecimals in front of ε as well (MetaNum+: true)
   singleLetterDigits: 3,        //0~9
   repeatLetterThreshold: 3,     //2~9
   multiLetterDigits: 3,         //0~9
@@ -123,10 +125,26 @@ function regularFormat(num, precision) {
 // A number below 10^sciThreshold. Rounding can take it over a limit, and then it reads as the numbers there do:
 // 999.9996 is "1,000" and not "1,000.000", 999,999,999.9 is "1.000E9".
 function plainText(n, more) {
+    if (FORMAT_OPTIONS.gradualPlain && FORMAT_OPTIONS.gradualDecimals && FORMAT_OPTIONS.decimalThreshold > 0 && n % 1) {
+        let size = String(Math.floor(n)).length, first = Math.max(3, FORMAT_OPTIONS.decimalThreshold)
+        for (let digits = size; digits > first && digits <= FORMAT_OPTIONS.sciThreshold; digits++) {
+            let places = gradualPlaces(digits, FORMAT_OPTIONS.decimalPlaces | 0, first, "plain")
+            if (places <= 0 && digits === size) break
+            if (digits > size) return regularFormat(Math.pow(10, size), Math.max(0, places))       // 9,999.996 is 10,000.0
+            let shown = regularFormat(n, places)
+            if (Number(shown.replace(/,/g, "")) < Math.pow(10, digits)) return shown
+        }
+    }
     let whole = FORMAT_OPTIONS.decimalThreshold > 0 ? Math.pow(10, Math.max(3, FORMAT_OPTIONS.decimalThreshold)) : Infinity
     let text = regularFormat(n, n >= whole ? 0 : FORMAT_OPTIONS.decimalPlaces + more), shown = Number(text.replace(/,/g, ""))
     if (shown >= Math.pow(10, Math.max(3, FORMAT_OPTIONS.sciThreshold))) return formatR0Arg(shown, 3)
     return n < whole && shown >= whole ? regularFormat(shown, 0) : text
+}
+
+// `places` less one per digit past `from`, or by the function in gradualDecimals (which is told the kind of number)
+function gradualPlaces(digits, places, from, kind) {
+    if (typeof FORMAT_OPTIONS.gradualDecimals === "function") return FORMAT_OPTIONS.gradualDecimals(digits, places, kind)
+    return FORMAT_OPTIONS.gradualDecimals && digits > from ? Math.max(0, places - (digits - from)) : places
 }
 
 // ─── MetaNum-Specific Polarize ───────────────────────────────────
@@ -716,8 +734,9 @@ function ordinalText(r0, finiteRows, ordinalRows, precision) {
     }
     let top = rows[0], rest = rows.slice(1), most = Math.max(2, FORMAT_OPTIONS.multiLetterRepeatThreshold)
     let plain = r0.length === 1 && finiteRows.length === 0
-    // (names of more than ten letters are past what letterName can count)
-    if (rest.length === 0 && plain && top.n === 1 && top.A.length <= 10) return null
+    // (10{ω^n}10 has a form of its own below; any other level that is too long for letters does not)
+    let power = top.A[top.A.length - 1] === 1 && top.A.slice(0, -1).every(function (c) { return c === 0 })
+    if (rest.length === 0 && plain && top.n === 1 && top.A.length <= 10 && (power || levelHasLetter(top.A))) return null
     if (!levelHasLetter(top.A)) {
         if (top.A.length <= Math.max(2, FORMAT_OPTIONS.multiLetterLimit | 0)) return pastAlphabet(top.A, rows, r0, finiteRows, precision)
         // Too long for letters: "!" adds one ω^ to the level, so 10{ω^x}10 is "!" and 10{x}10
@@ -873,7 +892,7 @@ function formatCore(num, precision=3, small=false) {
                 var recipStr = flipped(function () { return format(recipFmt, precision, small) })
                 var magStr = recipStr
                 // leading run of E letters (e.g. "EE1.000E1,000"): strip one E
-                var eRun = recipStr.match(/^(E+)(.*)$/)
+                var eRun = recipStr.match(/^(E+(?![a-z]))(.*)$/)      // not the E of the name Ee
                 var rm = recipStr.match(/^(\d(?:\.\d+)?)([A-Z])((?:\d[\d,]*)?)$/)
                 if (eRun && !rm) {
                     var restStr = eRun[2]
@@ -999,7 +1018,9 @@ function formatCore(num, precision=3, small=false) {
 function epsilonText(num) {
     let at = ordinalPosition(num), alpha = Math.max(1, at.index), beta = at.layer
     while (alpha >= 10) { alpha = Math.log10(alpha); beta++ }
-    return regularFormat(alpha, FORMAT_OPTIONS.epsilonDecimalPlaces | 0) + "ε" + commaFormat(beta)
+    let places = FORMAT_OPTIONS.epsilonDecimalPlaces | 0
+    if (FORMAT_OPTIONS.gradualEpsilon) places = gradualPlaces(String(beta).length, places, FORMAT_OPTIONS.sciDecimalThreshold | 0, "epsilon")
+    return regularFormat(alpha, places) + "ε" + commaFormat(beta)
 }
 
 // ─── Format with Layer (symbol notation) ─────────────────────────
