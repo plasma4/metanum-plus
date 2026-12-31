@@ -61,7 +61,7 @@ const bands = MetaNum.createBandScorer();
 for (const options of [HH, FGH, { ...HH, hierarchyForm: 'functions' }, { ...HH, hierarchyForm: 'one' }, { ...FGH, hierarchyForm: 'one' }, { ...HH, hierarchyFraction: false }]) {
   const f = MetaNum.createFormatter(options);
   let last = 0;
-  for (let score = 0.5; score < 100; score += 3.07) {
+  for (let score = 0.5; score < bands.maxScore; score += 3.07) {
     const v = bands.fromScore(score), text = f.format(v), back = bands.score(f.parse(text));
     // (hardy() has a flat piece just below 10{ω}10, at score 40)
     check(JSON.stringify(options) + ' at ' + score.toFixed(2) + ' reads back', Math.abs(back - score) < (options.hierarchyFraction === false || Math.abs(score - 39.7) < 0.4 ? 0.7 : 0.05), text + ' -> ' + back);

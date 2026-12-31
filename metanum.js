@@ -9030,6 +9030,31 @@
     return Q._applyExpansionTruncation(Q._applyOrdinalRows(anchor, cf, 1));
   };
 
+  // The x with 10{level}x = v as a number, read off the stored counts, or null where they do not tell (a layer, ω-rows,
+  // a level of `level` or more). By 10{k}(x+1) = 10{k-1}(10{k}x) the c uses of 10{k-1} in v add c to x, and what they
+  // are used on is a smaller question of the same kind. This is the inverse of arrow() without a search.
+  Q._hyperArgument = function (v, level) {
+    var r0 = v.array[0], rows = v.array;
+    if (v.sign !== 1 || v.layer !== 0 || !(level >= 1) || r0.length > level) return null;
+    for (var i = 1; i < rows.length; i++) if (rows[i].length !== 2 || rows[i][1] >= level) return null;
+    var x = Math.log10(r0[0]), k = 1; // 10{k}x is v up to level k
+    for (i = 1; i < r0.length; i++) if (k < level) { k++; x = r0[i] + (x >= 1 ? 1 + plainHyperArgument(x, k) : x); }
+    for (i = 1; i < rows.length; i++) {
+      x = hyperArgumentUp(x, k, rows[i][1]);
+      k = rows[i][1] + 1;
+      x = rows[i][0] + (x >= 1 ? 1 + plainHyperArgument(x, k) : x);
+    }
+    return hyperArgumentUp(x, k, level);
+  };
+  // 10{k}x = 10{level}(result). It soon comes to 1, and 10{k}1 is 10 at every level.
+  function hyperArgumentUp(x, k, level) {
+    while (k < level && x > 1) x = 1 + plainHyperArgument(x, ++k);
+    return x;
+  }
+  function plainHyperArgument(b, level) { // for a number b >= 1
+    return b < 10 ? Math.log10(b) : hyperArgumentUp(Math.log10(b), 1, level);
+  }
+
   // ==================== Hardy Hierarchy ====================
   // H_α(n) by transfinite recursion: H_0(n)=n, H_{α+1}(n)=H_α(n+1),
   // H_λ(n)=H_{λ[n]}(n), where λ[n] hits the lowest limit term
@@ -9038,6 +9063,15 @@
   // Beyond the exact-iteration bound (j ≥ 2) an ω^j·c segment collapses into
   // the hyperoperation engine (F_j = H^{ω^j}):  H_{β+ω^j·c}(n) ≈ H_β(2{c}^j).
   var HARDY_EXACT_BOUND = 50;
+  // x > 0 and x = 0, without a comparison where x is a plain number
+  function hardyPositive(x) {
+    if (x.layer !== 0 || x.array.length !== 1 || x.array[0].length !== 1 || x.sign !== 1) return x.gt(MetaNum.ZERO);
+    return x.array[0][0] > 0;
+  }
+  function hardyZero(x) {
+    if (x.layer !== 0 || x.array.length !== 1 || x.array[0].length !== 1 || x.sign !== 1) return x.eq(MetaNum.ZERO);
+    return x.array[0][0] === 0;
+  }
   // H_α(n) — ITERATIVE (the original tail recursion grew hundreds of frames
   // deep for inputs like hardy(1e10+20) where n1≈40 makes every ω^j segment
   // take the exact branch: Maximum call stack size exceeded).
@@ -9063,16 +9097,16 @@
       return isFinite(nv) && nv === Math.floor(nv) && Math.abs(nv) <= HARDY_EXACT_BOUND;
     }
     while (--guard2 >= 0) {
-      while (c.length > 0 && c[c.length - 1].eq(MetaNum.ZERO)) c.pop();
+      while (c.length > 0 && hardyZero(c[c.length - 1])) c.pop();
       if (c.length === 0) return n;                        // H_0(n) = n
       if (c.length === 1) return n.add(c[0]);              // H_c(n) = n + c
-      if (c[0].gt(MetaNum.ZERO)) {                         // successor strip
+      if (hardyPositive(c[0])) {                           // successor strip
         n = n.add(c[0]);
         c[0] = MetaNum.ZERO.clone();
         continue;
       }
       var j = 1;
-      while (j < c.length && !c[j].gt(MetaNum.ZERO)) j++;
+      while (j < c.length && !hardyPositive(c[j])) j++;
       if (j === 1) {                                       // ω-segment closed form
         // H_{β + ω·c1}(n) = H_β(n · 2^{c1}) — evaluate with the OLD c1
         var nWf = n.mul(new MetaNum(2).pow(c[1]));
@@ -9114,7 +9148,14 @@
       }
       if (c[j].gt(HARDY_EXACT_BOUND)) {                    // engine collapse
         // H_{β + ω^j·c}(n) ≈ H_β(2{c}j) — evaluate with the OLD c[j]
-        var nCol = new MetaNum(2).arrow(j)(c[j]);
+        var nCol, r0c = c[j].array[0];
+        if (j >= 3 && j < MetaNum.maxCols && c[j].sign === 1 && c[j].layer === 0 && c[j].array.length === 1 && r0c.length >= 3 && r0c.length <= j + 1) {
+          // on a value that already has counts of lower levels, 2{j} is one more count, as in diagonalChain
+          nCol = c[j].clone();
+          while (nCol.array[0].length <= j) nCol.array[0].push(0);
+          nCol.array[0][j]++;
+          nCol.normalize();
+        } else nCol = new MetaNum(2).arrow(j)(c[j]);
         var beta2 = [MetaNum.ZERO.clone()];
         for (var k2 = 0; k2 < j; k2++) beta2.push(MetaNum.ZERO.clone());
         for (var k3 = j + 1; k3 < c.length; k3++) beta2.push(c[k3]);
@@ -9138,8 +9179,18 @@
   // every later comparison/collapse is meaningless (hardy(1e10+11) collapsed to
   // [[1],[2,20]]), so the value is taken from the engine instead:
   // 10{k-1}(n+1) is exactly the lower bound the exact expansion stays above.
+  var omegaPowers = {}, omegaPowersFor = ''; // kept for whole n1 up to 20: H_{ω^10}(10) is under every hardy(n ≥ 1e10)
   Q._hardyOmegaPower = function (n1) {
     var n1Num = (n1.layer === 0 && n1.array.length === 1 && n1.array[0].length === 1) ? n1.toNumber() : Infinity;
+    if (n1Num <= 20 && n1Num >= 2 && n1Num === Math.floor(n1Num)) {
+      var limits = MetaNum.maxCols + ',' + MetaNum.maxRows + ',' + MetaNum.maxOps;
+      if (omegaPowersFor !== limits) { omegaPowers = {}; omegaPowersFor = limits; }
+      if (!omegaPowers[n1Num]) omegaPowers[n1Num] = Q._hardyOmegaPowerOf(n1, n1Num);
+      return omegaPowers[n1Num].clone();
+    }
+    return Q._hardyOmegaPowerOf(n1, n1Num);
+  };
+  Q._hardyOmegaPowerOf = function (n1, n1Num) {
     if (isFinite(n1Num) && n1Num >= 2) {
       var kFit = Math.floor(n1Num);
       if (kFit <= MetaNum.maxCols + 1) {
@@ -9166,6 +9217,11 @@
   // excluded (10^^k has the same shape but v ≥ 1e10), so "1e100000" keeps the
   // ordinary digit path — the old guard pushed it into the tower branch.
   Q._hardyDigitsOfPowForm = function (r0) {
+    var parts = Q._hardyDigitParts(r0);
+    return parts === null ? null : parts[0] + '0'.repeat(parts[1]);
+  };
+  // The same as [first digits, number of zeros behind them]: 1e100000 has 100,000 of them.
+  Q._hardyDigitParts = function (r0) {
     if (!r0 || r0.length !== 2 || r0[1] !== 1 || !isFinite(r0[0])) return null;
     if (r0[0] >= 1e10) return null;                  // power tower → slog branch
     var exN = Math.floor(r0[0]);
@@ -9182,7 +9238,7 @@
     var digN = String(mantN).replace('.', '');
     var zeroN = exN - (digN.length - 1);
     if (zeroN < 0) return null;
-    return digN + '0'.repeat(zeroN);
+    return [digN, zeroN];
   };
 
   // r0 of the definitional from-below base H_{ω^10}(10) = 10{9}(11…21) — the
@@ -9362,7 +9418,7 @@
     // that mantissa/exponent pair when the double itself is unavailable
     // (hardy("1.8e308") — beyond Number.MAX_VALUE).
     var hStr = (rawNum === null && n.layer === 0 && n.array.length === 1)
-      ? Q._hardyDigitsOfPowForm(n.array[0]) : null;
+      ? Q._hardyDigitParts(n.array[0]) : null;
     if (!isFinite(num)) {
       if (n.layer === 0 && n.array.length === 1) {
         // v2.0.2: a PLAIN number that merely exceeds the double range (hardy
@@ -9453,11 +9509,17 @@
         return n.clone().normalize();
       }
     }
-    return Q._hardyDigits((hStr !== null) ? hStr : String(num), num);
+    return hStr !== null ? Q._hardyDigits(hStr[0], num, hStr[1]) : Q._hardyDigits(String(num), num, 0);
   };
 
-  // H_α(10) for the ordinal α that the decimal digits s spell (num: the same as a double)
-  Q._hardyDigits = function (s, num) {
+  // H_α(10) for the ordinal α that the decimal digits s and the zeros behind them spell (num: the same as a double)
+  Q._hardyDigits = function (s, num, zeros) {
+    if (zeros > 320) { // the rest is past the double range too: go on without writing the zeros out
+      var rest = s.slice(1).replace(/^0+/, '');
+      return Q._hardyLeading(s.length + zeros - 1, s.charCodeAt(0) - 48,
+        rest === '' ? MetaNum.TEN.clone() : Q._hardyDigits(rest, Infinity, zeros));
+    }
+    if (zeros > 0) s += '0'.repeat(zeros);
     // > 1e20 arrives in scientific notation ('1e+21') — expand to the exact
     // decimal digits so the digit-reading stays monotone (issues.md v2.1:
     // hardy must support > 1e15 inputs)
@@ -9502,7 +9564,7 @@
         // mantissas like hardy("1e309") kept working because their rest is 0).
         // Go on with the digits themselves: through a MetaNum they would come
         // back rounded, with new low digits at every step.
-        n1 = Q._hardyDigits(restStr.replace(/^0+/, ""), Infinity);
+        n1 = Q._hardyDigits(restStr.replace(/^0+/, ""), Infinity, 0);
       }
       return Q._hardyLeading(kExp, dk, n1);
     }
@@ -9521,7 +9583,15 @@
   // 输入为 CNF 系数数组、固定基本列索引 n = 10 与预算。
   // 内部复用 _hyperopFromOrdinalRaw 取得 arrow 镜像，只读取行形状，不修改 arrow 行为。
   // 在 expansion truncation 之前，把 arrow 计数（n-2）转换为 Hardy 计数（n-1）。
+  var mirrorRows = new Map(), mirrorRowsFor = ''; // the last ones, each as [rows]
   Q._hardySuccessorMirrorRows = function (ordCoeffs, n, budget) {
+    var limits = MetaNum.maxCols + ',' + MetaNum.maxRows + ',' + MetaNum.maxOps, key = ordCoeffs.join();
+    if (mirrorRowsFor !== limits || mirrorRows.size >= 200) { mirrorRows.clear(); mirrorRowsFor = limits; }
+    var kept = mirrorRows.get(key);
+    if (!kept) mirrorRows.set(key, kept = Q._hardySuccessorMirrorRowsOf(ordCoeffs));
+    return kept; // read only
+  };
+  Q._hardySuccessorMirrorRowsOf = function (ordCoeffs) {
     var mir = Q._hyperopFromOrdinalRaw(MetaNum.TEN.clone(), MetaNum.TEN.clone(), ordCoeffs);
     var rows = [];
     for (var ri = 1; ri < mir.array.length; ri++) {

@@ -357,6 +357,7 @@
       if (t.kind === 'beyond' || t.kind === 'omega' || (t.kind === 'finite' && t.level > k)) r = v; // a higher level: H(v) = v
       else if (t.kind === 'finite' && t.level === k) r = peel(v, k);
       else if (v.lte(1)) r = v.toNumber() - 1;
+      else if (b === 10 && M._hyperArgument && v.gte(10) && M._hyperArgument(v, k) !== null) r = M._hyperArgument(v, k);
       else {
         let hi = 1;
         while (hi < TWO53 && arrow(k, hi).lt(v)) hi *= 2;
@@ -365,6 +366,7 @@
         r = hi;
       }
       if (r instanceof M) { const s = small(r); if (s !== null) r = s; }
+      if (hMemo.size > 5000) hMemo.clear();
       hMemo.set(key, r);
       return r;
     }
@@ -414,6 +416,7 @@
         const Z = fixedBelow(t.arg, t.lam);
         r = Z ? stepN(L, gTerm(Z), diff(t.arg, Z)) : stepN(L, base(L), g(t.arg));
       }
+      if (gMemo.size > 5000) gMemo.clear();
       gMemo.set(k, r);
       return r;
     }
@@ -438,8 +441,28 @@
       return y;
     }
     // one literal step S_L (levels 1…EXACT_LEVELS)
+    const sMemo = new Map();
     function step1(L, E) {
       if (L === 0) return E.mul(b);
+      // from 10^10^10^10^… on, each round is one more power of 10 and nothing else
+      if (L === 1 && b === 10 && E.layer === 0 && (E.array.length > 1 || E.array[0].length > 2 || E.array[0][1] >= 5)) {
+        const t = top(E);
+        return t.kind === 'finite' && t.level > 1 && E.array[0][1] === 0 && E.array[0][0] < TWO53 ? stepOf(L, E) : applyPowers(E, b - 1);
+      }
+      return stepOf(L, E);
+    }
+    function applyPowers(E, n) { // 10^10^…^E
+      const t = top(E);
+      if (t.kind !== 'finite' || t.level > 1) return E;
+      return applyLevel(E, 1, n);
+    }
+    function stepOf(L, E) {
+      const key = L + '|' + vkey(E);
+      let r = sMemo.get(key);
+      if (!r) { r = stepFull(L, E); if (sMemo.size > 3000) sMemo.clear(); sMemo.set(key, r); }
+      return r;
+    }
+    function stepFull(L, E) {
       // y_0 = E+1, y_{k+1} = S_{L−1}^{N_k}(E) with N_k = y_k − E. The differences are tracked directly
       // (N_0 = 1, and for L−1 = 0: N_{k+1} = E·(b^{N_k} − 1)) because E+1 and b·E are often
       // indistinguishable from E at MetaNum's precision.
@@ -561,6 +584,7 @@
       if (!trace && ordMemo.has(mkey)) return ordMemo.get(mkey);
       const cuts0 = cuts;
       const res = maxOrdBody(v, depth, maxTerms, trace);
+      if (ordMemo.size > 5000) ordMemo.clear();
       if (!trace && cuts === cuts0) ordMemo.set(mkey, res);
       return res;
     }

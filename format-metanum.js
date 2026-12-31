@@ -1183,8 +1183,14 @@ function formatR0Arg(value, precision) {
 }
 
 // ─── Gamma-Arg Recovery ─────────────────────────────────────────
-// Recover the real argument x with 10{level}x = v (the Γ-canonical argument of v at letter `level`) by bisection on the engine's smooth arrow curve.
+// Recover the real argument x with 10{level}x = v (the Γ-canonical argument of v at letter `level`): read off the stored counts, or by
+// bisection on the engine's smooth arrow curve.
 function gammaArgOf(v, level, iters) {
+    let direct = (MetaNum.Core || MetaNum)._hyperArgument
+    if (direct && v.gte(10)) {
+        let x = direct(v, level)
+        if (x !== null) return x
+    }
     if (iters === undefined) iters = 60
     let G = function (x) { return MetaNum(10).arrow(level)(x) }
     // v must sit inside [Γ(1), Γ(HUGE)]: find integer hi with Γ(hi) >= v

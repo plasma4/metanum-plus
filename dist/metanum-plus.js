@@ -1047,6 +1047,11 @@ var MetaNum = (() => {
       }
       __name(formatR0Arg, "formatR0Arg");
       function gammaArgOf(v, level, iters) {
+        let direct = (MetaNum.Core || MetaNum)._hyperArgument;
+        if (direct && v.gte(10)) {
+          let x = direct(v, level);
+          if (x !== null) return x;
+        }
         if (iters === void 0) iters = 60;
         let G = /* @__PURE__ */ __name(function(x) {
           return MetaNum(10).arrow(level)(x);
@@ -9801,7 +9806,42 @@ var MetaNum = (() => {
           for (var j = 0; j < (hugeArgs || []).length; j++) anchor = anchor.max(hugeArgs[j]);
           return Q._applyExpansionTruncation(Q._applyOrdinalRows(anchor, cf, 1));
         };
+        Q._hyperArgument = function(v, level) {
+          var r0 = v.array[0], rows = v.array;
+          if (v.sign !== 1 || v.layer !== 0 || !(level >= 1) || r0.length > level) return null;
+          for (var i = 1; i < rows.length; i++) if (rows[i].length !== 2 || rows[i][1] >= level) return null;
+          var x = Math.log10(r0[0]), k = 1;
+          for (i = 1; i < r0.length; i++) if (k < level) {
+            k++;
+            x = r0[i] + (x >= 1 ? 1 + plainHyperArgument(x, k) : x);
+          }
+          for (i = 1; i < rows.length; i++) {
+            x = hyperArgumentUp(x, k, rows[i][1]);
+            k = rows[i][1] + 1;
+            x = rows[i][0] + (x >= 1 ? 1 + plainHyperArgument(x, k) : x);
+          }
+          return hyperArgumentUp(x, k, level);
+        };
+        function hyperArgumentUp(x, k, level) {
+          while (k < level && x > 1) x = 1 + plainHyperArgument(x, ++k);
+          return x;
+        }
+        __name(hyperArgumentUp, "hyperArgumentUp");
+        function plainHyperArgument(b, level) {
+          return b < 10 ? Math.log10(b) : hyperArgumentUp(Math.log10(b), 1, level);
+        }
+        __name(plainHyperArgument, "plainHyperArgument");
         var HARDY_EXACT_BOUND = 50;
+        function hardyPositive(x) {
+          if (x.layer !== 0 || x.array.length !== 1 || x.array[0].length !== 1 || x.sign !== 1) return x.gt(MetaNum.ZERO);
+          return x.array[0][0] > 0;
+        }
+        __name(hardyPositive, "hardyPositive");
+        function hardyZero(x) {
+          if (x.layer !== 0 || x.array.length !== 1 || x.array[0].length !== 1 || x.sign !== 1) return x.eq(MetaNum.ZERO);
+          return x.array[0][0] === 0;
+        }
+        __name(hardyZero, "hardyZero");
         Q._hardyH = function(coeffs, nArg) {
           _skipCanon++;
           try {
@@ -9819,16 +9859,16 @@ var MetaNum = (() => {
             var n = MN(nArg);
             var guard2 = 2e5;
             while (--guard2 >= 0) {
-              while (c.length > 0 && c[c.length - 1].eq(MetaNum.ZERO)) c.pop();
+              while (c.length > 0 && hardyZero(c[c.length - 1])) c.pop();
               if (c.length === 0) return n;
               if (c.length === 1) return n.add(c[0]);
-              if (c[0].gt(MetaNum.ZERO)) {
+              if (hardyPositive(c[0])) {
                 n = n.add(c[0]);
                 c[0] = MetaNum.ZERO.clone();
                 continue;
               }
               var j = 1;
-              while (j < c.length && !c[j].gt(MetaNum.ZERO)) j++;
+              while (j < c.length && !hardyPositive(c[j])) j++;
               if (j === 1) {
                 var nWf = n.mul(new MetaNum(2).pow(c[1]));
                 var beta = [MetaNum.ZERO.clone(), MetaNum.ZERO.clone()];
@@ -9861,7 +9901,13 @@ var MetaNum = (() => {
                 }
               }
               if (c[j].gt(HARDY_EXACT_BOUND)) {
-                var nCol = new MetaNum(2).arrow(j)(c[j]);
+                var nCol, r0c = c[j].array[0];
+                if (j >= 3 && j < MetaNum.maxCols && c[j].sign === 1 && c[j].layer === 0 && c[j].array.length === 1 && r0c.length >= 3 && r0c.length <= j + 1) {
+                  nCol = c[j].clone();
+                  while (nCol.array[0].length <= j) nCol.array[0].push(0);
+                  nCol.array[0][j]++;
+                  nCol.normalize();
+                } else nCol = new MetaNum(2).arrow(j)(c[j]);
                 var beta2 = [MetaNum.ZERO.clone()];
                 for (var k2 = 0; k2 < j; k2++) beta2.push(MetaNum.ZERO.clone());
                 for (var k3 = j + 1; k3 < c.length; k3++) beta2.push(c[k3]);
@@ -9877,8 +9923,21 @@ var MetaNum = (() => {
             _skipCanon--;
           }
         };
+        var omegaPowers = {}, omegaPowersFor = "";
         Q._hardyOmegaPower = function(n1) {
           var n1Num = n1.layer === 0 && n1.array.length === 1 && n1.array[0].length === 1 ? n1.toNumber() : Infinity;
+          if (n1Num <= 20 && n1Num >= 2 && n1Num === Math.floor(n1Num)) {
+            var limits = MetaNum.maxCols + "," + MetaNum.maxRows + "," + MetaNum.maxOps;
+            if (omegaPowersFor !== limits) {
+              omegaPowers = {};
+              omegaPowersFor = limits;
+            }
+            if (!omegaPowers[n1Num]) omegaPowers[n1Num] = Q._hardyOmegaPowerOf(n1, n1Num);
+            return omegaPowers[n1Num].clone();
+          }
+          return Q._hardyOmegaPowerOf(n1, n1Num);
+        };
+        Q._hardyOmegaPowerOf = function(n1, n1Num) {
           if (isFinite(n1Num) && n1Num >= 2) {
             var kFit = Math.floor(n1Num);
             if (kFit <= MetaNum.maxCols + 1) {
@@ -9892,6 +9951,10 @@ var MetaNum = (() => {
           return Q._applyOrdinalRows(n1, [0, 1], 1);
         };
         Q._hardyDigitsOfPowForm = function(r0) {
+          var parts = Q._hardyDigitParts(r0);
+          return parts === null ? null : parts[0] + "0".repeat(parts[1]);
+        };
+        Q._hardyDigitParts = function(r0) {
           if (!r0 || r0.length !== 2 || r0[1] !== 1 || !isFinite(r0[0])) return null;
           if (r0[0] >= 1e10) return null;
           var exN = Math.floor(r0[0]);
@@ -9906,7 +9969,7 @@ var MetaNum = (() => {
           var digN = String(mantN).replace(".", "");
           var zeroN = exN - (digN.length - 1);
           if (zeroN < 0) return null;
-          return digN + "0".repeat(zeroN);
+          return [digN, zeroN];
         };
         Q._hardyBaseR0 = function() {
           return Q._hardyOmegaPower(MetaNum.TEN.clone()).array[0].slice();
@@ -10029,7 +10092,7 @@ var MetaNum = (() => {
             throw Error(metaNumError + "hardy: n must be a non-negative number");
           }
           var num = rawNum !== null ? rawNum : n.layer === 0 && n.array.length === 1 ? n.toNumber() : Infinity;
-          var hStr = rawNum === null && n.layer === 0 && n.array.length === 1 ? Q._hardyDigitsOfPowForm(n.array[0]) : null;
+          var hStr = rawNum === null && n.layer === 0 && n.array.length === 1 ? Q._hardyDigitParts(n.array[0]) : null;
           if (!isFinite(num)) {
             if (n.layer === 0 && n.array.length === 1) {
               if (hStr === null) {
@@ -10081,9 +10144,18 @@ var MetaNum = (() => {
               return n.clone().normalize();
             }
           }
-          return Q._hardyDigits(hStr !== null ? hStr : String(num), num);
+          return hStr !== null ? Q._hardyDigits(hStr[0], num, hStr[1]) : Q._hardyDigits(String(num), num, 0);
         };
-        Q._hardyDigits = function(s, num) {
+        Q._hardyDigits = function(s, num, zeros) {
+          if (zeros > 320) {
+            var rest = s.slice(1).replace(/^0+/, "");
+            return Q._hardyLeading(
+              s.length + zeros - 1,
+              s.charCodeAt(0) - 48,
+              rest === "" ? MetaNum.TEN.clone() : Q._hardyDigits(rest, Infinity, zeros)
+            );
+          }
+          if (zeros > 0) s += "0".repeat(zeros);
           var eMatch = s.match(/^(\d)(?:\.(\d+))?e\+?(\d+)$/);
           if (eMatch) {
             var eFrac = eMatch[2] || "";
@@ -10105,7 +10177,7 @@ var MetaNum = (() => {
             var n1 = hArg.clone();
             if (isFinite(restNum) && restNum > 0) n1 = Q.hardy(restNum + hFrac);
             else if (/[1-9]/.test(restStr)) {
-              n1 = Q._hardyDigits(restStr.replace(/^0+/, ""), Infinity);
+              n1 = Q._hardyDigits(restStr.replace(/^0+/, ""), Infinity, 0);
             }
             return Q._hardyLeading(kExp, dk, n1);
           }
@@ -10114,7 +10186,18 @@ var MetaNum = (() => {
           for (var i = s.length - 1; i >= 0; i--) coeffs.push(s.charCodeAt(i) - 48);
           return Q._hardyH(coeffs, hArg);
         };
+        var mirrorRows = /* @__PURE__ */ new Map(), mirrorRowsFor = "";
         Q._hardySuccessorMirrorRows = function(ordCoeffs, n, budget) {
+          var limits = MetaNum.maxCols + "," + MetaNum.maxRows + "," + MetaNum.maxOps, key = ordCoeffs.join();
+          if (mirrorRowsFor !== limits || mirrorRows.size >= 200) {
+            mirrorRows.clear();
+            mirrorRowsFor = limits;
+          }
+          var kept = mirrorRows.get(key);
+          if (!kept) mirrorRows.set(key, kept = Q._hardySuccessorMirrorRowsOf(ordCoeffs));
+          return kept;
+        };
+        Q._hardySuccessorMirrorRowsOf = function(ordCoeffs) {
           var mir = Q._hyperopFromOrdinalRaw(MetaNum.TEN.clone(), MetaNum.TEN.clone(), ordCoeffs);
           var rows = [];
           for (var ri = 1; ri < mir.array.length; ri++) {
@@ -13499,10 +13582,23 @@ var MetaNum = (() => {
               return y;
             }, "inverse")
           },
-          { label: "ordinal level up to w^2", from: Math.log10(11), to: 2, func: indexDigits, inverse: /* @__PURE__ */ __name(function(c) {
+          {
+            label: "ordinal level up to w2",
+            from: 11,
+            to: 20,
+            near: true,
+            inverse: /* @__PURE__ */ __name(function(c) {
+              return atLevel(c);
+            }, "inverse"),
+            func: /* @__PURE__ */ __name(function(x) {
+              var at = ordinalPosition(x.toCore());
+              return at === null ? NaN : at.index;
+            }, "func")
+          },
+          { label: "ordinal level up to w^2", from: Math.log10(20), to: 2, near: true, func: indexDigits, inverse: /* @__PURE__ */ __name(function(c) {
             return atLevel(Math.pow(10, c));
           }, "inverse") },
-          { label: "ordinal level up to w^w", from: 2, to: 10, func: indexDigits, inverse: /* @__PURE__ */ __name(function(c) {
+          { label: "ordinal level up to w^w", from: 2, to: 10, near: true, func: indexDigits, inverse: /* @__PURE__ */ __name(function(c) {
             return atLevel(Math.pow(10, c));
           }, "inverse") },
           { label: "height of the ordinal tower", from: 2, to: 10, func: towerOf, inverse: fromTower },
@@ -13534,6 +13630,7 @@ var MetaNum = (() => {
               from: b.from,
               to: b.to,
               func: b.func || null,
+              near: !!b.near,
               inverse: b.inverse,
               start: 1,
               end: 1
@@ -13563,6 +13660,18 @@ var MetaNum = (() => {
             return lo;
           }
           __name(search, "search");
+          function closer(b, u, t) {
+            if (!(u >= 0 && u < 1)) return u;
+            var lo = Math.max(0, u - 5e-3), hi = Math.min(1, u + 5e-3);
+            if (valueAt(b, lo).gt(t) || valueAt(b, hi).lte(t)) return u;
+            while (hi - lo > 1e-7) {
+              var mid = (lo + hi) / 2;
+              if (valueAt(b, mid).lte(t)) lo = mid;
+              else hi = mid;
+            }
+            return lo;
+          }
+          __name(closer, "closer");
           bands[4].max = valueAt(bands[4], 1);
           bands[5].max = valueAt(bands[6], 0);
           bands[5].from = 0;
@@ -13583,6 +13692,7 @@ var MetaNum = (() => {
               var u = b.func ? (b.func(t) - b.from) / (b.to - b.from) : t.gte(b.max) ? 1 : search(function(v) {
                 return valueAt(b, v).lte(t);
               });
+              if (b.near) u = closer(b, u, t);
               return 10 * (i2 + ease(b, u >= 1 ? 1 : u > 0 ? u : 0));
             }
             return self2.maxScore;
@@ -14948,16 +15058,16 @@ var MetaNum = (() => {
             k++;
           }
           digits.reverse();
-          const terms = [];
+          const terms2 = [];
           let trunc = false;
           for (const [e, d] of digits) {
-            if (terms.length >= maxTerms) {
+            if (terms2.length >= maxTerms) {
               trunc = true;
               break;
             }
-            terms.push({ e: e === 0 ? null : hereditaryInt(e, b, maxTerms), c: d });
+            terms2.push({ e: e === 0 ? null : hereditaryInt(e, b, maxTerms), c: d });
           }
-          return { k: "sum", terms, trunc };
+          return { k: "sum", terms: terms2, trunc };
         }
         __name(hereditaryInt, "hereditaryInt");
         function hereditary(v, b, maxTerms = 8, depth = 0) {
@@ -14980,7 +15090,7 @@ var MetaNum = (() => {
             } catch (e) {
               h = null;
             }
-            return { k: "tower", h: h ? h.lt(1e15) ? roundNice(h.toNumber(), 6) : h.toString() : "?" };
+            return { k: "tower", h: h ? h.lt(1e15) ? roundNice(h.lt(1e6) ? h.toNumber() : Math.floor(h.toNumber()), 6) : h.toString() : "?" };
           }
           const L = v.log10().div(Math.log10(b));
           if (L.lt(TWO53)) {
@@ -14989,14 +15099,14 @@ var MetaNum = (() => {
             let m = Math.pow(b, Ln - E);
             const relErr = Math.max(Ln, 1) * 23e-17 * Math.log(b);
             const trust = Math.max(1, Math.floor(-Math.log(relErr) / Math.log(b)));
-            const terms = [];
-            for (let i = 0; i < trust && terms.length < maxTerms && E - i >= 0; i++) {
+            const terms2 = [];
+            for (let i = 0; i < trust && terms2.length < maxTerms && E - i >= 0; i++) {
               let d = Math.floor(m + 1e-9);
               if (d >= b) d = b - 1;
               m = (m - d) * b;
-              if (d > 0) terms.push({ e: E - i === 0 ? null : hereditary(E - i, b, maxTerms, depth + 1), c: d });
+              if (d > 0) terms2.push({ e: E - i === 0 ? null : hereditary(E - i, b, maxTerms, depth + 1), c: d });
             }
-            return { k: "sum", terms, trunc: E >= trust };
+            return { k: "sum", terms: terms2, trunc: E >= trust };
           }
           return { k: "sum", terms: [{ e: hereditary(L, b, maxTerms, depth + 1), c: null }], trunc: true };
         }
@@ -15022,8 +15132,9 @@ var MetaNum = (() => {
           return parts.join("+") || "0";
         }
         __name(text, "text");
+        const whole = /* @__PURE__ */ __name((c, unit) => Math.floor(c + Math.max(1e-9 * unit, 1e-4)), "whole");
         function constantText(c, places) {
-          const unit = Math.pow(10, places), cut = Math.floor(c * unit * (1 + 1e-12) + 1e-9) / unit;
+          const unit = Math.pow(10, places), cut = whole(c * unit, unit) / unit;
           return Number.isInteger(cut) ? String(cut) : cut.toFixed(places);
         }
         __name(constantText, "constantText");
@@ -15031,11 +15142,11 @@ var MetaNum = (() => {
           if (beta.k === "n") return { terms: [], constant: beta.v, trunc: false };
           if (beta.k !== "sum") return { terms: [{ e: null, tower: beta }], constant: 0, trunc: false };
           let constant = 0;
-          const terms = beta.terms.filter((t) => {
+          const terms2 = beta.terms.filter((t) => {
             if (t.e === null) constant = t.c;
             return t.e !== null;
           });
-          return { terms, constant: constant + (beta.trunc ? 0 : beta.frac || 0), trunc: beta.trunc };
+          return { terms: terms2, constant: constant + (beta.trunc ? 0 : beta.frac || 0), trunc: beta.trunc };
         }
         __name(split, "split");
         const power = /* @__PURE__ */ __name((e) => e.k === "n" && e.v === 1 ? "\u03C9" : simple(e) ? "\u03C9^" + text(e) : "\u03C9^(" + text(e) + ")", "power");
@@ -15050,7 +15161,7 @@ var MetaNum = (() => {
           const reading = readHardy(x);
           if (reading === null) return null;
           const hh = options.hierarchy === "hh", s = split(reading.beta);
-          const c = options.fraction ? s.constant : Math.floor(s.constant + 1e-9);
+          const c = options.fraction ? s.constant : Math.floor(s.constant + 1e-7);
           const places = options.fraction ? options.places : 0;
           if (hh && options.form === "ordinal") {
             const parts = s.terms.map(termText);
@@ -15058,15 +15169,15 @@ var MetaNum = (() => {
             if (s.trunc) parts.push("\u2026");
             return "H_{" + parts.join("+") + "}(10)";
           }
-          let terms = s.terms, inner = constantText(10 + c, places);
-          if (options.form === "one" && terms.length > 1) {
-            const rest = terms.slice(1).reduce((sum, t) => sum.add(valueOf({ k: "sum", terms: [t] })), new M(c));
+          let terms2 = s.terms, inner = constantText(10 + c, places);
+          if (options.form === "one" && terms2.length > 1) {
+            const rest = terms2.slice(1).reduce((sum, t) => sum.add(valueOf({ k: "sum", terms: [t] })), new M(c));
             inner = options.number(M.hardy(rest));
-            terms = terms.slice(0, 1);
+            terms2 = terms2.slice(0, 1);
           } else if (s.trunc) inner = "\u2026";
-          if (!terms.length) return inner;
-          if (hh) return terms.map((t) => "H_{" + termText(t) + "}(").join("") + inner + ")".repeat(terms.length);
-          return terms.map((t) => "f_{" + (t.tower ? "log " + text(t.tower) : text(t.e)) + "}" + (t.c === null || t.c === 1 ? "" : "^" + t.c)).join("\u2218") + "(" + inner + ")";
+          if (!terms2.length) return inner;
+          if (hh) return terms2.map((t) => "H_{" + termText(t) + "}(").join("") + inner + ")".repeat(terms2.length);
+          return terms2.map((t) => "f_{" + (t.tower ? "log " + text(t.tower) : text(t.e)) + "}" + (t.c === null || t.c === 1 ? "" : "^" + t.c)).join("\u2218") + "(" + inner + ")";
         }
         __name(write, "write");
         function read(s, number) {
@@ -15130,9 +15241,148 @@ var MetaNum = (() => {
         __name(readHardy, "readHardy");
         function find(x) {
           if (x.lt(20)) {
-            const y2 = new M(x.toNumber() - 10), beta2 = N(y2.toNumber());
-            return { t: NaN, y: y2, beta: beta2, text: constantText(beta2.v, 6), exact: true, at: x };
+            const y = new M(x.toNumber() - 10), beta2 = N(y.toNumber());
+            return { t: NaN, y, beta: beta2, text: constantText(beta2.v, 6), exact: true, at: x };
           }
+          const beta = terms(x);
+          if (beta === null) return withText(search(x), null);
+          let full = null;
+          const later = /* @__PURE__ */ __name((key) => ({ enumerable: true, get: /* @__PURE__ */ __name(() => (full = full || search(x))[key], "get") }), "later");
+          return Object.defineProperties(withText({}, beta), { t: later("t"), y: later("y"), exact: later("exact"), at: later("at") });
+        }
+        __name(find, "find");
+        function withText(found, beta) {
+          found.beta = beta || hereditary(found.y, 10, TERMS);
+          const parts = split(found.beta), whole2 = parts.terms.map(termText);
+          if (parts.constant > 0 || !whole2.length) whole2.push(constantText(parts.constant, 6));
+          if (parts.trunc) whole2.push("\u2026");
+          found.text = whole2.join("+");
+          return found;
+        }
+        __name(withText, "withText");
+        const TERMS = 6, core = M.Core || M, TEN = new core(10);
+        function terms(x) {
+          let v = x.toCore ? x.toCore() : x;
+          if (v.layer > 1e15) return null;
+          const layers = v.layer;
+          if (layers > 0) {
+            v = v.clone();
+            v.layer = 0;
+          }
+          const H = /* @__PURE__ */ __name((digits2, zeros) => core._hardyDigits(digits2, Infinity, zeros), "H");
+          const below = /* @__PURE__ */ __name((h) => !h.gt(v), "below");
+          const starts = /* @__PURE__ */ __name((e) => below(e < 1e6 ? H("1", e) : core._hardyLeading(e, 1, TEN.clone())), "starts");
+          const row = v.array[v.array.length - 1];
+          const guess = v.array.length > 1 ? row.slice(1).reduceRight((sum, digit) => sum * 10 + digit, 0) : row.length;
+          let lo = layers > 0 ? 10 : 1, hi = 1e10;
+          if (!starts(lo)) return null;
+          for (let step = 1, e = Math.min(Math.max(lo + 1, guess), hi - 1); e > lo && e < hi; step *= 4) {
+            if (starts(e)) {
+              lo = e;
+              e = lo + step;
+            } else {
+              hi = e;
+              e = hi - step;
+            }
+          }
+          while (hi - lo > 1) {
+            const mid = Math.floor((lo + hi) / 2);
+            if (starts(mid)) lo = mid;
+            else hi = mid;
+          }
+          const E = lo;
+          if (E >= 1e10 - 1) return null;
+          if (E >= 1e6) {
+            const f2 = fraction((f3) => core._hardyLeading(E + f3, 1, TEN.clone()), v, 1e-10);
+            return hereditary(tower(f2 < 0.999 ? E + f2 : E, layers + 1), 10, TERMS);
+          }
+          const small = E < 16;
+          const all = small && layers > 0 && layers < 5, limit = all ? 16 : TERMS;
+          const trust = small ? E + 1 : Math.max(1, Math.floor(-Math.log10(E * 53e-17)));
+          let digits = "", count = 0, i = 0, done = false;
+          for (; i < trust && count < limit && !done; i++) {
+            let d = 0, top = 9;
+            if (i === 0) d = 1;
+            else if (!below(H(digits + "1", E - i))) top = 0;
+            else d = 1;
+            while (d < top) {
+              const mid = d + top + 1 >> 1;
+              if (below(H(digits + mid, E - i))) d = mid;
+              else top = mid - 1;
+            }
+            digits += d;
+            if (d > 0) {
+              count++;
+              done = H(digits, E - i).eq(v);
+            }
+          }
+          let rest = E + 1 - i, f = 0;
+          if (small && !done) {
+            if (rest > 0 && !below(H(digits + "0".repeat(rest - 1) + "1", 0))) {
+              digits += "0".repeat(rest);
+              rest = 0;
+            }
+            if (rest === 0 && E < 12) f = fraction((f2) => {
+              const s = digits + f2.toFixed(16).slice(1);
+              return core._hardyDigits(s, Number(s), 0);
+            }, v, Math.max(1e-9, 1e-15 * Math.pow(10, E)));
+          }
+          if (layers > 0) {
+            if (small) return hereditary(tower(Number(digits + "0".repeat(rest)) + f, layers), 10, TERMS);
+            return hereditary(tower(E + Math.log10(Number(digits[0] + "." + digits.slice(1) + (done ? "" : "5"))), layers + 1), 10, TERMS);
+          }
+          const list = [];
+          for (let k = 0; k < digits.length; k++) if (digits[k] !== "0") list.push({ e: E === k ? null : hereditaryInt(E - k, 10, TERMS), c: Number(digits[k]) });
+          const beta = { k: "sum", terms: list, trunc: small ? !done && rest > 0 : E >= trust };
+          if (!beta.trunc && f > 1e-9) beta.frac = f;
+          return beta;
+        }
+        __name(terms, "terms");
+        const tower = /* @__PURE__ */ __name((w, height) => {
+          const y = new core(10);
+          y.array = [w < 1e10 ? [w, height] : [Math.log10(w), height + 1]];
+          return M.fromCore ? M.fromCore(y) : y;
+        }, "tower");
+        function fraction(h, v, error) {
+          const shape = JSON.stringify([v.layer, v.array[0].slice(1), v.array.slice(1)]), first = v.array[0][0];
+          const distance = /* @__PURE__ */ __name((x) => {
+            if (JSON.stringify([x.layer, x.array[0].slice(1), x.array.slice(1)]) === shape) return x.array[0][0] - first;
+            return x.lt(v) ? -Infinity : Infinity;
+          }, "distance");
+          const top = 1 - 1e-6, d0 = distance(h(0));
+          if (d0 >= 0) return 0;
+          const d1 = distance(h(top));
+          if (d1 < 0) return Math.abs(distance(h(1))) <= 1e-12 * Math.abs(first) ? 1 - 1e-9 : top;
+          let a = top, fa = d1, b = 0, fb = d0, t = 0.5;
+          for (let i = 0; i < 80; i++) {
+            const x = a + t * (b - a), fx = distance(h(x));
+            let c, fc;
+            if (fx < 0 === fa < 0) {
+              c = a;
+              fc = fa;
+            } else {
+              c = b;
+              fc = fb;
+              b = a;
+              fb = fa;
+            }
+            a = x;
+            fa = fx;
+            const edge = error / 2 / Math.abs(b - a);
+            if (!(edge < 0.5)) break;
+            const xi = (a - b) / (c - b), phi = (fa - fb) / (fc - fb);
+            t = phi * phi < xi && (1 - phi) * (1 - phi) < 1 - xi ? fa / (fb - fa) * fc / (fb - fc) + (c - a) / (b - a) * fa / (fc - fa) * fb / (fc - fb) : 0.5;
+            t = Math.min(1 - edge, Math.max(edge, t)) || 0.5;
+          }
+          const lo = fa < 0 ? a : b, hi = fa < 0 ? b : a;
+          for (let d = 1; d <= 15; d++) {
+            const c = Number(hi.toFixed(d));
+            if (c > lo && c <= hi && h(c).eq(v)) return c;
+          }
+          return hi;
+        }
+        __name(fraction, "fraction");
+        function search(x) {
           const H = /* @__PURE__ */ __name((t) => M.hardy(new M(10).tetr(t)), "H");
           let lo = 0, hi = 4;
           while (H(hi).lt(x)) {
@@ -15149,23 +15399,20 @@ var MetaNum = (() => {
           let y = new M(10).tetr(hi);
           let exact = M.hardy(y).eq(x);
           if (y.lt(1e300) && !(exact && Number.isInteger(y.toNumber()))) {
-            const ys = [y.toNumber(), new M(10).tetr(lo).toNumber()];
+            const ys = [y.toNumber(), new M(10).tetr(lo).toNumber()], slack = 1e-12 * ys[0];
             search: for (let d = 1; d <= 16; d++) for (const yy of ys) {
               const c = Number(yy.toPrecision(d));
-              if (c >= 10 && M.hardy(c).eq(x)) {
+              if (c < 10 || c < ys[1] - slack || !exact && c > ys[0] + slack) continue;
+              if (M.hardy(c).eq(x)) {
                 y = new M(c);
                 exact = true;
                 break search;
               }
             }
           }
-          const beta = hereditary(y, 10, 6);
-          const parts = split(beta), whole = parts.terms.map(termText);
-          if (parts.constant > 0 || !whole.length) whole.push(constantText(parts.constant, 6));
-          if (parts.trunc) whole.push("\u2026");
-          return { t: hi, y, beta, text: whole.join("+"), exact, at: M.hardy(y) };
+          return { t: hi, y, exact, at: M.hardy(y) };
         }
-        __name(find, "find");
+        __name(search, "search");
         return { hereditary, hereditaryInt, text, readHardy, write, read };
       });
     }

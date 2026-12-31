@@ -3,6 +3,7 @@
 const assert = require("assert");
 const TierNum = require("./metanum-plus.js");
 const { createScorer, createBandScorer } = require("./metanum-scorer.js");
+const parse = require("./index.js").parseNotation;
 
 let passed = 0;
 let failed = 0;
@@ -62,20 +63,20 @@ check("contiguity validation catches gaps", () => {
 check("band scorer: joins, inverse, order, input outside the bands", () => {
   for (const curve of [true, false]) {
     const bands = createBandScorer({ curve });
-    assert.strictEqual(bands.maxScore, 100);
-    [[1, 0], [1e10, 10], ["F10", 20], ["F10000000000", 30], ["N10", 40]].forEach(([x, want]) =>
+    assert.strictEqual(bands.maxScore, 110);
+    [[1, 0], [1e10, 10], ["F10", 20], ["F10000000000", 30], ["N10", 40], [parse("10{ω·2}10"), 70], [parse("10{ω^2}10"), 80], [parse("10{ω^ω}10"), 90]].forEach(([x, want]) =>
       assert.ok(Math.abs(bands.score(x) - want) < 1e-9, `${x} scores ${bands.score(x)}, not ${want}`));
     let prev = null;
-    for (let i = 0; i <= 2000; i++) {
+    for (let i = 0; i <= 2200; i++) {
       const s = i / 20, v = bands.fromScore(s);
       if (prev) assert.ok(v.gte(prev), `fromScore decreases at ${s}`);
       prev = v;
       // from 60 up a score is read off the stored levels, which keep fewer digits
-      assert.ok(Math.abs(bands.score(v) - s) < (s < 50 ? 1e-9 : s <= 60 ? 1e-6 : 0.01), `score(fromScore(${s})) = ${bands.score(v)}`);
+      assert.ok(Math.abs(bands.score(v) - s) < (s < 50 ? 1e-9 : s <= 60 ? 1e-6 : 0.001), `score(fromScore(${s})) = ${bands.score(v)}`);
     }
     assert.strictEqual(bands.score(0), 0);
-    assert.strictEqual(bands.score(Infinity), 100);
-    assert.ok(Number.isNaN(bands.score(NaN)) && bands.fromScore(101).isNaN());
+    assert.strictEqual(bands.score(Infinity), 110);
+    assert.ok(Number.isNaN(bands.score(NaN)) && bands.fromScore(111).isNaN());
   }
 });
 
@@ -88,7 +89,7 @@ check("band scorer: named values are in order up to the largest layer", () => {
     assert.ok(s > prev, `${x} scores ${s}, not above ${prev}`);
     prev = s;
   }
-  assert.ok(prev > 99);
+  assert.ok(prev > 109);
 });
 
 check("band scorer: with curve, the rate is the same on both sides of a join", () => {

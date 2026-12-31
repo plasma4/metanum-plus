@@ -6995,6 +6995,19 @@ console.log("\n=== G10.93: toString() of values with rows above Z on a 10 ===");
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
+// G10.94: the x of 10{k}x = v, read off the stored counts, is the inverse of arrow()
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.94: _hyperArgument ===");
+[2, 3, 5, 9, 18, 21, 40].forEach(function (k) {
+  [1.3, 2, 4.5, 10, 37.25, 4000.5].forEach(function (x) {
+    var got = MetaNum._hyperArgument(MetaNum(10).arrow(k)(x), k);
+    checkBool("G10.94 10{" + k + "}" + x + " gives " + got, Math.abs(got - x) < 1e-9 * x, true);
+  });
+});
+checkBool("G10.94 no answer from the counts for a higher level", MetaNum._hyperArgument(MetaNum(10).arrow(7)(3), 5) === null, true);
+checkBool("G10.94 hardy(1e800000) is above hardy(1e799999)", MetaNum.hardy(MetaNum("1e800000")).gt(MetaNum.hardy(MetaNum("1e799999"))), true);
+
+// ───────────────────────────────────────────────────────────────────────────
 // G10.92: a level with more than four digits keeps all of them
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G10.92: format() of 10{ω^5 + ...}10 ===");

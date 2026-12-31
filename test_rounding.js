@@ -16,7 +16,7 @@ function below(a, b) {
 // 1. Letters, every score: floor reads at most the value, ceil at least; the exact place is the 12-digit text
 for (const layers of ["symbols", "epsilon"]) {
   const three = make({ notation: "letter", layers }), exact = M.createFormatter({ notation: "letter", layers, precision: 12 });
-  for (let i = 0; i <= 4000; i++) {
+  for (let i = 0; i <= 4400; i++) {
     const score = 0.0123 + i * 0.02499, v = bands.fromScore(score), text = three.map((f) => f.format(v)), at = text.map(read), real = read(exact.format(v));
     if (at.includes(null) || real === null) { check("cannot read " + text + " " + exact.format(v), false); continue; }
     const say = score + " " + exact.format(v) + " as " + text.join(" / ");

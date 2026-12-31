@@ -96,18 +96,21 @@ Open:
 - **Fixed here, upstream in #113 (merged):** with 0 decimals (or 1 significant digit) the letter engine wrote `Aa3.F6` and `Aa1GG2G9`, which are not
   numbers (`ensureBinaryForm`); now `Aa3F6` and `AaGG2G9`.
 - **Fixed here, upstream in #114 (merged):** the reader took a letter behind a symbol wrongly: every one in base MetaNum, and those with a
-  count of 10 or more here (`!1.881K4,674` read as score 80, not 76.251). The text was right. `!I5` now reads as `!1.000I5` here only.
+  count of 10 or more here (`!1.881K4,674` read as score 80, not 76.251, on the scale without the band to ω·2). The text was right. `!I5` now reads as `!1.000I5` here only.
 - **Fixed here, upstream in #115 (merged):** 10{ω^5 + ...}10 with one row of digits was printed with the first digit alone (`!1.000K10`).
 - **Fixed here, not upstream:** `1/EeEe1.366Eb3` was `E-eEe1.366Eb3`: the E of a name was taken for a power of ten.
 - **Fixed here:** `toString()` gave JSON for a third of the values between scores 40 and 50, because the short text (`1Aa58`) does not read
-  back; it now writes all rows (`1Aa58 5Aa57 ... 10`). JSON is left for levels past 11 ω's, about score 90 up.
+  back; it now writes all rows (`1Aa58 5Aa57 ... 10`). JSON is left for levels past 11 ω's, about score 100 up.
 - **Upstream in #116 (merged):** base `toString()` (here `toRoundedString()`) wrote that short text too; it now writes `1Aa58 10`, which reads back.
 - **Added:** the notations `hh` and `fgh` (`metanum-hardy.js`). The fraction in `H_{ω+2.219}(10)` is `hardy()`'s own way of filling the gap between whole
   ordinals; `hierarchyFraction: false` leaves it out. SGH readings are whole ordinals and stay in `tools/merge-candidates`.
 - **Open, minor:** `hardy()` rounds the argument of f_3 and above down when it counts repetitions, so it jumps by a whole level: F384 and F384.2
   have the same `hh`/`fgh` reading (`f_{3}(383)`). It never goes down. A fractional repetition count in `hardy()` would close the gap.
-- **Open, minor:** `x.format()` of 1/10^^10.5 is `E-F9`, without the fraction. The scorer's `fromScore()` can be off by up to 0.01
-  between scores 50 and 70 (about 1 value in 30 by more than 0.001) and within a millionth of ω^4; it never goes down.
+- **Open, minor:** `x.format()` of 1/10^^10.5 is `E-F9`, without the fraction.
+- **Speed, 2026-12-30:** one update of the score page (8 formats, 6 `hh`/`fgh`, SGH) went from 14 ms (up to 726) to 2 ms (up to 17). What did it:
+  `_hyperArgument` in `metanum.js` reads the x of `10{k}x = v` off the counts, where the letter formatter searched for it (60 `arrow()` calls);
+  `hardy()` no longer writes out the zeros of 1e800000; `readHardy()` finds the terms from the top, not all of y; SGH keeps its steps.
+  The core and `format-metanum.js` parts give the same values and texts and could go upstream as a speed PR.
 - MetaNum+ style, decided 2026-12-30: `e` in exponents, `1/X`, fewer decimals for longer plain numbers and in front of ε. The engine
   options `gradualPlain`, `gradualEpsilon` and `gradualLetters` (F and later, towers, arguments) are off in the shared file and switched on by `metanum-format.js`.
 - **Suggestion, not decided:** the longest `x.format()` text in 86,000 random values has 23 characters, all from three repeated four-letter

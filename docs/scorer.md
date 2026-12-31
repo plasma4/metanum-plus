@@ -12,8 +12,8 @@ values could score lower, whole stretches were flat, and its inverse was up to 6
 ```js
 const bands = MetaNum.createBandScorer();
 bands.score("1e100");         // 10.38
-bands.fromScore(23.7);        // a number: every score from 0 to 100 has one
-bands.fromScore(100);         // the largest layer
+bands.fromScore(23.7);        // a number: every score from 0 to 110 has one
+bands.fromScore(110);         // the largest layer
 ```
 
 | Score | Values | Coordinate (steady progress) |
@@ -24,14 +24,17 @@ bands.fromScore(100);         // the largest layer
 | 30–40 | F1e10 to N10 = `10{10}10` | arrow level: `L(x)` below |
 | 40–50 | N10 to `10{1e10}10` | digits of the level: `log10 L(x)` |
 | 50–60 | to about `10{ω+1}10` | how often `10{ω}y` is nested: x = Aa(Aa(…y)), y from the bands before |
-| 60–70 | to about `10{ω²}10` | ordinal level read with ω = 10: `log10 N` for x = `10{N}10`, N from 11 to 100 |
-| 70–80 | to about `10{ω^ω}10` | ordinal level, as before |
-| 80–90 | to a tower of 9 ω | height of the ordinal tower: `slog N` |
-| 90–100 | to `ε9.007e15` | digits of that height |
+| 60–70 | to `10{ω·2}10` | ordinal level ω+n: `n`, from 1 to 10 |
+| 70–80 | to `10{ω²}10` | ordinal level read with ω = 10: `log10 N` for x = `10{N}10`, N from 20 to 100 |
+| 80–90 | to `10{ω^ω}10` | ordinal level, as before |
+| 90–100 | to a tower of 9 ω | height of the ordinal tower: `slog N` |
+| 100–110 | to `ε9.007e15` | digits of that height |
 
+- 100 is a practical end for a game; the last band is only there so that every number has a score. The band to ω·2 was added on
+  2026-12-30, and moved everything from ω² on up by 10.
 - Above 60 the coordinate is the level itself, read with ω = 10 (`ω·3 + 4.5` is 34.5, `ω²` is 100), so one
   ordinary number indexes every ordinal level and fractions move the value. Until 2026-12-30 it went through
-  `hardy(n)`, which reads whole digits: the 70s moved in whole-number steps.
+  `hardy(n)`, which reads whole digits: levels up to ω^ω moved in whole-number steps.
 - In the 50s each nesting starts with the values below `10{1e10}10`, which the score 0–50 already covers. They get
   3% of each step; without that the text ran through every notation again at 50, 51.3, 52.6 and so on.
 - Values up to 1 score 0. From 50 up `score()` searches, about 10 ms; below that it takes microseconds.
@@ -76,9 +79,9 @@ of [roadmap.md](roadmap.md).
 
 ## Acceptance checks
 
-- `test_display.js` (gate): the text at every score from 0 to 100, read back by the README's rules, never steps down.
+- `test_display.js` (gate): the text at every score from 0 to 110, read back by the README's rules, never steps down.
   `node test_display.js 50 60 0.001` checks a finer stretch and `--list` prints the texts.
-- `test_scorer.js` (gate): no decrease and no tie from 0 to 100, and `score(fromScore(s))` close to `s`.
+- `test_scorer.js` (gate): no decrease and no tie from 0 to 110, and `score(fromScore(s))` close to `s`.
 - `npm run fuzz:scorer` (exploratory): ladders of values. It still reports flat stretches where MetaNum itself stores
   neighbouring heights as one value (`epsilonate` with a fraction) and where a band covers a ladder in one step
   (Ab10 to Ab30 all score 60.000).

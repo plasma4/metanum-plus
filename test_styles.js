@@ -74,7 +74,7 @@ const config = (name) => {
 };
 const spelled = config("defaults"), letterSpelled = config("letters"), plain = M.createFormatter();
 const wide = [];
-for (let score = 0.05; score <= 100; score += 0.1) wide.push(bands.fromScore(score));
+for (let score = 0.05; score <= bands.maxScore; score += 0.1) wide.push(bands.fromScore(score));
 for (let i = -400; i < 400; i++) wide.push(M(Math.pow(10, i / 20)), M(i * 1.37), M("1.5e" + i));
 const differ = (a, b) => wide.reduce((n, v) => n + [v, v.neg(), v.rec()].filter((x) => a(x) !== b(x)).length, 0);
 is("README: defaults", differ((x) => spelled.format(x), (x) => plain.format(x)), 0);
@@ -164,7 +164,7 @@ is("transform, null and numbers", text(5, { transform: () => null }) + text(5, {
 { let threw = false; try { M.createFormatter({ transform: "x" }); } catch (e) { threw = true; } is("transform must be a function", threw, true); }
 
 // toString() has letters, and not JSON, for every score up to 90; and is exact everywhere
-for (let score = 30.04; score < 100; score += 0.21) {
+for (let score = 30.04; score < bands.maxScore; score += 0.21) {
   const v = bands.fromScore(score), t = v.toString();
   is("toString at " + score.toFixed(2) + " is exact", JSON.stringify(M(t)) === JSON.stringify(v) && (score > 90 || t[0] !== "{"), true);
 }
@@ -187,7 +187,7 @@ is("letters: false", line(counts.slice(1, 4), { gradualDecimals: { letters: fals
 is("letters, no mantissa", line(counts.slice(0, 4), { mantissa: false }), "F9,999.465 F12,345.46 F1,000,000 F277,332,010");
 is("letters, Hyper-E and arrows", line(counts.slice(1, 2), { notation: "hypere" }) + " " + line(counts.slice(1, 2), { notation: "arrow" }), "E1#12,345.46 10{2}12,345.46");
 is("letters, own rule", text(counts[1], { gradualDecimals: (digits, decimals, kind) => (kind === "letters" ? 1 : decimals) }), "2.9F12,345");
-for (let score = 8; score < 100; score += 0.13) { // the two defaults without suffixes agree, but for plain numbers, which x.format() cuts
+for (let score = 8; score < bands.maxScore; score += 0.13) { // the two defaults without suffixes agree, but for plain numbers, which x.format() cuts
   const v = bands.fromScore(score);
   if (score > 10) is("x.format() and letters at " + score.toFixed(2), v.format(), text(v, { notation: "letter" }));
   is("length at " + score.toFixed(2), v.format().length <= 26, true);
@@ -246,7 +246,7 @@ is("400 digits", M("1.000Ab" + digits).isNaN(), true);
 for (const options of [ordinal, beaf, braces, { notation: "arrow", layers: "ordinal" }, { mantissa: false }, { mantissa: "scientific", rounding: "floor" }, { notation: "letter", layers: "epsilon", mantissa: false }]) {
   const f = M.createFormatter(options);
   let last = 0;
-  for (let score = 1; score <= 100; score += step) {
+  for (let score = 1; score <= bands.maxScore; score += step) {
     const t = f.format(bands.fromScore(score)), back = bands.score(f.parse(t));
     checks++;
     if (!(Math.abs(back - score) < 0.05 && back >= last - 1e-3) && failed++ < 15) console.log("FAIL | " + JSON.stringify(options) + " at " + score.toFixed(2) + ": " + t + " reads as " + back);

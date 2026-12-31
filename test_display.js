@@ -1,5 +1,5 @@
 "use strict";
-// format() from score 0 to 100 (metanum-scorer.js), read back by the README's letter rules alone: the text of a
+// format() from score 0 to 110 (metanum-scorer.js), read back by the README's letter rules alone: the text of a
 // larger value never stands for a smaller one, and names stay short. This is what caught the invented mantissas
 // above Aa ("2.511Ab7" before "2.223Ab7") and the levels that all printed "!1.000I10".
 //   node test_display.js [from] [to] [step]     lists every text with --list
@@ -7,7 +7,7 @@ const num = (x) => Number(x.replace(/,/g, ""));
 const { read, less } = require("./scripts/letter-reader.js");
 const M = require("./index.js"), bands = M.createBandScorer();
 
-const from = +process.argv[2] || 0, to = +process.argv[3] || 100, step = +process.argv[4] || 0.02;
+const from = +process.argv[2] || 0, to = +process.argv[3] || bands.maxScore, step = +process.argv[4] || 0.02;
 let count = 0, down = 0, unread = 0, long = 0, back = 0, last = null;
 const fail = (what) => { if (down + unread + long + back <= 12) console.log("FAIL | " + what); };
 for (const style of ["symbols", "epsilon"]) {

@@ -60,7 +60,7 @@
       // collapse the rest of a tall tower: b↑↑h ↔ ω↑↑h
       let h = null;
       try { h = v.slog(b); } catch (e) { h = null; }
-      return { k: 'tower', h: h ? (h.lt(1e15) ? roundNice(h.toNumber(), 6) : h.toString()) : '?' };
+      return { k: 'tower', h: h ? (h.lt(1e15) ? roundNice(h.lt(1e6) ? h.toNumber() : Math.floor(h.toNumber()), 6) : h.toString()) : '?' };
     }
     const L = v.log10().div(Math.log10(b)); // log_b v
     if (L.lt(TWO53)) {
@@ -104,8 +104,9 @@
   }
 
   // The constant of β with its fraction, as text: 2.219 (cut, not rounded: 9.9996 is not yet the next ω)
+  const whole = (c, unit) => Math.floor(c + Math.max(1e-9 * unit, 1e-4)); // 6.9999999 is a 7 with rounding errors
   function constantText(c, places) {
-    const unit = Math.pow(10, places), cut = Math.floor(c * unit * (1 + 1e-12) + 1e-9) / unit;
+    const unit = Math.pow(10, places), cut = whole(c * unit, unit) / unit;
     return Number.isInteger(cut) ? String(cut) : cut.toFixed(places);
   }
   // β as { terms: [{ e, c }] from ω up, constant, trunc }
@@ -132,7 +133,7 @@
     const reading = readHardy(x);
     if (reading === null) return null;
     const hh = options.hierarchy === 'hh', s = split(reading.beta);
-    const c = options.fraction ? s.constant : Math.floor(s.constant + 1e-9);
+    const c = options.fraction ? s.constant : Math.floor(s.constant + 1e-7);
     const places = options.fraction ? options.places : 0;
     if (hh && options.form === 'ordinal') {
       const parts = s.terms.map(termText);
@@ -199,7 +200,8 @@
 
   // The ordinal β with H_β(10) ≈ x, read through MetaNum.hardy. null below 10 = H_0(10).
   // { t, y, beta, text, exact, at }: y = 10↑↑t is the argument with hardy(y) ≈ x, beta its hereditary base-10
-  // reading, exact whether hardy(y) equals x, at = hardy(y). Takes 1 to 20 ms, so the last one is kept.
+  // reading, exact whether hardy(y) equals x, at = hardy(y). beta and text take 1 to 5 ms, and the last ones are kept;
+  // the others are found when asked for, in 5 to 25 ms.
   let last = null, lastX = null;
   function readHardy(x) {
     x = num(x);
@@ -212,6 +214,107 @@
       const y = new M(x.toNumber() - 10), beta = N(y.toNumber());
       return { t: NaN, y, beta, text: constantText(beta.v, 6), exact: true, at: x };
     }
+    const beta = terms(x);
+    if (beta === null) return withText(search(x), null);
+    let full = null;
+    const later = (key) => ({ enumerable: true, get: () => (full = full || search(x))[key] });
+    return Object.defineProperties(withText({}, beta), { t: later('t'), y: later('y'), exact: later('exact'), at: later('at') });
+  }
+  function withText(found, beta) {
+    found.beta = beta || hereditary(found.y, 10, TERMS);
+    const parts = split(found.beta), whole = parts.terms.map(termText);
+    if (parts.constant > 0 || !whole.length) whole.push(constantText(parts.constant, 6));
+    if (parts.trunc) whole.push('…');
+    found.text = whole.join('+');
+    return found;
+  }
+
+  // The first terms of β, from the largest down: each digit of y is tried with zeros behind it, so the digits that
+  // are not shown cost nothing. null where this does not apply, and search() does it.
+  const TERMS = 6, core = M.Core || M, TEN = new core(10);
+  function terms(x) {
+    let v = x.toCore ? x.toCore() : x;
+    if (v.layer > 1e15) return null;
+    // hardy(10^10^…^w) is hardy(10^w) with a layer more for each 10^
+    const layers = v.layer;
+    if (layers > 0) { v = v.clone(); v.layer = 0; }
+    const H = (digits, zeros) => core._hardyDigits(digits, Infinity, zeros);
+    const below = (h) => !h.gt(v);
+    // y = 10^E · 1.…
+    const starts = (e) => below(e < 1e6 ? H('1', e) : core._hardyLeading(e, 1, TEN.clone()));
+    // The digits of E are the level of v's last row (or near it), so begin there
+    const row = v.array[v.array.length - 1];
+    const guess = v.array.length > 1 ? row.slice(1).reduceRight((sum, digit) => sum * 10 + digit, 0) : row.length;
+    let lo = layers > 0 ? 10 : 1, hi = 1e10;
+    if (!starts(lo)) return null;
+    for (let step = 1, e = Math.min(Math.max(lo + 1, guess), hi - 1); e > lo && e < hi; step *= 4) {
+      if (starts(e)) { lo = e; e = lo + step; } else { hi = e; e = hi - step; }
+    }
+    while (hi - lo > 1) { const mid = Math.floor((lo + hi) / 2); if (starts(mid)) lo = mid; else hi = mid; }
+    const E = lo;
+    if (E >= 1e10 - 1) return null;
+    if (E >= 1e6) { // only the exponent counts here, with its fraction
+      const f = fraction((f) => core._hardyLeading(E + f, 1, TEN.clone()), v, 1e-10);
+      return hereditary(tower(f < 0.999 ? E + f : E, layers + 1), 10, TERMS); // near 1: above all of E, below E + 1
+    }
+    const small = E < 16; // y is below 2^53, or the exponent of the level above it is, whose digits show the fraction of this one
+    const all = small && layers > 0 && layers < 5, limit = all ? 16 : TERMS;
+    const trust = small ? E + 1 : Math.max(1, Math.floor(-Math.log10(E * 5.3e-16))); // as in hereditary()
+    let digits = '', count = 0, i = 0, done = false;
+    for (; i < trust && count < limit && !done; i++) {
+      let d = 0, top = 9;
+      if (i === 0) d = 1; else if (!below(H(digits + '1', E - i))) top = 0; else d = 1;
+      while (d < top) { const mid = (d + top + 1) >> 1; if (below(H(digits + mid, E - i))) d = mid; else top = mid - 1; }
+      digits += d;
+      if (d > 0) { count++; done = H(digits, E - i).eq(v); }
+    }
+    let rest = E + 1 - i, f = 0; // rest: how many digits were not looked at
+    if (small && !done) {
+      if (rest > 0 && !below(H(digits + '0'.repeat(rest - 1) + '1', 0))) { digits += '0'.repeat(rest); rest = 0; } // all zeros
+      if (rest === 0 && E < 12) f = fraction((f) => { const s = digits + f.toFixed(16).slice(1); return core._hardyDigits(s, Number(s), 0); }, v, Math.max(1e-9, 1e-15 * Math.pow(10, E))); // 6 decimals are shown
+    }
+    if (layers > 0) {
+      if (small) return hereditary(tower(Number(digits + '0'.repeat(rest)) + f, layers), 10, TERMS);
+      return hereditary(tower(E + Math.log10(Number(digits[0] + '.' + digits.slice(1) + (done ? '' : '5'))), layers + 1), 10, TERMS);
+    }
+    const list = [];
+    for (let k = 0; k < digits.length; k++) if (digits[k] !== '0') list.push({ e: E === k ? null : hereditaryInt(E - k, 10, TERMS), c: Number(digits[k]) });
+    const beta = { k: 'sum', terms: list, trunc: small ? !done && rest > 0 : E >= trust };
+    if (!beta.trunc && f > 1e-9) beta.frac = f;
+    return beta;
+  }
+  const tower = (w, height) => { const y = new core(10); y.array = [w < 1e10 ? [w, height] : [Math.log10(w), height + 1]]; return M.fromCore ? M.fromCore(y) : y; }; // 10^10^…^w
+  // The f in [0, 1) with h(f) = v, as short as possible. Within one level only the first entry of h(f) changes, and
+  // smoothly, so its distance to v's leads to f in a few steps (Chandrupatla's method); elsewhere by halves.
+  function fraction(h, v, error) {
+    const shape = JSON.stringify([v.layer, v.array[0].slice(1), v.array.slice(1)]), first = v.array[0][0];
+    const distance = (x) => {
+      if (JSON.stringify([x.layer, x.array[0].slice(1), x.array.slice(1)]) === shape) return x.array[0][0] - first;
+      return x.lt(v) ? -Infinity : Infinity;
+    };
+    const top = 1 - 1e-6, d0 = distance(h(0));
+    if (d0 >= 0) return 0;
+    const d1 = distance(h(top));
+    if (d1 < 0) return Math.abs(distance(h(1))) <= 1e-12 * Math.abs(first) ? 1 - 1e-9 : top; // the next one, but for rounding
+    let a = top, fa = d1, b = 0, fb = d0, t = 0.5;
+    for (let i = 0; i < 80; i++) {
+      const x = a + t * (b - a), fx = distance(h(x));
+      let c, fc;
+      if ((fx < 0) === (fa < 0)) { c = a; fc = fa; } else { c = b; fc = fb; b = a; fb = fa; }
+      a = x; fa = fx;
+      const edge = error / 2 / Math.abs(b - a);
+      if (!(edge < 0.5)) break;
+      const xi = (a - b) / (c - b), phi = (fa - fb) / (fc - fb);
+      t = phi * phi < xi && (1 - phi) * (1 - phi) < 1 - xi ? fa / (fb - fa) * fc / (fb - fc) + (c - a) / (b - a) * fa / (fc - fa) * fb / (fc - fb) : 0.5;
+      t = Math.min(1 - edge, Math.max(edge, t)) || 0.5;
+    }
+    const lo = fa < 0 ? a : b, hi = fa < 0 ? b : a;
+    for (let d = 1; d <= 15; d++) { const c = Number(hi.toFixed(d)); if (c > lo && c <= hi && h(c).eq(v)) return c; }
+    return hi;
+  }
+
+  // The exact argument y: hardy(10↑↑t) is compared with x for every bit of t
+  function search(x) {
     const H = (t) => M.hardy(new M(10).tetr(t));
     let lo = 0, hi = 4;
     while (H(hi).lt(x)) { lo = hi; if (hi >= MSI) return null; hi = Math.min(hi * 8, MSI); }
@@ -221,17 +324,15 @@
     // rounded y that reproduces x exactly (hardy is constant on stretches of y).
     let exact = M.hardy(y).eq(x);
     if (y.lt(1e300) && !(exact && Number.isInteger(y.toNumber()))) {
-      const ys = [y.toNumber(), new M(10).tetr(lo).toNumber()];
+      const ys = [y.toNumber(), new M(10).tetr(lo).toNumber()], slack = 1e-12 * ys[0];
       search: for (let d = 1; d <= 16; d++) for (const yy of ys) {
         const c = Number(yy.toPrecision(d));
-        if (c >= 10 && M.hardy(c).eq(x)) { y = new M(c); exact = true; break search; }
+        // hardy(ys[1]) < x <= hardy(ys[0]), and hardy does not go down: no need to try the ones outside
+        if (c < 10 || c < ys[1] - slack || !exact && c > ys[0] + slack) continue;
+        if (M.hardy(c).eq(x)) { y = new M(c); exact = true; break search; }
       }
     }
-    const beta = hereditary(y, 10, 6);
-    const parts = split(beta), whole = parts.terms.map(termText);
-    if (parts.constant > 0 || !whole.length) whole.push(constantText(parts.constant, 6));
-    if (parts.trunc) whole.push('…');
-    return { t: hi, y, beta, text: whole.join('+'), exact, at: M.hardy(y) };
+    return { t: hi, y, exact, at: M.hardy(y) };
   }
 
   return { hereditary, hereditaryInt, text, readHardy, write, read };

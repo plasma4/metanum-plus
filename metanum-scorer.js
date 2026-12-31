@@ -6,7 +6,7 @@
  * continuous, strictly monotone Float64 score, with optional inverse
  * `fromScore(s)` for uniform regime sampling and game-balance curves.
  *
- * createBandScorer() is the ready-made scale: every value from 1 to the largest layer, on 0 to 100.
+ * createBandScorer() is the ready-made scale: every value from 1 to the largest layer, on 0 to 110.
  * createScorer(segments) builds one from your own ranges. See docs/scorer.md.
  */
 (function (globalScope) {
@@ -195,7 +195,8 @@
   }
 
   // ── Band scorer (docs/scorer.md) ───────────────────────────────────────────
-  // Ten points per band, 0 to 100, and 100 is the largest value MetaNum can hold.
+  // Ten points per band, 0 to 110, and 110 is the largest value MetaNum can hold. 100 is a tower of 9 w's,
+  // more than a game needs.
   // Every score is a value: fromScore(23.7) works for any fraction. Each band has a
   // coordinate that would be called steady progress there:
   //    0..10   1       .. 1e10        digits:              log10 x
@@ -204,10 +205,11 @@
   //   30..40           .. 10{10}10    arrow level:         L(x)
   //   40..50   N10     .. 10{1e10}10  digits of level:     log10 L(x)
   //   50..60           .. 10{w+1}10   nesting of 10{w}y:   n + score(y), x = Aa^n(y)
-  //   60..70           .. 10{w^2}10   ordinal level:       log10 of the level, w read as 10
-  //   70..80           .. 10{w^w}10   ordinal level:       the same
-  //   80..90                          height of the ordinal tower w^w^...
-  //   90..100          .. the limit   digits of that height
+  //   60..70           .. 10{w2}10    ordinal level:       n of w+n
+  //   70..80           .. 10{w^2}10   ordinal level:       log10 of the level, w read as 10
+  //   80..90           .. 10{w^w}10   ordinal level:       the same
+  //   90..100                         height of the ordinal tower w^w^...
+  //   100..110         .. the limit   digits of that height
   var LN5 = Math.log(5);
 
   // 10^^h = x for a plain x >= 1
@@ -280,8 +282,10 @@
         while (n-- > 0) y = aa(y);
         return y;
       } },
-    { label: "ordinal level up to w^2", from: Math.log10(11), to: 2, func: indexDigits, inverse: function (c) { return atLevel(Math.pow(10, c)); } },
-    { label: "ordinal level up to w^w", from: 2, to: 10, func: indexDigits, inverse: function (c) { return atLevel(Math.pow(10, c)); } },
+    { label: "ordinal level up to w2", from: 11, to: 20, near: true, inverse: function (c) { return atLevel(c); },
+      func: function (x) { var at = ordinalPosition(x.toCore()); return at === null ? NaN : at.index; } },
+    { label: "ordinal level up to w^2", from: Math.log10(20), to: 2, near: true, func: indexDigits, inverse: function (c) { return atLevel(Math.pow(10, c)); } },
+    { label: "ordinal level up to w^w", from: 2, to: 10, near: true, func: indexDigits, inverse: function (c) { return atLevel(Math.pow(10, c)); } },
     { label: "height of the ordinal tower", from: 2, to: 10, func: towerOf, inverse: fromTower },
     { label: "digits of that height", from: 1, to: Math.log10(TOP), func: function (x) { return Math.log10(towerOf(x)); },
       inverse: function (c) { return fromTower(Math.min(Math.pow(10, c), TOP + 1)); } }
@@ -295,7 +299,7 @@
 
   /**
    * createBandScorer({ curve: false })
-   * score(x): number from 0 to 100. fromScore(s): MetaNum. Straight bands by default:
+   * score(x): number from 0 to 110. fromScore(s): MetaNum. Straight bands by default:
    * the rate is constant in each band's coordinate. curve: true bends the first five
    * bands so that the rates agree on both sides of a join (see docs/scorer.md).
    */
@@ -303,7 +307,7 @@
     var curve = !!(options && options.curve);
     var bands = BANDS.map(function (b) {
       return { label: b.label, max: b.max === undefined || b.max === null ? null : toTier(b.max), from: b.from, to: b.to,
-        func: b.func || null, inverse: b.inverse, start: 1, end: 1 };
+        func: b.func || null, near: !!b.near, inverse: b.inverse, start: 1, end: 1 };
     });
     var self = { bands: bands, minScore: 0, maxScore: 10 * bands.length, score: score, fromScore: fromScore };
     // start and end: the rate at each end of a band relative to its average. A cubic
@@ -319,6 +323,13 @@
     function search(f) {
       var lo = 0, hi = 1;
       for (var n = 0; n < 54; n++) { var mid = (lo + hi) / 2; if (f(mid)) lo = mid; else hi = mid; }
+      return lo;
+    }
+    function closer(b, u, t) {
+      if (!(u >= 0 && u < 1)) return u;
+      var lo = Math.max(0, u - 0.005), hi = Math.min(1, u + 0.005);
+      if (valueAt(b, lo).gt(t) || valueAt(b, hi).lte(t)) return u;
+      while (hi - lo > 1e-7) { var mid = (lo + hi) / 2; if (valueAt(b, mid).lte(t)) lo = mid; else hi = mid; }
       return lo;
     }
     bands[4].max = valueAt(bands[4], 1);
@@ -338,6 +349,8 @@
         if (t.gt(b.max)) continue;
         var u = b.func ? (b.func(t) - b.from) / (b.to - b.from)
           : t.gte(b.max) ? 1 : search(function (v) { return valueAt(b, v).lte(t); });
+        // the level read off a stored value can be 0.03 off: look around it for the one that gives the value
+        if (b.near) u = closer(b, u, t);
         return 10 * (i + ease(b, u >= 1 ? 1 : u > 0 ? u : 0));
       }
       return self.maxScore;

@@ -333,7 +333,7 @@ These all say the same, by two rules: H of a sum is one function after the other
 
 An ordinal is always whole, so the fraction in `5.021` is not part of the usual definition. It is added to the 10 like the rest of the constant, `H_ω(15.021)`, and shows how far the number is on its way to `H_{…+6}`. With `hierarchyFraction: false` you get the largest whole ordinal that is not above the number.
 
-Numbers below 10 stay plain, and so do 10 to 20 in `"fgh"`. Long ordinals end in `…`. `parseNotation()` reads all of it back, and typed ones like `f_{1}(f_{2}(12))`. A text takes 1 to 20 ms, sometimes more above 10{ω^ω}10, so this is for a detail view and not for every number on a page. `MetaNum.readHardy(x)` gives the ordinal in parts.
+Numbers below 10 stay plain, and so do 10 to 20 in `"fgh"`. Long ordinals end in `…`. `parseNotation()` reads all of it back, and typed ones like `f_{1}(f_{2}(12))`. A text takes 1 to 5 ms, about a hundred times as long as other notations, so this is for a detail view and not for every number on a page. `MetaNum.readHardy(x)` gives the ordinal in parts.
 
 ### Above the letters
 
@@ -376,9 +376,9 @@ Each module can also be loaded on its own by file name, like `require("metanum-p
 
 For the browser, there are single-file builds in `dist/` (rebuild them with `npm run build`):
 
-- `dist/metanum-plus.min.js` (~299 KB, ~94 KB gzipped) is a plain `<script>` that sets a global `MetaNum`. It also works with Node's `require`.
-- `dist/metanum-plus.min.mjs` (~301 KB) is the ES module version, for `<script type="module">`. It is a self-contained copy, so don't mix its values with ones from `"metanum-plus"`.
-- `dist/metanum-plus.js` and `dist/metanum-plus.mjs` (~640–665 KB) are the same two builds without minifying, which is nicer for debugging.
+- `dist/metanum-plus.min.js` (~305 KB, ~96 KB gzipped) is a plain `<script>` that sets a global `MetaNum`. It also works with Node's `require`.
+- `dist/metanum-plus.min.mjs` (~306 KB) is the ES module version, for `<script type="module">`. It is a self-contained copy, so don't mix its values with ones from `"metanum-plus"`.
+- `dist/metanum-plus.js` and `dist/metanum-plus.mjs` (~650–675 KB) are the same two builds without minifying, which is nicer for debugging.
 - `dist/metanum-compat.min.js` (~13 KB) is the break_eternity.js compatibility layer; see [Replacing break_eternity.js](#replacing-break_eternityjs).
 
 ### Browser (`<script>`)
@@ -440,7 +440,7 @@ In Node, `require("metanum-plus/compat")` returns the same class. Loading it cha
   - the lenient readers behind `MetaNum.fromHyperE`, `MetaNum.fromBeaf` and `parseNotation` (`MetaNum.Parse`): the reciprocal spellings `1/X`, `X⁻¹`, `X^-1`; `NaN` for text that is not the notation; letter text read in written order, with a mantissa before any letter (`F1.000F10`). `metanum.js` keeps the strict readers.
   - exact, lossless text, binary, and Base64 save/load (`toCanonicalString`, `toBinary`, `toBase64` and their `from` versions).
   - fast hyperoperation inverses (`toRank`, `megaLog`, `megaRoot`, `megaLevel`).
-- `metanum-scorer.js`: Number-to-score converter. `createBandScorer` maps every value up to MetaNum's limit onto 0 to 100 and back; `createScorer` builds your own. See [docs/scorer.md](docs/scorer.md).
+- `metanum-scorer.js`: Number-to-score converter. `createBandScorer` maps every value up to MetaNum's limit onto 0 to 110 and back (100 is a tower of 9 ω's, more than a game needs); `createScorer` builds your own. See [docs/scorer.md](docs/scorer.md).
 - `metanum-format.js`: Formatter and parser (`createFormatter`, `MetaNum.format`, `MetaNum.parseNotation`, `x.format(options)`).
 - `format-metanum.js`: The base MetaNum letter-notation engine (`x.format()`), also used for values above tetration.
 - `metanum-compat.js`: break_eternity.js compatibility layer ([docs/break-eternity-compat.md](docs/break-eternity-compat.md)).
