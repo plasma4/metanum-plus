@@ -49,6 +49,26 @@ bands.fromScore(110);         // the largest layer
   likely. About 80% of the values from scores 0 to 50 have a fraction in their first entry, and 96% above.
   See [fuzzing.md](fuzzing.md).
 
+## How precise it is
+
+The score is one double. Largest `|score(fromScore(s)) - s|` over 600 scores per band (2026-12-30):
+
+| Score | Error | How `score(x)` gets there |
+|---|---|---|
+| 0–50 | 7e-15 | a formula |
+| 50–60 | 7e-15 | search for the score that gives x, about 1 ms |
+| 60–100 | 1e-6 | a formula, then a search around it: the level read off a stored value can be 0.03 off |
+| 100–110 | 1.5e-6 | a formula |
+
+Until 2026-12-30 the band 90–100 had no search, and was up to 0.002 off just past 90, 91.25, 92.5 and so on.
+
+**Promotion boundary** is our name for the point where a stored part passes 2^53 = 9.007e15 and MetaNum keeps its logarithm instead. The number of
+digits then falls to about 14 (from 16) and starts to shrink again: a mantissa has 14.4 digits at e16, 9.9 at e1,000,000, 3.9 at e1e12 and none at e9e15.
+Scores of these boundaries: 10.1003 (the number), 11.3503 (its exponent), then every 1.25 up to 20; 30.0058 (F), 31.1994 (G), 32.4365 (H) and every 1.25
+or so up to 40; 50.0041 (`Aa`), 60.0389 (`Ab`), 61.1274 (`Ac`), 70.0033 (ω·2).
+The *text* loses decimals much earlier and on purpose, at 10,000, 100,000 and 1,000,000 in the exponent or count (`gradualDecimals`), so that it never
+shows a digit that is not stored. That is a **decimal step**: 10.76, 10.88 and 10.98, the same three 1.25 later, 23.34, 24.45 and 25.56 for F.
+
 ## What "continuity" means here
 
 1. **Monotone**: a larger value never gets a smaller score. A higher value with the *same* score is

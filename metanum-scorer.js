@@ -288,7 +288,7 @@
     { label: "ordinal level up to w^2", from: 2, to: 10, near: true, inverse: function (c) { return atLevel(10 * c); },
       func: function (x) { var at = ordinalPosition(x.toCore()); return at === null ? NaN : at.index / 10; } },
     { label: "ordinal level up to w^w", from: 2, to: 10, near: true, func: indexDigits, inverse: function (c) { return atLevel(Math.pow(10, c)); } },
-    { label: "height of the ordinal tower", from: 2, to: 10, func: towerOf, inverse: fromTower },
+    { label: "height of the ordinal tower", from: 2, to: 10, near: true, func: towerOf, inverse: fromTower },
     { label: "digits of that height", from: 1, to: Math.log10(TOP), func: function (x) { return Math.log10(towerOf(x)); },
       inverse: function (c) { return fromTower(Math.min(Math.pow(10, c), TOP + 1)); } }
   ];

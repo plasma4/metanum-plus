@@ -72,7 +72,7 @@ check("band scorer: joins, inverse, order, input outside the bands", () => {
       if (prev) assert.ok(v.gte(prev), `fromScore decreases at ${s}`);
       prev = v;
       // from 60 up a score is read off the stored levels, which keep fewer digits
-      assert.ok(Math.abs(bands.score(v) - s) < (s < 50 ? 1e-9 : s <= 60 ? 1e-6 : 0.001), `score(fromScore(${s})) = ${bands.score(v)}`);
+      assert.ok(Math.abs(bands.score(v) - s) < (s < 60 ? 1e-9 : 2e-6), `score(fromScore(${s})) = ${bands.score(v)}`);
     }
     assert.strictEqual(bands.score(0), 0);
     assert.strictEqual(bands.score(Infinity), 110);
@@ -90,6 +90,14 @@ check("band scorer: named values are in order up to the largest layer", () => {
     prev = s;
   }
   assert.ok(prev > 109);
+});
+
+check("band scorer: just past a whole height of the ordinal tower", () => {
+  const bands = createBandScorer(); // 90.002 came back as 90.0002
+  for (let k = 0; k < 8; k++) for (const past of [1e-4, 1e-3, 2e-3, 5e-3, 0.02]) {
+    const s = 90 + 1.25 * k + past, at = bands.score(bands.fromScore(s));
+    assert.ok(Math.abs(at - s) < 2e-6, `score(fromScore(${s})) = ${at}`);
+  }
 });
 
 check("band scorer: ω·c with c past 10 stays just past ω^2", () => {

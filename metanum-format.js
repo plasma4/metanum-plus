@@ -312,14 +312,14 @@
       if (plain <= 10 || inner && at.x !== 10 && at.x > 2.001) return null;
       if (below.join() === "0,1") return plain < 1e9 ? null : "Aa" + innerText(rest);
       if (!bracing) return null;
-      if (below[0] > 0) return braced(below, innerText(rest));
+      if (below[0] > 0) return braced(below, below[1] < 4 ? innerText(rest) : arrayText(rest));
       // 10{ω·3}y is 10{ω·2+y}10
       if (plain < 1e9) {
         var whole = Math.floor(plain + 1e-9), f = plain - whole;
         return f < 1e-9 ? braced([whole, below[1] - 1], "10") : braced([whole + 1, below[1] - 1], heightText(2 * Math.pow(5, f), nameDecimals));
       }
-      var y = innerText(rest);
-      return below[1] <= 4 ? "10" + "{".repeat(below[1]) + y + "}".repeat(below[1]) + "10" : "{10, 10, " + inArray(y) + ", " + below[1] + "}";
+      var y = below[1] <= 4 && !insideArray ? innerText(rest) : arrayText(rest);
+      return below[1] <= 4 && !insideArray ? "10" + "{".repeat(below[1]) + y + "}".repeat(below[1]) + "10" : "{10, 10, " + inArray(y) + ", " + below[1] + "}";
     }
     function isSquare(at) { return at.level.join() === "10,9" && at.x === 10; } // 10{ω·9+10}10 is 10{ω^2}10
     function braced(level, text) {
@@ -329,6 +329,12 @@
       try { return level[1] < 4 ? beafText(level, text) : beafText(level, inArray(text)); } finally { beafStyle = style; }
     }
     function inArray(text) { return text.replace(/(\d),(?=\d)/g, "$1"); } // a comma ends the entry there
+    // innerText() for a place in an array: levels from 10{ω+1}10 up are arrays as well
+    function arrayText(rows) {
+      var around = insideArray;
+      insideArray = true;
+      try { return innerText(rows); } finally { insideArray = around; }
+    }
     // One level, and F instead of ee
     function innerText(rows) {
       var core = new MetaNum.Core(0);
@@ -540,6 +546,27 @@
     function heightText(h, decimals) {
       return Number.isInteger(h) ? String(h) : argument(h, decimals === undefined ? letterDecimals : decimals);
     }
+    // The argument x of 10{front}…10{level}x: 10{{2}}4 is exactly that, and what is only close to it is 10{{2}}4.000
+    function levelArgument(core, front, level, x) {
+      if (!Number.isInteger(x) || x >= 1000) return heightText(x, nameDecimals);
+      var steps = front.concat([level]), y = x, z = 0;
+      if (level[0] === 0) { // 10{ω·2}4 stands for 10{ω+4}10
+        steps[front.length] = level = level.slice();
+        while (level[z] === 0) z++;
+        level[z]--;
+        level[z - 1] = x;
+        y = 10;
+      }
+      var value = steps.reduceRight(function (v, step) { return applyLevel(step, v); }, MetaNum.from(y));
+      return sameRows(value.toCore().array, core.array) ? String(x) : argument(x, nameDecimals);
+    }
+    // A long list of rows is cut at the bottom, so the lowest row does not count there
+    function sameRows(a, b) {
+      var n = Math.min(a.length, b.length), cut = n > 10 && a[0].join() === "10" && b[0].join() === "10";
+      if (!cut && a.length !== b.length) return false;
+      for (var i = 1; i <= (cut ? n - 2 : n); i++) if (a[a.length - i].join() !== b[b.length - i].join()) return false;
+      return true;
+    }
 
     // ── Levels from ω up ──────────────────────────────────────────────────
     // The letter text of a value as levels: { front: [level…], level, x } for 10{front}…10{level}x with a plain
@@ -609,7 +636,7 @@
         var levels = levelsOf(core, 2);
         if (levels === null) return letterFormat(core);
         var name = function (c) { return "10{" + (c.length === 1 ? c[0] : "ω" + (c[1] > 1 ? "·" + c[1] : "") + (c[0] ? "+" + c[0] : "")) + "}"; };
-        return levels.front.map(name).join("") + (levels.level ? name(levels.level) + grouped(heightText(levels.x, nameDecimals)) : formatPositive(levels.inner));
+        return levels.front.map(name).join("") + (levels.level ? name(levels.level) + grouped(levelArgument(core, levels.front, levels.level, levels.x)) : formatPositive(levels.inner));
       }
       var alpha = Math.max(1, at.index), towers = at.layer;
       while (alpha >= 10) { alpha = Math.log10(alpha); towers++; }
@@ -653,11 +680,12 @@
     function beafFormat(core) {
       var levels = levelsOf(core, 10);
       if (levels === null) return null;
-      // 10{ω}v has no form with braces: {10, 10, v}, and then the rest in arrays too
-      insideArray = levels.front.some(function (c) { return c[0] === 0 || c.length > 2 || c[1] > 3; });
-      try { return beafLevels(levels); } finally { insideArray = false; }
+      // Past 10{{{{v}}}}10 a level has no form with braces: {10, 10, v, 5}, and then the rest is in arrays too
+      var around = insideArray;
+      insideArray = around || levels.front.some(function (c) { return c.length > 2 || c[1] > (c[0] === 0 ? 4 : 3); });
+      try { return beafLevels(levels, core); } finally { insideArray = around; }
     }
-    function beafLevels(levels) {
+    function beafLevels(levels, core) {
       var text, i, z, level;
       if (levels.inner) {
         text = formatPositive(levels.inner);
@@ -676,13 +704,17 @@
           if (x < 1e-9 && level[0] > 0) x = 10;
           else { level[0]++; x = 2 * Math.pow(5, x); }
         }
-        text = beafText(level, heightText(nearWhole(x), nameDecimals));
+        text = beafText(level, levelArgument(core, levels.front, level, nearWhole(x)));
       }
       for (var f = levels.front.length - 1; f >= 0; f--) {
         level = levels.front[f];
         if (level[0] > 0) { text = beafText(level, text); continue; }
         // 10{ω·a}v is {10, 10, v, a}, 10{ω²}v is 10{ω·v}10 = {10, 10, 10, v}
         for (z = 1; level[z] === 0;) z++;
+        if (beafStyle === "braces" && !insideArray && level.length === 2) { // 10{ω·2}v is 10{{v}}10
+          text = "10" + "{".repeat(level[1]) + text + "}".repeat(level[1]) + "10";
+          continue;
+        }
         var entries = ["10", "10"];
         for (i = 1; i < z; i++) entries.push("10");
         entries.push(text);
@@ -945,8 +977,9 @@
         return bNeg ? bOut.neg() : bOut;
       }
 
-      // 4a. 10{{1.000F5}}10 is 10{ω+1.000F5}10
-      var deep = /^(-?)10(\{{2,4})(?!\d+\}|\{)(.+)10$/.exec(s), depth = 0;
+      // 4a. 10{{1.000F5}}10 is 10{ω+1.000F5}10, and 10{1.000F5}10 is 10{ω}1.000F5
+      var deep = /^(-?)10(\{{1,4})(?!\d+\}|\{)(.+)10$/.exec(s), depth = 0;
+      if (deep && deep[2].length === 1 && /^(?:[ωw]|[\d.]*\})/.test(deep[3])) deep = null; // 10{ω·2+3}10
       if (deep && deep[3].slice(-deep[2].length) === "}".repeat(deep[2].length)) {
         var content = deep[3].slice(0, -deep[2].length), balanced = true;
         for (var ci = 0; ci < content.length; ci++) if (content[ci] === "{") depth++; else if (content[ci] === "}" && --depth < 0) balanced = false;

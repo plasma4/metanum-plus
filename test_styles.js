@@ -323,7 +323,18 @@ for (const options of [ordinal, beaf, braces, { notation: "arrow", layers: "ordi
   }
   { let threw = 0; for (const nesting of [0, 3, "2"]) try { M.createFormatter({ nesting }); } catch (e) { threw++; } is("nesting is 1, 2 or Infinity", threw, 3); }
   is("one level", text("10{ω·3}10{{{9}}}6.191", braces), "10{{{{1}}}}2.940"); // 10{ω·3}8.702, and 2 + log10(8.702)
-  is("every level", text("10{ω·3}10{{{9}}}6.191", precise), "{10, 10, {10, 6.191, 9, 3}, 3}");
+  is("every level", text("10{ω·3}10{{{9}}}6.191", precise), "10{{{10{{{9}}}6.191}}}10");
+  // A level that is itself a big number stays in braces: 70.01 and 71.26 were arrays for three steps, between braces on both sides
+  for (const [from, to] of [[51.2, 51.3], [69.98, 70.06], [71.23, 71.32]]) {
+    let other = "";
+    for (let i = 0; i <= 80; i++) { const s = from + (to - from) * i / 80, t = text(bands.fromScore(s), precise); if (t[0] === "{" || !M.parseNotation(t).lt(bands.fromScore(s + 0.01)) || !M.parseNotation(t).gt(bands.fromScore(s - 0.01))) other = other || s + ": " + t; }
+    is("every level in braces from " + from, other, "");
+  }
+  for (const t of ["10{10{51}3.513}10", "10{{10{{1}}6}}10", "10{{{{10{{{{1}}}}4}}}}10"]) is("reads " + t, text(M(t), precise), t);
+  is("10{F5}10", M("10{F5}10").eq(M("AaF5")), true);
+  { let mixed = ""; for (let i = 0; i <= 200; i++) { const s = 72.5 + i / 500, t = def.format(bands.fromScore(s)); if (t[0] === "{" && t.includes("10{") || Math.abs(bands.score(def.parse(t)) - s) > 0.01) mixed = mixed || s + ": " + t; } is("no braces inside an array", mixed, ""); }
+  // a bare whole number is exact, what is only close to it has decimals
+  is("whole or close to it", [M("10{{2}}4"), bands.fromScore(60.48), M("10{{{3}}}7"), M("{10, 7, 1, 5}"), bands.fromScore(72.6004), M("10{{10}}10")].map(def.format).join(" "), "10{{2}}4 10{{2}}4.000 10{{{3}}}7 {10, 7, 1, 5} {10, 7.000, 1, 5} 10{{10}}10");
   is("whole levels", ["10{ω^2}10", "10{ω^3}10"].map((t) => text(t, braces) + " " + text(t, precise)).join(" "), "{10, 10, 10, 10} {10, 10, 10, 10} {10, 10, 10, 10, 10} {10, 10, 10, 10, 10}");
   is("one letter", ["F20", "G5.5", "FEE1.147e19", "4.472Aa11", "AaAa5F341,995,678"].map((t) => text(t, { oneLevel: true })).join(" "), "1.000F20 3.162G5 4.107G2 4.472Aa11 2.083Ab3");
   const shape = (t) => t.replace(/[\d.,]+/g, "#").replace(/(#[ ]?)+/g, "#");

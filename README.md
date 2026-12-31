@@ -416,6 +416,8 @@ The same numbers in each style:
 
 The same goes for names and braces: `Aa1.000F5`, then `1.000Ab3` at Aa(Aa(10)), and `10{{5}}10{{3}}4.400`, then `10{{6}}3`. Where a level such as ω·2 is applied, the number goes into the braces: `10{{1.000F5}}10` is `10{ω+F5}10`. From ω·4 on these are arrays, `{10, {10, 4, 1, 6}, 2, 6}`.
 
+A whole number without decimals is exact: `10{{2}}4` is that number, and `10{{2}}4.000` is close to it.
+
 The default is `2`, except: `layers: "omega"` always has one letter, `layers: "symbols"` and `"epsilon"` show every level like base MetaNum, and `notation: "beaf"`, `"arrow"` and `"hypere"` and `layers: "ordinal"` have one level or, with `Infinity`, all. All of these texts read back. `x.format()` without options follows the default.
 
 ### BEAF

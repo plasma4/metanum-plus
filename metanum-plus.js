@@ -745,7 +745,7 @@
       if (typeof s === "string" && t.charCodeAt(0) !== 123) s = t.replace(/^(-?)(e+)(?=-\d[\d.,]*[eE]\d)/, function (all, minus, es) { return minus + es.toUpperCase(); });
       var read = fromCore(CoreMetaNum.fromString(s));
       // What format() writes past the letters: "10{{6}}4.472", "{10, 2.5, 5, 6}", "10{ω^2·6.309}10", "1/10{{2}}3"
-      if (read.isNaN() && typeof s === "string" && Parse.levelText && /^-?(?:1\/)?(?:10\{+[\dωw]|\{10,|[\d.]+eps\d)/.test(t)) return Parse.levelText(t);
+      if (read.isNaN() && typeof s === "string" && Parse.levelText && /^-?(?:1\/)?(?:10\{+[\dωwA-Z]|\{10,|[\d.]+eps\d)/.test(t)) return Parse.levelText(t);
       return read;
     }
     static fromJSON(j) {
