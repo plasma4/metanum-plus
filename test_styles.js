@@ -69,6 +69,18 @@ for (let score = 0.05; score <= 100; score += 0.1) wide.push(bands.fromScore(sco
 for (let i = -400; i < 400; i++) wide.push(M(Math.pow(10, i / 20)), M(i * 1.37), M("1.5e" + i));
 const differ = (a, b) => wide.reduce((n, v) => n + [v, v.neg(), v.rec()].filter((x) => a(x) !== b(x)).length, 0);
 is("README: defaults", differ((x) => spelled.format(x), (x) => plain.format(x)), 0);
+// The lines switched off with // are valid too, and each one changes some text
+for (const name of ["defaults", "letters"]) {
+  const block = blocks.find((b) => b.includes("const " + name + " = ")), off = block.match(/^ *\/\/ \w+: .*$/gm);
+  is(name + ": switched-off lines", off.length > 5, true);
+  for (const line of off) {
+    const on = (src) => new Function("MetaNum", src + "\nreturn " + name + ";")(M);
+    // the 1/66,667 form needs the other switch as well
+    const base = /reciprocal/.test(line) ? block.replace("smallNotationUseE: true", "smallNotationUseE: false") : block;
+    const a = on(base), b = on(base.replace(line, line.replace("// ", "")));
+    is(line.trim().slice(0, 50) + " does something", wide.some((v) => [v, v.rec()].some((x) => a.format(x) !== b.format(x))), true);
+  }
+}
 const engine = require("./format-metanum.js").FORMAT_OPTIONS, was = engine.rounding;
 engine.rounding = "round"; // the one setting createFormatter() does not have is "default"
 try { is("README: letters", differ((x) => letterSpelled.format(x), (x) => x.format()), 0); } finally { engine.rounding = was; }
@@ -98,6 +110,28 @@ is("no name, no suffix", [1500, 1.5e6, 1.5e9, 999999999, 1.5e12, 1.5e15].map((v)
 is("no name, plain until the first", text(123456, { suffixes: gap.suffixes, suffixCutoff: 1e6 }), "123,456");
 
 const step = +process.argv[2] || 0.1;
+// Reciprocals: "1 / X" or "X⁻¹" wherever one is written, and both are read
+const tiny = ["1.5e-5", "-1.5e-5", "1/ee12345678901", "1/F100", "-1/F100", "1/Ab6", "1/!1.769K7"].map((v) => M.parseNotation(v));
+for (const base of [{}, { notation: "letter", letter: { smallNotationUseE: false } }, { notation: "beaf" }, { notation: "hypere" }, { layers: "ordinal" }, { layers: "epsilon", mantissa: false }]) {
+  for (const reciprocal of ["auto", "slash", "power"]) {
+    const f = M.createFormatter(Object.assign({ reciprocal }, base));
+    for (const v of tiny) {
+      const t = f.format(v), back = f.parse(t);
+      is(JSON.stringify(base) + " " + reciprocal + " reads back " + t, back.isNegative() === v.isNegative() && Math.abs(bands.score(back.abs().rec()) - bands.score(v.abs().rec())) < 0.05, true);
+      is(t + " is " + reciprocal, reciprocal === "slash" ? t.includes("⁻¹") : reciprocal === "power" ? t.includes("1 / ") : false, false);
+    }
+  }
+}
+const inverse = (reciprocal, more) => tiny.map((v) => text(v, Object.assign({ reciprocal }, more))).join(" ");
+is("power", inverse("power"), "1.500e-5 -1.500e-5 EE1.235E10⁻¹ 1.000F100⁻¹ -1.000F100⁻¹ 1.000Ab6⁻¹ !1.769K7⁻¹");
+is("letters with a slash", inverse("slash", { notation: "letter", letter: { smallNotationUseE: false } }).slice(0, 24), "1 / 66,667 -1 / 66,667 1");
+
+// Spaces around a number
+for (const [t, want] of [["    123 ", 123], ["\t123\n", 123], ["\u00a0123\u00a0", 123], [" -5 ", -5], [" 1,234 ", 1234]]) {
+  is("spaces: " + JSON.stringify(t), [M(t), M.fromString(t), M.parseNotation(t), new M.Core(t)].every((v) => v.toNumber() === want), true);
+}
+is("spaces, other notations", [" 1.5M ", " {10,3,2} ", " 1.000F100 ", " 1 / 1.5K "].map((t) => M.parseNotation(t).eq(M.parseNotation(t.trim())) && !M.parseNotation(t).isNaN()).join(), "true,true,true,true");
+
 // 2e. Options that clash: each text still reads back as its number, whatever the digits
 is("run-length text is not a name", ["FEE2463.168", "FE24.103", "GFFFEEE3250.843", "ee2463.168"].map((v) => text(v, { notation: "psi", psiVariant: "rle" })).join(" "), "FEE2,463.168 FE24.103 GFFFEEE3,250.843 ee2,463.168");
 for (const options of [{ precision: 0 }, { significantDigits: 1 }, { precision: 0, mantissa: false }, { notation: "psi", psiVariant: "rle" }, { notation: "psi", psiVariant: "rle", mantissa: false },

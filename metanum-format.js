@@ -116,6 +116,8 @@
     var significantDigits = cfg.significantDigits > 0 ? cfg.significantDigits : 0;
     var layers = choice(cfg, "layers", ["symbols", "epsilon", "ordinal"], "symbols");
     var beafStyle = choice(cfg, "beafStyle", ["array", "braces"], "array");
+    // How "one divided by X" is written: "1 / (X)", "X⁻¹", or as each notation does it by itself
+    var reciprocal = choice(cfg, "reciprocal", ["auto", "slash", "power"], "auto");
     var useCommas = cfg.useCommas !== false;
     // Decimals by kind of number; `precision` is the one for all of them.
     var kinds = cfg.decimals || {};
@@ -586,6 +588,13 @@
       return "1 / (" + turned(function () { return formatTier1(whole); }) + ")";
     }
 
+    function formatReciprocal(x) {
+      var text = format(x), m;
+      if (reciprocal === "slash" && (m = /^(-?)(.+)⁻¹$/.exec(text))) return m[1] + "1 / " + (/^[\d.,]+$/.test(m[2]) ? m[2] : "(" + m[2] + ")");
+      if (reciprocal === "power" && (m = /^(-?)1 \/ (?:\((.+)\)|(.+))$/.exec(text))) return m[1] + (m[2] || m[3]) + "⁻¹";
+      return text;
+    }
+
     // The core parser returns 0 for text it cannot read. 0 is only an answer for a zero.
     function orNaN(value, text) {
       if (!value.isZero() || /^[-+]?(?:0[\d,]*(?:\.0*)?|\.0+)(?:e[-+]?\d+)?$/i.test(text) && !/^[^e]*[1-9]/i.test(text)) return value;
@@ -812,7 +821,7 @@
     readSuffixes();
 
     return {
-      format: format,
+      format: reciprocal === "auto" ? format : formatReciprocal,
       parse: parse,
       config: cfg
     };

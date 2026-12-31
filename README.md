@@ -36,7 +36,7 @@ So MetaNum+ runs about 1.5–8 times faster than MetaNum (the gap grows with the
 
 ## Text
 
-`toString()` is exact, `format()` is for display. `fromString()` reads both: letter text such as `3.000Ad98` or `BaBa1.020J2` gives the value back to the digits shown.
+`toString()` is exact, `format()` is for display. `fromString()` reads both: letter text such as `3.000Ad98` or `BaBa1.020J2` gives the value back to the digits shown. Spaces, tabs and line breaks around a number are ignored.
 
 ```js
 const x = MetaNum.from(10).tetrate(7.123456789);
@@ -69,6 +69,7 @@ The formatter takes one options object ([written out in full below](#the-default
 - `significantDigits` (off by default) shows that many digits in all instead: with 4, `1.234K`, `12.35K` and `123.5K`. Digits before the point are never cut.
 - `gradualDecimals` (default `true`) shows fewer decimals in front of a long exponent (`1.568e9,999`, `1.57e10,000`, `1.6e100,000`). See [Decimals and commas](#decimals-and-commas).
 - `mantissa` (default `true`) switches between `1.235F6` and `F6.091`, for everything or by kind of number: `"scientific"` keeps the mantissa in front of `e` only. See [Mantissa or not](#mantissa-or-not).
+- `reciprocal` (default `"auto"`) is how "one divided by X" is written: `"slash"` gives `1 / (1.000F100)`, `"power"` gives `1.000F100⁻¹`, and `"auto"` leaves it to the notation (`"beaf"` and `"letter"` use ⁻¹ for some numbers). Ordinary small numbers stay `1.500e-5`.
 - `useCommas` (default `true`) groups digits everywhere: `1.57e12,345`, `3.162F12,345`, `E1#12,345.500`. BEAF arrays stay ungrouped, since a comma ends an entry there.
 - `rounding` (default `"round"`) is `"floor"`, `"round"` or `"ceil"`, of the value, like `Math.floor`: the floor of -1.234 at two decimals is `-1.24`. See [Rounding](#rounding).
 - `layers` (default `"symbols"`) is how levels past the letters are written: `"symbols"` gives `!1.791J5` and `#1.000N10`, `"epsilon"` gives `5.253ε1` and `1.000ε4`, and `"ordinal"` writes the level itself from ω up: `10{ω·2+3}4.500`. See [Above the letters](#above-the-letters).
@@ -85,11 +86,12 @@ Values past tetration (pentation and up, ordinal levels) fall back to the base l
 
 ### The defaults, written out
 
-This gives exactly the text of `createFormatter()` and `MetaNum.format(x)`. Copy it and change what you need; anything you leave out keeps the value shown here.
+This config does the same as `createFormatter()` with no options. Copy it and change what you need. You can also delete lines: anything you leave out keeps the value shown here. Lines starting with `//` are switched off. Remove the `//` and they replace the setting above them.
 
 ```js
 const defaults = MetaNum.createFormatter({
   notation: "auto",          // plain, then suffixes, then e, then letters
+  // notation: "scientific", // 1.235e6 instead of 1.235M
 
   // How many digits
   precision: 3,              // decimals of every kind of number, unless `decimals` says otherwise
@@ -108,11 +110,18 @@ const defaults = MetaNum.createFormatter({
     min: 0,                  // 2e1,000,000       down to none
     letters: false,          // true: the same in front of F and later letters
   },
-  rounding: "round",         // or "floor", "ceil"
+  // gradualDecimals: (digits, decimals) => (digits > 6 ? 0 : decimals), // your own rule, by exponent length
+  rounding: "round",
+  // rounding: "floor",      // never shows more than there is: 999,999.9 is 999.999K, not 1.000M
+  // rounding: "ceil",       // never shows less, for prices
 
   // Mantissa or not: 1.235F6 (true) or F6.091 (false)
   mantissa: { scientific: true, letters: true, names: true, epsilon: true },
+  // mantissa: "scientific", // 1.500e50 keeps it, F6.091 and everything after does not
+  // mantissa: (letter) => letter === "e" || letter === "F", // your own rule, by letter
   useCommas: true,           // 1.57e12,345, F1,234,567.500
+  reciprocal: "auto",        // tiny numbers, below about 1e-1,000,000,000: 1 / (1.000F100)
+  // reciprocal: "power",    // 1.000F100⁻¹
 
   // Where each style starts
   suffixCutoff: 1000,        // plain below this, suffixes from here
@@ -135,16 +144,30 @@ const defaults = MetaNum.createFormatter({
 });
 ```
 
-`x.format()` without options is the other default: letters for everything, `1,234,567` and `1.500E12` instead of `1.235M` and `1.500T`. As a formatter:
+`x.format()` does not use this config. It writes numbers the way base MetaNum does:
+
+| Number | `MetaNum.format(x)` | `x.format()` |
+|---|---|---|
+| 1234567 | `1.235M` | `1,234,567` |
+| 1.5 trillion | `1.500T` | `1.500E12` |
+| 0.000015 | `1.500e-5` | `1.500E-5` |
+
+It has no suffixes. Its E is a capital because it is the first of the letters E, F, G and so on. If you like that style better, start from this config:
 
 ```js
 const letters = MetaNum.createFormatter({
   notation: "letter",
   precision: 3,
   decimals: { epsilon: 6 },          // 3.000000ε12
+  // significantDigits: 4,           // 1.234, 12.34 and 123.4: always four digits
+  // rounding: "floor",
+  // mantissa: false,                // E12.176 and F6.091 instead of 1.500E12 and 1.235F6
+  // layers: "epsilon",              // 4.000000ε1 instead of !2.000Aa4
+  // reciprocal: "slash",            // 1 / 66,667 instead of 66,667⁻¹ (see smallNotationUseE)
   letter: {
-    smallNotationUseE: true,         // 1.500E-5; false writes 66,667⁻¹
-    smallNotationThreshold: 3,       // from below 10^-3 on
+    smallNotationUseE: true,         // 0.000015 is 1.500E-5
+    // smallNotationUseE: false,     // 0.000015 is 66,667⁻¹, which means 1 / 66,667
+    smallNotationThreshold: 3,       // numbers below 0.001 (10^-3) are written that way
     decimalThreshold: 3,             // decimals below 10^3, whole numbers from there
     sciThreshold: 9,                 // E from 10^9
     sciDecimalThreshold: 4,          // decimals in front of E up to a 4-digit exponent, then gradualDecimals
@@ -155,7 +178,7 @@ const letters = MetaNum.createFormatter({
 });
 ```
 
-One thing differs: `x.format()` cuts numbers it shows without decimals (`1,234` for 1234.9), and a formatter rounds them (`1,235`).
+One small difference remains. For 1234.9, `x.format()` drops the decimals and shows `1,234`, while this formatter rounds and shows `1,235`.
 
 ### Suffixes and reading them back
 

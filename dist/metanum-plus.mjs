@@ -13648,6 +13648,7 @@ var require_metanum_format = __commonJS({
         var significantDigits = cfg.significantDigits > 0 ? cfg.significantDigits : 0;
         var layers = choice(cfg, "layers", ["symbols", "epsilon", "ordinal"], "symbols");
         var beafStyle = choice(cfg, "beafStyle", ["array", "braces"], "array");
+        var reciprocal = choice(cfg, "reciprocal", ["auto", "slash", "power"], "auto");
         var useCommas = cfg.useCommas !== false;
         var kinds = cfg.decimals || {};
         function kind(name, fallback) {
@@ -14178,6 +14179,13 @@ var require_metanum_format = __commonJS({
           }) + ")";
         }
         __name(formatPositive, "formatPositive");
+        function formatReciprocal(x) {
+          var text = format2(x), m;
+          if (reciprocal === "slash" && (m = /^(-?)(.+)⁻¹$/.exec(text))) return m[1] + "1 / " + (/^[\d.,]+$/.test(m[2]) ? m[2] : "(" + m[2] + ")");
+          if (reciprocal === "power" && (m = /^(-?)1 \/ (?:\((.+)\)|(.+))$/.exec(text))) return m[1] + (m[2] || m[3]) + "\u207B\xB9";
+          return text;
+        }
+        __name(formatReciprocal, "formatReciprocal");
         function orNaN(value, text) {
           if (!value.isZero() || /^[-+]?(?:0[\d,]*(?:\.0*)?|\.0+)(?:e[-+]?\d+)?$/i.test(text) && !/^[^e]*[1-9]/i.test(text)) return value;
           if (/^[[{]/.test(text)) {
@@ -14375,7 +14383,7 @@ var require_metanum_format = __commonJS({
         __name(parse, "parse");
         readSuffixes();
         return {
-          format: format2,
+          format: reciprocal === "auto" ? format2 : formatReciprocal,
           parse,
           config: cfg
         };
