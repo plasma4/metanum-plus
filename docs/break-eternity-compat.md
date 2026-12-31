@@ -58,6 +58,7 @@ The file header lists everything; in short:
   read but writing them has no effect. `m`, `e`, `mantissa` and `exponent` can be set everywhere.
 - `slog` of values between 0 and 1 is linear (`0.5` gives -0.5, break_eternity -0.389), and so is
   `pentate` with a fractional height.
+- `0^^1.5` is 0. break_eternity 2.2.2 gives 0.5, and IMR's old copy 1.
 - `round(-0.5)` is 0 (break_eternity: -1).
 - `x / 0` is `Infinity`; break_eternity gives `NaN`.
 - Bugs in some old break_eternity copies aren't copied: `floor` / `ceil` of negative
@@ -86,17 +87,40 @@ The file header lists everything; in short:
   - 35 saves end identical.
   - The three "sigil upgrade 5" saves drift (worst: `magic` 3.59e124 against 3.19e124). Traced
     to the ulp-level rounding above. MetaNum+ gives the correctly rounded result.
-  - MetaNum+ was faster on 37 of 38 saves: 2.55 s in total against 3.85 s (−34%).
+  - MetaNum+ was faster on 37 of 38 saves: 2.55 s in total against 3.85 s (−34%). A longer run gives −8% (next section).
 - **Incremental Mass Rewritten**, a fresh game for 300 ticks with `Decimal.linearTetration =
   true`: all 331 `player` fields identical, same speed (134 ms against 136 ms; the early game
   is plain numbers).
+
+## Whole games (2026-12-31)
+
+Headless Chromium, fixed clock, seeded `Math.random`, the saved state compared field by field. Times are for the whole
+game, drawing included, so they say what a player gets, not how fast the library is.
+
+| Game | Its own library | States | Time, own library → MetaNum+ |
+|---|---|---|---|
+| DodecaDragons, 38 saves | an old break_eternity | 35 identical, 3 drift from the last digit | 3439 → 3149 ms (−8%; 2.2.2: 4036 ms) |
+| Antimatter Dimensions, 333 saves, logic only | break_infinity 2.0 | 322 identical, 11 drift | 53.5 → 43.4 s (−19%) |
+| Incremental Mass Rewritten, 6 made-up states | an old break_eternity | 3 identical, 3 differ | 2.58 → 3.00 s (+16%) |
+
+- In DodecaDragons the library's share fell from 998 to 629 ms, but the page is the larger part.
+- IMR got slower. 40% of its time was a scan of the save with `for (k in number)`, which visited MetaNum+'s 426
+  methods. They are no longer enumerable; before that it was +55%. In two of the three states that differ it is
+  `0^^1.5` (below); the third is a difference in the 9th digit of an exponent.
+- No public IMR saves were found, so its states are generated. Real late saves are untested.
+
+**Games written for break_infinity** (Antimatter Dimensions) need more than compat, with break_eternity as well:
+`log10()`, `ln()` and the other logarithms return plain numbers there, `sign()` is a method, `Decimal.MAX_VALUE` and
+`NUMBER_MAX_VALUE` exist, and `NaN.max(1)` is 1. A NaN is also not always recovered from: three old saves in the bank
+have no `dilation.totalTachyonGalaxies`, so the game computes `1.2^NaN` once. With break_infinity it recovers; with
+MetaNum+ the NaN spread, and one save hung in the game's random sampler. With the field set to 0 all three are identical.
 
 ## Size
 
 | file | minified | gzip |
 |---|---:|---:|
-| `dist/metanum-plus.min.js` (everything) | 254 KB | 78 KB |
-| `dist/metanum-compat.min.js` | 13 KB | 5 KB |
+| `dist/metanum-plus.min.js` (everything) | 398 KB | 130 KB |
+| `dist/metanum-compat.min.js` | 14 KB | 6 KB |
 | break_eternity.js 2.2.2 (`break_eternity.min.js`) | 48 KB | 13 KB |
 | DodecaDragons' break_eternity copy (unminified) | 105 KB | 22 KB |
 

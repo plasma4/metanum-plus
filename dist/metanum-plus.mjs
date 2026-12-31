@@ -11601,7 +11601,6 @@ var require_metanum_plus = __commonJS({
           }
           if (typeof input === "number" && input2 === void 0) {
             this.tier = 0;
-            this.inner = void 0;
             if (input === 0) {
               this.sign = 0;
               this.eLayer = 0;
@@ -11629,6 +11628,7 @@ var require_metanum_plus = __commonJS({
               this.eLayer = Infinity;
               this.mag = Infinity;
             }
+            this.inner = void 0;
             return;
           }
           var res = input instanceof _MetaNum ? input : typeof input === "string" && input2 === void 0 ? _MetaNum.fromString(input) : fromCore(input2 !== void 0 ? new CoreMetaNum(input, input2, input3) : input);
@@ -13486,8 +13486,15 @@ var require_metanum_plus = __commonJS({
           return toRank2(this);
         };
       })();
+      function hideMethods(proto) {
+        Object.keys(proto).forEach(function(key2) {
+          Object.defineProperty(proto, key2, { enumerable: false });
+        });
+      }
+      __name(hideMethods, "hideMethods");
       MetaNum2.PLUS_VERSION = "0.2.0";
       var MetaNumClass = MetaNum2;
+      hideMethods(MetaNumClass.prototype);
       var MetaNumExport = /* @__PURE__ */ __name(function MetaNum3(input, input2, input3, input4, input5) {
         return new MetaNumClass(input, input2, input3, input4, input5);
       }, "MetaNum");

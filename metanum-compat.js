@@ -538,6 +538,9 @@
       return D.ZERO;
     });
 
+    // Not enumerable, like the methods of break_eternity's class: games walk a number with `for (k in x)`
+    Object.keys(D.prototype).forEach(function (key) { Object.defineProperty(D.prototype, key, { enumerable: false }); });
+
     D.breakEternityCompat = true;
   }
 

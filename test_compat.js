@@ -147,6 +147,7 @@ check("sumArithmeticSeries(10, 100, 7, 5)", Decimal.sumArithmeticSeries(10, 100,
 check("affordGeometricSeries(1e80, 1e10, 1.5, 120)", Decimal.affordGeometricSeries("1e80", 1e10, 1.5, 120).toNumber(), 275);
 
 check("no field of a number is null", Object.values(new Decimal(5)).concat(Object.values(new Decimal("ee50"))).includes(null), false);
+check("for (k in number) visits its fields only", [5, "1e500", "10^^^5"].map(function (v) { var n = 0; for (var k in new Decimal(v)) n++; return n; }).join(), "5,5,5");
 check("the name of the class", new Decimal(5).constructor.name, "Decimal");
 check("Number.MAX_VALUE comes back", new Decimal("1.7976931348623157e+308").toNumber(), Number.MAX_VALUE);
 check("-Number.MAX_VALUE comes back", new Decimal(-Number.MAX_VALUE).toNumber(), -Number.MAX_VALUE);

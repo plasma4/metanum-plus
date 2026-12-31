@@ -564,7 +564,7 @@ console.log(x.format()); // "1.000F100"
 <script src="dist/metanum-compat.min.js"></script> <!-- sets window.Decimal -->
 ```
 
-In Node, `require("metanum-plus/compat")` returns the same class. Loading it changes a few conventions for the whole page (break_eternity's `toString()`, `iteratedlog(base, times)`, series arguments, fractional tetration), and older break_eternity builds such as Incremental Mass Rewritten's also need `Decimal.linearTetration = true`. Tested on DodecaDragons' 38 saves (35 identical after 300 ticks, 34% faster in total) and an Incremental Mass Rewritten run (identical). Details and the remaining differences: [docs/break-eternity-compat.md](docs/break-eternity-compat.md).
+In Node, `require("metanum-plus/compat")` returns the same class. Loading it changes a few conventions for the whole page (break_eternity's `toString()`, `iteratedlog(base, times)`, series arguments, fractional tetration), and older break_eternity builds such as Incremental Mass Rewritten's also need `Decimal.linearTetration = true`. Tested on DodecaDragons' 38 saves (35 identical, the game as a whole 8% faster), Antimatter Dimensions' logic on 333 saves (322 identical, 19% faster; it is written for break_infinity and needs a shim) and Incremental Mass Rewritten with a made-up late game (about 16% slower). Details and the remaining differences: [docs/break-eternity-compat.md](docs/break-eternity-compat.md).
 
 ## Included Files
 

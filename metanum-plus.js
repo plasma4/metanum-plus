@@ -673,7 +673,6 @@
       }
       if (typeof input === "number" && input2 === undefined) {
         this.tier = 0;
-        this.inner = undefined; // not null: games walk the fields of a number and look into every "object"
         if (input === 0) {
           this.sign = 0; this.eLayer = 0; this.mag = 0;
         } else if (isFinite(input)) {
@@ -690,6 +689,7 @@
         } else {
           this.sign = input < 0 ? -1 : 1; this.eLayer = Infinity; this.mag = Infinity;
         }
+        this.inner = undefined; // last, so that every value has its fields in the same order
         return;
       }
       var res =
@@ -2529,6 +2529,12 @@
 
   })();
 
+  // Methods added by assignment are enumerable, so `for (k in x)` on a number would visit all of them. Games walk
+  // their save that way (Incremental Mass Rewritten looks for NaN every tick, and spent half its time here).
+  function hideMethods(proto) {
+    Object.keys(proto).forEach(function (key) { Object.defineProperty(proto, key, { enumerable: false }); });
+  }
+
   MetaNum.PLUS_VERSION = "0.2.0";
 
   // Callable without `new`, like core MetaNum: MetaNum(10) and new MetaNum(10) are the same.
@@ -2540,6 +2546,7 @@
   // it holds ~600 statics (a dictionary-mode object), and every instanceof MetaNum in this
   // file then leaves V8's fast path (measured: plain add and mul twice as slow).
   var MetaNumClass = MetaNum;
+  hideMethods(MetaNumClass.prototype);
   var MetaNumExport = function MetaNum(input, input2, input3, input4, input5) {
     return new MetaNumClass(input, input2, input3, input4, input5);
   };
