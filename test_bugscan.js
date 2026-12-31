@@ -238,6 +238,11 @@ console.log("=== 2026-12-30 comprehensive scan fixes ===");
   check("notation sig:1 lazy carry", N.defineNotation({ digits: { sig: 1 } }).check().failures.length, 0);
   check("notation ceil fixed-point", N.defineNotation({ digits: { sig: 4, round: "ceil" } }).check().failures.length, 0);
   check("notation decimal comma BEAF", N.defineNotation({ decimal: ",", group: { mark: "." }, bands: [{ below: 1e6, codec: "plain" }, { below: "N10", codec: "beaf" }, { codec: "engine" }] }).check().failures.length, 0);
+  // Regression fixes from Opus 5.6 High review (R1, R2, R3, P5)
+  check("fgh(20,2) matches hardy(2^20,2)", Core.fgh(20, 2).eq(Core.hardy(Math.pow(2, 20), 2)), true);
+  check("notation H9.9996 promotes to J4.000", N.defineNotation({}).format(Core(10).arrow(4)(9.9996)), "J4.000");
+  check("hereditaryOrdinal accepts strings and MetaNums", M.hereditaryOrdinal("100") === M.hereditaryOrdinal(100) && M.hereditaryOrdinal(M(100)) === M.hereditaryOrdinal(100), true);
+  check("iteraperiate(0.5) < iteraperiate(1)", M(10).iteraperiate(0.5).lt(M(10).iteraperiate(1)), true);
 }
 
 console.log("GATE | bugscan passed=" + passed + " failed=" + failed);

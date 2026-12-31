@@ -199,10 +199,11 @@
    * (replacing `b` with ω, recursively in exponents).
    */
   function hereditaryOrdinal(n, base, style) {
-    if (typeof n !== "number" || !isFinite(n)) return isNaN(n) ? "NaN" : n < 0 ? "-Infinity" : "Infinity";
+    var num = n && typeof n.toNumber === "function" ? n.toNumber() : Number(n);
+    if (!isFinite(num)) return isNaN(num) ? "NaN" : num < 0 ? "-Infinity" : "Infinity";
     var b = Math.max(2, Math.floor(base || 10));
     var S = syms(style || "unicode");
-    var val = Math.max(0, Math.floor(n));
+    var val = Math.max(0, Math.floor(num));
     if (val === 0) return "0";
 
     var terms = [];

@@ -654,7 +654,10 @@
           var nextLetter = band.table === "psicubed"
             ? (letter === "F" ? "G" : letter === "G" ? "H" : letter === "H" ? "J" : null)
             : (letter >= "F" && letter < "Z" ? String.fromCharCode(letter.charCodeAt(0) + 1) : null);
-          if (nextLetter) return env.letter(nextLetter) + numberText(2, band.digits, env);
+          if (nextLetter) {
+            var promotedArg = band.table === "psicubed" && letter === "H" ? 4 : 2;
+            return env.letter(nextLetter) + numberText(promotedArg, band.digits, env);
+          }
         }
         return env.letter(letter) + argText;
       }
