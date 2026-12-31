@@ -6313,6 +6313,27 @@ console.log("\n=== G10.43 Issue #43: iteraperiate parameter sensitivity ===");
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
+// G10.90: from 10^sciThreshold a count has its own E after every letter
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.90: counts from 10^9 after Aa, Ab, … and ε ===");
+(function () {
+  checkFormat("G10.90 Aa999999999", "Aa999999999", "2.000Aa999,999,999");
+  checkFormat("G10.90 Aa2000000000", "Aa2000000000", "Aa2.000E9");
+  checkFormat("G10.90 Ab2000000000", "Ab2000000000", "Ab2.000E9");      // was 1.000Ab2.000E9
+  checkFormat("G10.90 Aaa2000000000", "Aaa2000000000", "Aaa2.000E9");
+  checkFormat("G10.90 F2000000000", "F2000000000", "F2.000E9");         // as before
+  checkFormat("G10.90 1ε999999999", "1ε999999999", "1.000000ε999,999,999");
+  checkFormat("G10.90 1ε2000000000", "1ε2000000000", "ε2.000E9");
+  ["Aa2000000000", "Ab2000000000", "Aaa2000000000", "1ε2000000000"].forEach(function (text) {
+    checkBool("G10.90 the text of " + text + " reads back", format(MetaNum(format(MetaNum(text)))) === format(MetaNum(text)), true);
+  });
+  var saved = _FMT.sciThreshold;
+  _FMT.sciThreshold = 12;
+  checkFormat("G10.90 sciThreshold 12", "Aa2000000000", "2.000Aa2,000,000,000");
+  _FMT.sciThreshold = saved;
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G10.64: NaN and Infinity through JSON
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G10.64: NaN and Infinity through JSON ===");
