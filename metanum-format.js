@@ -303,7 +303,7 @@
         if (Number.isInteger(val)) return grouped(val);
         // 999.999, 1,234.57, 12,345.7, 123,457
         var fixed = trimFixed(val, gradualPlain && val >= 1000 ? gradualPlain(String(Math.floor(val)).length, plainDecimals, "plain") : plainDecimals);
-        if (gradualPlain && Number(fixed) >= 1000 && Math.floor(Number(fixed)) > Math.floor(val)) fixed = trimFixed(Number(fixed), gradualPlain(String(Math.floor(Number(fixed))).length, plainDecimals, "plain"));
+        if (gradualPlain && val >= 999 && Number(fixed) >= 1000 && Math.floor(Number(fixed)) > Math.floor(val)) fixed = trimFixed(Number(fixed), gradualPlain(String(Math.floor(Number(fixed))).length, plainDecimals, "plain"));
         if (val < suffixCutoff - 1 && direction !== "ceil" || Number(fixed) < suffixCutoff) return grouped(fixed);
         val = suffixCutoff; // 999.9999 rounds up to the first suffix
       }

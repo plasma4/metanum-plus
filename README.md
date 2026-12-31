@@ -334,8 +334,8 @@ Each module can also be loaded on its own by file name, like `require("metanum-p
 
 For the browser, there are single-file builds in `dist/` (rebuild them with `npm run build`):
 
-- `dist/metanum-plus.min.js` (~295 KB, ~91 KB gzipped) is a plain `<script>` that sets a global `MetaNum`. It also works with Node's `require`.
-- `dist/metanum-plus.min.mjs` (~296 KB) is the ES module version, for `<script type="module">`. It is a self-contained copy, so don't mix its values with ones from `"metanum-plus"`.
+- `dist/metanum-plus.min.js` (~298 KB, ~92 KB gzipped) is a plain `<script>` that sets a global `MetaNum`. It also works with Node's `require`.
+- `dist/metanum-plus.min.mjs` (~299 KB) is the ES module version, for `<script type="module">`. It is a self-contained copy, so don't mix its values with ones from `"metanum-plus"`.
 - `dist/metanum-plus.js` and `dist/metanum-plus.mjs` (~630–655 KB) are the same two builds without minifying, which is nicer for debugging.
 - `dist/metanum-compat.min.js` (~13 KB) is the break_eternity.js compatibility layer; see [Replacing break_eternity.js](#replacing-break_eternityjs).
 

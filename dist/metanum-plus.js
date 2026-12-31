@@ -13892,7 +13892,7 @@ var MetaNum = (() => {
             if (val < suffixCutoff) {
               if (Number.isInteger(val)) return grouped(val);
               var fixed = trimFixed(val, gradualPlain && val >= 1e3 ? gradualPlain(String(Math.floor(val)).length, plainDecimals, "plain") : plainDecimals);
-              if (gradualPlain && Number(fixed) >= 1e3 && Math.floor(Number(fixed)) > Math.floor(val)) fixed = trimFixed(Number(fixed), gradualPlain(String(Math.floor(Number(fixed))).length, plainDecimals, "plain"));
+              if (gradualPlain && val >= 999 && Number(fixed) >= 1e3 && Math.floor(Number(fixed)) > Math.floor(val)) fixed = trimFixed(Number(fixed), gradualPlain(String(Math.floor(Number(fixed))).length, plainDecimals, "plain"));
               if (val < suffixCutoff - 1 && direction !== "ceil" || Number(fixed) < suffixCutoff) return grouped(fixed);
               val = suffixCutoff;
             }
