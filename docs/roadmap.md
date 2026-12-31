@@ -148,6 +148,11 @@ Open:
 - #78 (issue): core `fromString("(e^7)1234")` is NaN (0 before #101); also asks whether `"ee-5"` should follow
   break_eternity (1/ee5, what MetaNum+ does) or stay literal (10^(10^-5), what core does).
 
+### Filed 2026-12-31: #133–#136 (open)
+
+#133 heights below 0 and negative counts, #134 `fact`/`gamma` of negative numbers, #135 cut rows and levels past ω+100 (changes stored rows), #136 `1/1` and `toNumber()` of 1e-310
+(G10.109–G10.112; one block, G10.110, here). They merge together. After that base MetaNum lacks only what was held back: `toBeaf()` for every arrow level, and `hardy(n)` past level 19.
+
 ### Agent-filable, not yet filed
 
 - Not written yet, already fixed in MetaNum+'s core: `mod` (the exact remainder for plain doubles,
