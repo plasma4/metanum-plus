@@ -44,7 +44,10 @@
     var checkContiguity = opts.checkContiguity !== false;
 
     var compiled = new Array(segments.length);
-    var acc = opts.baseOffset || 0;
+    var acc = opts.baseOffset !== undefined ? opts.baseOffset : 0;
+    if (typeof acc !== "number" || !isFinite(acc)) {
+      throw new Error("[MetaNum+ Scorer] baseOffset must be a finite number");
+    }
 
     for (var i = 0; i < segments.length; i++) {
       var seg = segments[i];
@@ -143,7 +146,7 @@
           return s.scoreStart + u * s.weight;
         }
       }
-      return totalScore;
+      return hi >= 0 ? compiled[hi].scoreEnd : compiled[0].scoreStart;
     }
 
     function fromScore(sVal) {

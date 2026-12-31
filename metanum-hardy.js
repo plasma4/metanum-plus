@@ -106,7 +106,9 @@
   // The constant of β with its fraction, as text: 2.219 (cut, not rounded: 9.9996 is not yet the next ω)
   const whole = (c, unit) => Math.floor(c + Math.max(1e-9 * unit, 1e-4)); // 6.9999999 is a 7 with rounding errors
   function constantText(c, places) {
-    const unit = Math.pow(10, places), cut = whole(c * unit, unit) / unit;
+    const unit = Math.pow(10, places);
+    let cut = whole(c * unit, unit) / unit;
+    if (c < 10 && cut >= 10) cut = (10 * unit - 1) / unit;
     return Number.isInteger(cut) ? String(cut) : cut.toFixed(places);
   }
   // β as { terms: [{ e, c }] from ω up, constant, trunc }
@@ -133,7 +135,7 @@
     const reading = readHardy(x);
     if (reading === null) return null;
     const hh = options.hierarchy === 'hh', s = split(reading.beta);
-    const c = options.fraction ? s.constant : Math.floor(s.constant + 1e-7);
+    const c = options.fraction ? s.constant : (s.constant < 10 ? Math.min(9, Math.floor(s.constant + 1e-7)) : Math.floor(s.constant + 1e-7));
     const places = options.fraction ? options.places : 0;
     if (hh && options.form === 'ordinal') {
       const parts = s.terms.map(termText);
@@ -215,7 +217,10 @@
       return { t: NaN, y, beta, text: constantText(beta.v, 6), exact: true, at: x };
     }
     const beta = terms(x);
-    if (beta === null) return withText(search(x), null);
+    if (beta === null) {
+      const found = search(x);
+      return found === null ? null : withText(found, null);
+    }
     let full = null;
     const later = (key) => ({ enumerable: true, get: () => (full = full || search(x))[key] });
     return Object.defineProperties(withText({}, beta), { t: later('t'), y: later('y'), exact: later('exact'), at: later('at') });

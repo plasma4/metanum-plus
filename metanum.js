@@ -1136,6 +1136,14 @@
   // (tetration+, 10^(>=309)); the caller then takes the ordinal branch.
   function metaFiniteCount(y) {
     if (y.isNaN()) return NaN;
+    if (y.sign === 2) {
+      if (y.layer > 0 || y.array.length > 1) return 0;
+      var r0s = y.array[0];
+      if (r0s.length === 1) return 1 / r0s[0];
+      if (r0s.length === 2 && r0s[1] === 1) return r0s[0] < 309 ? Math.pow(10, -r0s[0]) : 0;
+      return 0;
+    }
+    if (y.sign === -1 || y.sign === -2) return -metaFiniteCount(y.neg());
     if (y.layer > 0) return Infinity;            // ω^ω^... tower
     if (y.array.length > 1) return Infinity;     // has ordinal rows
     var r0 = y.array[0];
@@ -1143,7 +1151,8 @@
     if (r0.length === 2 && r0[1] === 1) {
       // E-notation: value = 10^r0[0], finite JS number when r0[0] <= 308
       var v = Math.pow(10, r0[0]);
-      return isFinite(v) ? v : Number.MAX_VALUE; // 10^(>=309): cap at MAX_VALUE
+      if (!isFinite(v)) return Number.MAX_VALUE; // 10^(>=309): cap at MAX_VALUE
+      return r0[0] >= MAX_E && v < 9007199254740992 ? 9007199254740992 : v;
     }
     // r0[1] >= 2 (tetration+) or r0.length >= 3: too large, cap at MAX_VALUE
     return Number.MAX_VALUE;
@@ -2186,10 +2195,31 @@
     other = new MetaNum(other);
     payload = new MetaNum(payload);
     if (x.isNaN() || other.isNaN() || payload.isNaN()) return MetaNum.NaN.clone();
-    // Bases up to e^(1/e): the tower converges, so slog cannot express a payload
-    // as extra height (1.3^5 was 1.47), and more height stops mattering. The
-    // steps are done one by one; a fraction f of a step goes from p to x^p as
-    // p^(1-f) (x^p)^f, which is the usual x^f for a payload of 1.
+    if (other.eq(MetaNum.ZERO)) return payload.clone();
+    if (x.eq(MetaNum.ONE)) return other.eq(-1) ? MetaNum.ZERO.clone() : other.lt(MetaNum.ZERO) ? MetaNum.NaN.clone() : MetaNum.ONE.clone();
+    // Bases in (0, e^(1/e)]: for (e^(-e), e^(1/e)] the tower converges, so slog
+    // cannot express a payload as extra height (1.3^5 was 1.47), and more height
+    // stops mattering. Below e^(-e), infinite height oscillates (NaN).
+    if (x.gt(MetaNum.ZERO) && x.lt(MetaNum.ONE) && (other.isInfinite() || other.gt(MetaNum.MAX_SAFE_INTEGER)) &&
+        (other.sign === 1 || other.sign === 2)) {
+      var subBase = x.toNumber();
+      if (subBase < 0.06598803584531253) return MetaNum.NaN.clone(); // < e^(-e): oscillates
+      var subCur = payload.gt(MetaNum.ZERO) && isFinite(payload.toNumber()) ? payload.toNumber() : 1;
+      for (var subStep = 0; subStep < 1e5; subStep++) {
+        var subNext = Math.pow(subBase, subCur);
+        if (Math.abs(subNext - subCur) <= 1e-15 * Math.max(1, subCur)) return new MetaNum(subNext);
+        subCur = subNext;
+      }
+      return new MetaNum(subCur);
+    }
+    // Negative payload with non-negative integer height: exponentiate directly
+    // instead of failing in payload.slog(x).
+    if (payload.lt(MetaNum.ZERO) && other.isint() && other.gte(MetaNum.ZERO) && other.lte(100)) {
+      var npSteps = other.toNumber(), npCur = payload.clone();
+      for (var npI = 0; npI < npSteps; npI++) npCur = x.pow(npCur);
+      return npCur;
+    }
+    // Bases in (1, e^(1/e)]: step directly; fractional step interpolates p^(1-f) * (x^p)^f.
     if (x.gt(MetaNum.ONE) && x.lte(1.444667861009766) && payload.gt(MetaNum.ZERO) && !payload.isInfinite() &&
         (other.sign === 1 || other.sign === 2) && (payload.neq(MetaNum.ONE) || other.gt(MetaNum.MAX_SAFE_INTEGER))) {
       var base = x.toNumber(), left = other.floor(), part = other.gt(MetaNum.MAX_SAFE_INTEGER) ? 0 : other.sub(left).toNumber();
@@ -6069,6 +6099,7 @@
     if (y.eq(MetaNum.ONE)) return x.clone();
     if (x.eq(2) && y.eq(2)) return new MetaNum(4);
     if (y.lte(MetaNum.ZERO)) return MetaNum.NaN.clone();
+    if (y.lt(MetaNum.ONE)) return x.pow(y);
     var yc = metaFiniteCount(y);
     if (yc <= MAX_SAFE_INTEGER) {
       if (yc <= 2) {
@@ -6271,6 +6302,7 @@
     if (y.eq(MetaNum.ONE)) return x.clone();
     if (x.eq(2) && y.eq(2)) return new MetaNum(4);
     if (y.lte(MetaNum.ZERO)) return MetaNum.NaN.clone();
+    if (y.lt(MetaNum.ONE)) return x.pow(y);
     var yc = metaFiniteCount(y);
     if (yc <= MAX_SAFE_INTEGER) {
       var m = Math.max(2, Math.floor(yc));
@@ -6333,6 +6365,7 @@
     if (y.eq(MetaNum.ONE)) return x.clone();
     if (x.eq(2) && y.eq(2)) return new MetaNum(4);
     if (y.lte(MetaNum.ZERO)) return MetaNum.NaN.clone();
+    if (y.lt(MetaNum.ONE)) return x.pow(y);
     var yc = metaFiniteCount(y);
     if (yc <= MAX_SAFE_INTEGER) {
       var m = Math.max(2, Math.floor(yc));
@@ -6388,6 +6421,7 @@
     if (y.eq(MetaNum.ONE)) return x.clone();
     if (x.eq(2) && y.eq(2)) return new MetaNum(4);
     if (y.lte(MetaNum.ZERO)) return MetaNum.NaN.clone();
+    if (y.lt(MetaNum.ONE)) return x.pow(y);
     var yc = metaFiniteCount(y);
     if (yc <= MAX_SAFE_INTEGER) {
       var m = Math.max(2, Math.floor(yc));
@@ -6443,6 +6477,7 @@
     if (y.eq(MetaNum.ONE)) return x.clone();
     if (x.eq(2) && y.eq(2)) return new MetaNum(4);
     if (y.lte(MetaNum.ZERO)) return MetaNum.NaN.clone();
+    if (y.lt(MetaNum.ONE)) return x.pow(y);
     var yc = metaFiniteCount(y);
     if (yc <= MAX_SAFE_INTEGER) {
       var m = Math.max(2, Math.floor(yc));
@@ -6505,6 +6540,7 @@
     if (y.eq(MetaNum.ONE)) return x.clone();
     if (x.eq(2) && y.eq(2)) return new MetaNum(4);
     if (y.lte(MetaNum.ZERO)) return MetaNum.NaN.clone();
+    if (y.lt(MetaNum.ONE)) return x.pow(y);
     var yc = metaFiniteCount(y);
     if (yc <= MAX_SAFE_INTEGER) {
       var m = Math.max(2, Math.floor(yc));
@@ -6579,6 +6615,7 @@
     if (y.eq(MetaNum.ONE)) return x.clone();
     if (x.eq(2) && y.eq(2)) return new MetaNum(4);
     if (y.lte(MetaNum.ZERO)) return MetaNum.NaN.clone();
+    if (y.lt(MetaNum.ONE)) return x.pow(y);
     // ε₀[2] = ω^ω has no finite coefficient row, so the result takes the
     // λ[y]-marker convention (README): the ω^ω diagonal cascade —
     // x.iterate(x) = x{ω^x}x — the same value itermult(x,2) produces
@@ -6726,7 +6763,10 @@
     if (this.array.length > 1) return Infinity;
     var r0 = this.array[0];
     if (r0.length === 1) return r0[0];
-    if (r0.length === 2 && r0[1] == 1 && r0[0] < 309) return Math.pow(10,r0[0]);
+    if (r0.length === 2 && r0[1] == 1 && r0[0] < 309) {
+      var v = Math.pow(10, r0[0]);
+      return r0[0] >= MAX_E && v < 9007199254740992 ? 9007199254740992 : v;
+    }
     return Infinity;
   };
   Q.toNumber = function (x) {
@@ -7321,9 +7361,10 @@
       return String(v);
     }
     var levels = finiteArrowLevels(this);
-    // Hyper-E has no faithful compact form for ordinal rows / ε layers; keep
-    // the exact MetaNum spelling instead of emitting a bogus E…#… chain.
-    if (!levels || !levels.length) return this.toString();
+    // Hyper-E has no faithful compact form for ordinal rows / ε layers, or for
+    // huge finite arrow levels that would require millions of `#1` tokens; keep
+    // the exact MetaNum spelling instead of emitting a bogus or OOM chain.
+    if (!levels || !levels.length || levels[levels.length - 1][0] > 10000) return this.toExactString();
     var r0 = this.array[0];
     // A sub-unit value stores its reciprocal: 10^-320 is r0 = [320, 1], "E-320".
     // Past that, the reciprocal is spelled and marked "⁻¹", as toBeaf() does.
@@ -7784,7 +7825,7 @@
     text = text.replace(/(\d)e(?=\d[\d,]*$)/, "$1E");                                 // "Aa5.000e9", as MetaNum+ writes it
     var m = text.match(/^([!@#$%&~<>?]?)((?:[A-Z][a-z]*)*)(\d[\d,]*(?:\.\d+)?)([A-Z][a-z]*)(\d[\d,]*)$/);
     if (!m || !m[1] && !m[2] && m[4].length === 1) return null;
-    if (/^Aa+$/.test(m[4]) && !m[2]) return null;                                  // read below, exactly for whole values
+    if (/^Aa+$/.test(m[4]) && !m[2] && (!m[1] || m[1] === "!" || Number(m[3].replace(/,/g, "")) <= 2)) return null; // read below, exactly for whole values
     var alpha = Number(m[3].replace(/,/g, "")), beta = Number(m[5].replace(/,/g, "")), layers = "!@#$%&~<>?".indexOf(m[1]) + 1;
     if (!m[1]) layers = 0;
     if (!(alpha > 0 && isFinite(alpha) && isFinite(beta))) return null;
@@ -7824,6 +7865,7 @@
   // 10{λ}10 where λ is `layer` ω's in a tower topped by the level `index`, read with ω = 10 (23.5 is ω·2 + 3.5).
   // Below ω the tower is one ω shorter: ω^2.5 is the level 10^2.5 = 316.2.
   Q._atLevel = function (index, layer) {
+    if (!isFinite(index)) return index > 0 && layer >= 0 ? MetaNum.POSITIVE_INFINITY.clone() : MetaNum.NaN.clone();
     for (; index < 10 && layer > 0; layer--) index = Number(Math.pow(10, index).toPrecision(14));
     for (; index >= 1e15; layer++) index = Math.log10(index);
     if (!(index >= 0) || !(layer <= MAX_SAFE_INTEGER)) return layer > 0 && index >= 0 ? MetaNum.POSITIVE_INFINITY.clone() : MetaNum.NaN.clone();
@@ -8009,10 +8051,15 @@
     }
 
     // αωβ: 10{ω^β·α}10 with the digits of α on the lower powers of ω, and ωx is ω with β + log10 α = x, as for αεβ below
-    var omegaLetter = s.match(/^(\d+(?:\.\d+)?)?\u03C9(\d+(?:\.\d+)?)$/);
+    var omegaLetter = s.match(/^(\d[\d,]*(?:\.\d+)?)?\u03C9(\d[\d,]*(?:\.\d+)?)(?:e(\d[\d,]*))?$/i);
     if (omegaLetter) {
-      var omegaLevel = Number((Math.pow(10, Number(omegaLetter[2])) * (omegaLetter[1] === undefined ? 1 : Number(omegaLetter[1]))).toPrecision(15));
-      var omegaValue = omegaLevel > 0 ? Q._atLevel(omegaLevel, 0) : MetaNum.NaN.clone();
+      var omPlain = function (text) { return text === undefined ? "" : text.replace(/,/g, ""); };
+      var omBeta = Number(omPlain(omegaLetter[2]) + (omegaLetter[3] ? "e" + omPlain(omegaLetter[3]) : ""));
+      var omAlpha = omegaLetter[1] === undefined ? 1 : Number(omPlain(omegaLetter[1]));
+      if (!(omAlpha > 0 && isFinite(omAlpha) && omBeta >= 0)) return MetaNum.NaN.clone();
+      var omegaValue = omBeta < 15
+        ? Q._atLevel(Number((Math.pow(10, omBeta) * omAlpha).toPrecision(15)), 0)
+        : Q._atLevel(omBeta + Math.log10(omAlpha), 1);
       return negateIt ? omegaValue.neg() : omegaValue;
     }
 
@@ -8232,14 +8279,9 @@
         var recipInnerStr = recipSlashMatch[1].trim();
         var recipInner = MetaNum.fromString(recipInnerStr);
         if (recipInner.isNaN()) return recipInner;
-        var recipResult = recipInner.clone();
-        // Apply reciprocal: 1 ↔ 2, -1 ↔ -2
-        recipResult.sign = recipResult.sign === 1 ? 2 : recipResult.sign === 2 ? 1 : recipResult.sign === -1 ? -2 : -1;
-        // Apply outer negateIt: flip 1 ↔ -1, 2 ↔ -2
-        if (negateIt) {
-          recipResult.sign = recipResult.sign === 1 ? -1 : recipResult.sign === -1 ? 1 : recipResult.sign === 2 ? -2 : 2;
-        }
-        return recipResult.normalize();
+        var recipResult = MetaNum.ONE.div(recipInner);
+        if (negateIt) recipResult = recipResult.neg();
+        return recipResult;
       }
 
       // Parse "E-<expr>" form: 10^-(<expr>) = 1/(10^<expr>) = reciprocal of E(<expr>).
@@ -9048,7 +9090,7 @@
   // are used on is a smaller question of the same kind. This is the inverse of arrow() without a search.
   Q._hyperArgument = function (v, level) {
     var r0 = v.array[0], rows = v.array;
-    if (v.sign !== 1 || v.layer !== 0 || !(level >= 1) || r0.length > level) return null;
+    if (v.sign !== 1 || v.layer !== 0 || !(level >= 1) || r0.length > level || !isFinite(r0[0])) return null;
     for (var i = 1; i < rows.length; i++) if (rows[i].length !== 2 || rows[i][1] >= level) return null;
     var x = Math.log10(r0[0]), k = 1; // 10{k}x is v up to level k
     for (i = 1; i < r0.length; i++) if (k < level) { k++; x = r0[i] + (x >= 1 ? 1 + plainHyperArgument(x, k) : x); }
@@ -9297,7 +9339,18 @@
   Q.fgh = function (x, y) {
     var b = hardyBase(y);
     x = new MetaNum(x);
-    if (x.isNaN()) return MetaNum.NaN.clone();
+    if (x.isNaN() || x.lt(MetaNum.ZERO)) return MetaNum.NaN.clone();
+    if (x.isint() && x.layer === 0 && x.array.length === 1 && x.array[0].length === 1) {
+      var xi = x.toNumber();
+      if (xi === 0) return new MetaNum(b + 1);
+      if (xi < MetaNum.maxCols) {
+        var coeffs = new Array(xi + 1);
+        for (var i = 0; i < xi; i++) coeffs[i] = 0;
+        coeffs[xi] = 1;
+        return Q._hardyH(coeffs, new MetaNum(b));
+      }
+      return MetaNum.TEN.arrow(xi - 1)(b + 1);
+    }
     var arg = new MetaNum(b).pow(x);
     return Q._hardyBased(arg, b);
   };
@@ -9349,6 +9402,7 @@
     }
     if (rawNum !== null && !isFinite(rawNum)) rawNum = null;
     n = new MetaNum(n);
+    if (n.isNaN()) return MetaNum.NaN.clone();
     if (n.sign === 2) return new MetaNum(b + n.toNumber());           // 0 < n < 1: H_0(b + n)
     if (n.sign !== 1) {
       throw Error(metaNumError + 'hardy: n must be a non-negative number');
@@ -9413,6 +9467,7 @@
     }
     if (rawNum !== null && !isFinite(rawNum)) rawNum = null;
     n = new MetaNum(n);
+    if (n.isNaN()) return MetaNum.NaN.clone();
     if (n.sign === 2) return new MetaNum(10 + n.toNumber());          // 0 < n < 1: H_0(10 + n)
     if (n.sign !== 1) {
       throw Error(metaNumError + 'hardy: n must be a non-negative number');
@@ -9686,27 +9741,16 @@
       return len === 1 ? args[0].clone() : args[0].pow(args[1]);
     }
 
-    // 3-entry optimization: {a, b, c} = a{c}b (use hyperoperators)
+    // 3-entry optimization: {a, b, c} = a{c}b (use hyperoperators).
+    // Route all 3-entry calls to arrow() so non-integer or negative c never
+    // falls into Rule 5's non-terminating c - 1 recursion.
     if (len === 3) {
       var c = args[2];
       if (c.isint() && c.sign === 1) {
         var cNum = c.toNumber();
-        if (isFinite(cNum)) {
-          // any finite integer level: arrow() covers small, compact ordinal-row
-          // (level ≥ maxCols) approximation branches
-          return args[0].arrow(cNum)(args[1]);
-        }
+        if (isFinite(cNum)) return args[0].arrow(cNum)(args[1]);
       }
-      // c is past every finite level a double can count (a tower, ordinal rows,
-      // a layer): a{c}b is the ω-level diagonal at c, which arrow() evaluates
-      // for a MetaNum level. The old branch returned a{ω}b here, dropping c
-      // ({10,10,c} came back as 10{10}10, below c itself), and a single-row c
-      // such as 10^^10 fell through to rule 5, where c - 1 = c and b - 1 = b
-      // never reach a base case.
-      if (c.sign === 1 && (c.array.length > 1 || c.layer > 0 || !isFinite(c.toNumber()))) {
-        return args[0].arrow(c)(args[1]);
-      }
-      // Fall through to recursive computation for non-integer c
+      return args[0].arrow(c)(args[1]);
     }
 
     // Rule 3: {a, 1, ...} = a
@@ -9979,9 +10023,11 @@
     // instead of dropping the sign and printing the bare reciprocal.
     var suffix = '';
     if (x.sign === 2) {
-      if (!(x.layer === 0 && x.array.length === 1)) throw unrepresentableToBeaf(x);
+      var recipCheck = x.clone();
+      recipCheck.sign = 1;
+      if (!(x.layer === 0 && (x.array.length === 1 || finiteArrowLevels(recipCheck)))) throw unrepresentableToBeaf(x);
       suffix = '\u207B\u00B9';
-      x = x.rec();
+      x = recipCheck;
     }
     if (x.layer === 0 && x.array.length === 1 && x.array[0].length === 1) {
       if (x.eq(MetaNum.ZERO)) return '{0}';

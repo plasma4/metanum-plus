@@ -159,6 +159,7 @@
     P.valueOf = function () { return this.toString(); };
     P.toStringWithDecimalPlaces = function (places) {
       if (!inRange(this)) return smallTowerText(this, places) || nativeToString.call(this);
+      if (isNaN(this.layer) || isNaN(this.sign) || isNaN(this.mag)) return "NaN";
       if (this.layer === 0) {
         if ((this.mag < 1e21 && this.mag > 1e-7) || this.mag === 0) return (this.sign * this.mag).toFixed(places);
         return decimalPlaces(this.m, places) + "e" + decimalPlaces(this.e, places);
@@ -439,7 +440,7 @@
       if (!linearFor(linear) && isFinite(n) && n !== Math.floor(n) && portable(b)) {
         var whole = Math.trunc(n);
         var start = whole === 0 ? this : nativeLayeradd.call(this, whole, b);
-        var r = layeraddCritical(start, n - whole, b);
+        var r = start.gte(1) ? layeraddCritical(start, n - whole, b) : layeraddCritical(this, n, b);
         if (r !== null) return r;
       }
       return nativeLayeradd.call(this, diff, base);
@@ -455,7 +456,7 @@
       if (!linearFor(linear) && n > 0 && isFinite(n) && n !== Math.floor(n) && portable(b)) {
         var whole = Math.trunc(n);
         var start = whole === 0 ? this : nativeIteratedlog.call(this, b, whole);
-        var r = layeraddCritical(start, -(n - whole), b);
+        var r = start.gte(1) ? layeraddCritical(start, -(n - whole), b) : layeraddCritical(this, -n, b);
         if (r !== null) return r;
       }
       return nativeIteratedlog.call(this, base, times);

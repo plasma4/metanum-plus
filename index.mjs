@@ -14,6 +14,7 @@ export const Core = MetaNum.Core;
 export const createScorer = MetaNum.createScorer;
 export const createBandScorer = MetaNum.createBandScorer;
 export const createFormatter = MetaNum.createFormatter;
+export const format = MetaNum.format;
 export const parseNotation = MetaNum.parseNotation;
 export const toCanonicalString = MetaNum.toCanonicalString;
 export const fromCanonicalString = MetaNum.fromCanonicalString;

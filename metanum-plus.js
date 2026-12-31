@@ -750,6 +750,7 @@
     }
     static fromJSON(j) {
       var o = typeof j === "string" ? tryParseJSON(j) : j;
+      if (typeof o === "string") return MetaNum.fromString(o);
       // Sub-unit plain doubles as toJSON() writes them: { sign: ±1, array: [[v]] } with 0 < v < 1
       if (o && typeof o === "object" && !Array.isArray(o) && Array.isArray(o.array) && o.array.length === 1 &&
           Array.isArray(o.array[0]) && o.array[0].length === 1 && !o.layer &&
@@ -931,16 +932,16 @@
     lessThan(other) { return this.cmp(other) === -1; }
     lte(other) { var c = this.cmp(other); return c === -1 || c === 0; }
     lessThanOrEqualTo(other) { return this.lte(other); }
-    min(other) { var o = coerce(other); return this.cmp(o) <= 0 ? this : o; }
+    min(other) { var o = coerce(other); var c = this.cmp(o); return isNaN(c) ? T_NAN : c <= 0 ? this : o; }
     minimum(other) { return this.min(other); }
-    max(other) { var o = coerce(other); return this.cmp(o) >= 0 ? this : o; }
+    max(other) { var o = coerce(other); var c = this.cmp(o); return isNaN(c) ? T_NAN : c >= 0 ? this : o; }
     maximum(other) { return this.max(other); }
     clamp(lo, hi) { return this.max(lo).min(hi); }
     clampMin(lo) { return this.max(lo); }
     clampMax(hi) { return this.min(hi); }
     cmpabs(other) { return this.abs().cmp(coerce(other).abs()); }
-    minabs(other) { var o = coerce(other); return this.cmpabs(o) <= 0 ? this : o; }
-    maxabs(other) { var o = coerce(other); return this.cmpabs(o) >= 0 ? this : o; }
+    minabs(other) { var o = coerce(other); var c = this.cmpabs(o); return isNaN(c) ? T_NAN : c <= 0 ? this : o; }
+    maxabs(other) { var o = coerce(other); var c = this.cmpabs(o); return isNaN(c) ? T_NAN : c >= 0 ? this : o; }
 
     // ── Arithmetic (Tier-0 flat + zero-alloc raw-number + O(1) saturation) ──
     add(other) {
@@ -1217,9 +1218,19 @@
     // No real logarithm for base 0, base 1 or a missing base: NaN, as in the core.
     logBase(base) {
       if (base === undefined) return T_NAN;
-      var lb = coerce(base).log10();
+      var bObj = coerce(base);
+      var lb = bObj.log10();
       if (lb.sign === 0 || (lb.sign === -1 && lb.mag === Infinity)) return T_NAN;
-      return this.log10().div(lb);
+      var res = this.log10().div(lb);
+      if (this.tier === 0 && this.eLayer === 0 && this.sign === 1 &&
+          bObj.tier === 0 && bObj.eLayer === 0 && bObj.sign === 1 &&
+          res.tier === 0 && res.eLayer === 0 && isFinite(res.mag)) {
+        var rv = res.sign * res.mag, w = Math.round(rv);
+        if (Math.abs(rv - w) <= 1e-12 * Math.max(1, Math.abs(w)) && Math.pow(bObj.mag, w) === this.mag) {
+          return coerce(w);
+        }
+      }
+      return res;
     }
     log(base) { return this.logBase(base); }
     logarithm(base) { return this.logBase(base); }
@@ -1312,7 +1323,13 @@
       // negative real root (root(-8, 3) = -2), anything else NaN. pow(1/n)
       // alone sees a non-integer exponent and returned NaN for both.
       if (this.isNegative() || o.isZero()) return fromCore(toCore(this).root(toCore(o)));
-      return this.pow(o.rec());
+      var res = this.pow(o.rec());
+      if (this.tier === 0 && this.eLayer === 0 && o.tier === 0 && o.eLayer === 0 && o.sign === 1 &&
+          o.mag === Math.floor(o.mag) && o.mag >= 2 && res.tier === 0 && res.eLayer === 0 && res.sign === 1) {
+        var w = Math.round(res.mag);
+        if (w > 0 && Math.abs(res.mag - w) <= 1e-12 * w && Math.pow(w, o.mag) === this.mag) return makeFlat(1, 0, w);
+      }
+      return res;
     }
 
     // ── Rounding & Modulo ─────────────────────────────────────────────────
@@ -1568,6 +1585,8 @@
       if (this.eq(1) && !oy.isNaN() && !oy.isNegative()) return T_ONE;
       // K05 guard: upstream epsilonate(x, y) for y in (1, 2) collides with y+1
       if (oy.gt(1) && oy.lt(2)) {
+        if (this.isNaN() || this.lte(0)) return T_NAN;
+        if (!this.isFinite()) return T_POS_INF;
         // Distinct monotone marker between epsilonate(x, 1) = x and epsilonate(x, 2):
         // one row at level ω³ with a base in (10, 110). epsilonate(x, 2) only clears
         // that row from x = 3.01 up, so for x in (1, 4) _epsilonMarkerFit picks a lower one.
@@ -1579,7 +1598,7 @@
           if (fit.level === null) return this.mul(fit.hi.div(this).pow(t));
           level = fit.level;
         }
-        return fromCore(new CoreMetaNum([[10 + t * 100], level.slice()], 1, 0));
+        return this.max(fromCore(new CoreMetaNum([[10 + t * 100], level.slice()], 1, 0)));
       }
       return fromCore(toCore(this).epsilonate(toCoreArg(oy)));
     }
@@ -1754,6 +1773,10 @@
     if (n < 0) return T_POS_INF; // as in the core
     if (n === 0) return x;
     var ten = isBaseTen(base);
+    if (!ten) {
+      var bObj = coerce(base);
+      if (bObj.isNaN() || bObj.lte(0) || bObj.eq(1)) return T_NAN;
+    }
     var whole = Math.floor(n), rest = n - whole;
     var cur = x;
     if (ten && cur.tier === 0 && cur.sign === 1 && isFinite(cur.mag) && whole >= 1) {

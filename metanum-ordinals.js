@@ -178,15 +178,14 @@
     var b = Math.max(2, Math.floor(base || 10));
     var o = Math.max(0, Math.floor(ord || 0));
     var ov = Math.max(0, Math.floor(over || 0));
-    if (ov === 0) return { ord: o, over: 0, carried: false };
+    if (ov === 0 || !isFinite(o) || !isFinite(ov)) return { ord: o, over: ov, carried: false };
     var carried = false;
     if (o % b === b - 1 && ov >= 1) {
-      // Classic Ordinal Markup carry: (b-1) + over collapses into next base-b power
-      var steps = Math.floor((ov + (b - 1)) / b);
-      o += steps;
-      ov = (ov + (b - 1)) % b;
+      o += 1;
+      ov -= 1;
       carried = true;
-    } else if (ov >= b) {
+    }
+    if (ov >= b) {
       var full = Math.floor(ov / b);
       o += full * b;
       ov = ov % b;
@@ -200,6 +199,7 @@
    * (replacing `b` with ω, recursively in exponents).
    */
   function hereditaryOrdinal(n, base, style) {
+    if (typeof n !== "number" || !isFinite(n)) return isNaN(n) ? "NaN" : n < 0 ? "-Infinity" : "Infinity";
     var b = Math.max(2, Math.floor(base || 10));
     var S = syms(style || "unicode");
     var val = Math.max(0, Math.floor(n));
@@ -331,13 +331,19 @@
             row[1] = (row[1] || 0) + parseInt(term, 10);
           } else {
             var wm = term.match(/^w(?:\^\(?(\d+)\)?)?(?:\*(\d+))?$/);
-            if (wm) {
-              var deg = wm[1] ? parseInt(wm[1], 10) : 1;
-              var coeff = wm[2] ? parseInt(wm[2], 10) : 1;
-              var slot = deg + 1;
-              while (row.length <= slot) row.push(0);
-              row[slot] = (row[slot] || 0) + coeff;
+            if (!wm) return MetaNum.NaN;
+            var deg = wm[1] ? parseInt(wm[1], 10) : 1;
+            var coeff = wm[2] ? parseInt(wm[2], 10) : 1;
+            var slot = deg + 1;
+            if (slot >= MetaNum.Core.maxCols) {
+              if (terms.length === 1 && coeff === 1 && isFinite(deg)) {
+                res = MetaNum.TEN.iterate(deg);
+                return neg ? res.neg() : res;
+              }
+              return MetaNum.NaN;
             }
+            while (row.length <= slot) row.push(0);
+            row[slot] = (row[slot] || 0) + coeff;
           }
         }
         if (row.length <= 1) return MetaNum.NaN;

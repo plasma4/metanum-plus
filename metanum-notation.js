@@ -96,8 +96,9 @@
   function roundTo(v, places, mode) {
     if (mode === "nearest" || places > 15) return v.toFixed(Math.min(places, 100));
     var scale = Math.pow(10, places), s = v * scale;
-    // the relative nudge keeps 0.3 (stored as 0.29999999999999998) at 0.3
-    var r = mode === "floor" ? Math.floor(s * (1 + 1e-12)) : Math.ceil(s * (1 - 1e-12));
+    // the relative nudge keeps 0.3 (stored as 0.29999999999999998) at 0.3, and absorbs
+    // Float64 mantissa noise (~1e-11) on large-exponent scientific round-trips
+    var r = mode === "floor" ? Math.floor(s * (1 + 1e-10)) : Math.ceil(s * (1 - 1e-10));
     return (r / scale).toFixed(places);
   }
   function numberText(v, d, env) {
@@ -619,9 +620,11 @@
       var h = heightText(co.height, band, env);
       return env.lbrace + "10" + band.separator + h + (co.level === 1 ? "" : band.separator + co.level) + env.rbrace;
     },
-    decode: function (t) {
+    decode: function (t, band) {
       if (t.charAt(0) !== "{" || t.charAt(t.length - 1) !== "}") return null;
-      var v = Core.fromBeaf(t);
+      var sep = band && band.separator ? band.separator.trim() : ",";
+      var s = sep !== "," ? t.split(sep).join(",") : t;
+      var v = Core.fromBeaf(s);
       return v.isNaN() ? null : v;
     }
   };
@@ -645,7 +648,16 @@
         letter = METANUM_LETTERS.charAt(co.level - 1); arg = co.height;
       }
       // N has no mantissa form upstream (its decimal point is already a separator)
-      if (band.form !== "binary" || letter === "N") return env.letter(letter) + numberText(arg, band.digits, env);
+      if (band.form !== "binary" || letter === "N") {
+        var argText = numberText(arg, band.digits, env);
+        if (letter !== "N" && readNumber(canonNum(argText, env)) >= 10) {
+          var nextLetter = band.table === "psicubed"
+            ? (letter === "F" ? "G" : letter === "G" ? "H" : letter === "H" ? "J" : null)
+            : (letter >= "F" && letter < "Z" ? String.fromCharCode(letter.charCodeAt(0) + 1) : null);
+          if (nextLetter) return env.letter(nextLetter) + numberText(2, band.digits, env);
+        }
+        return env.letter(letter) + argText;
+      }
       // binary: m·X·n with X(n + log10 m), or X(n + log5(m/2)) on a diagonal letter
       var n = Math.floor(arg + 1e-12), f = Math.max(0, arg - n);
       var m = diagonal ? 2 * Math.pow(5, f) : Math.pow(10, f);
@@ -750,7 +762,11 @@
         o.space = o.space === true ? " " : (o.space || "");
       }
       if (o.codec === "arrow") { o.style = o.style || "braces"; o.maxArrows = o.maxArrows || 4; }
-      if (o.codec === "beaf") { o.separator = o.separator === undefined ? ", " : o.separator; o.maxNest = o.maxNest === undefined ? 4 : o.maxNest; }
+      if (o.codec === "beaf") {
+        o.separator = o.separator === undefined ? (env.decimal === "," ? "; " : ", ") : o.separator;
+        if (o.separator.trim() === env.decimal) throw new Error("defineNotation: beaf separator cannot equal decimal mark '" + env.decimal + "'");
+        o.maxNest = o.maxNest === undefined ? 4 : o.maxNest;
+      }
       if (o.codec === "letters") { o.table = o.table || "psicubed"; o.form = o.form || "lazy"; }
       return o;
     });
@@ -816,6 +832,7 @@
       else if (a.eq(0)) t = "0";
       else if (a.lt(1)) t = formatSmall(a, trace);
       else t = formatPositive(a, trace);
+      if (neg && /^\{?0(?:[.,]0+)?\}?$/.test(t)) return t;
       return neg ? words.negative.replace("#", t) : t;
     }
     env.format = function (c) { return formatCore(c, null); };
@@ -841,24 +858,31 @@
     function parseCore(text, trace) { return parseCanonical(canonicalText(text, env), trace); }
     // t is canonical text already, as are the parts of it the decoders pass back
     // (converting twice read the "." of "e3,162e15" as a group mark when decimal is ",").
+    var parseDepth = 0;
     function parseCanonical(t, trace) {
-      if (t === words.nan || t === "NaN") return Core.NaN.clone();
-      var neg = false;
-      if (t.charAt(0) === "-") { neg = true; t = t.slice(1).trim(); }
-      else if (/^\(.*\)$/.test(t) && words.negative === "(#)") { neg = true; t = t.slice(1, -1); }
-      var out;
-      if (t === "Infinity" || t === canonicalText(words.infinity, env)) out = Core.POSITIVE_INFINITY.clone();
-      else {
-        var rec = false;
-        var rm = /^1 ?\/ ?\((.*)\)$/.exec(t) || /^1 ?\/ ?(.+)$/.exec(t);
-        if (rm) { rec = true; t = rm[1].trim(); }
-        else if (/\)(?:⁻¹|\^-1)$/.test(t) && t.charAt(0) === "(") { rec = true; t = t.replace(/^\((.*)\)(?:⁻¹|\^-1)$/, "$1"); }
-        else if (/[^\d)](?:⁻¹)$/.test(t) === false && /⁻¹$/.test(t) && !/^\{/.test(t) && !/^E/.test(t)) { rec = true; t = t.slice(0, -2); }
-        out = parsePositive(t, trace);
-        if (out === null) return null;
-        if (rec) out = out.rec();
+      if (parseDepth >= 100) return null;
+      parseDepth++;
+      try {
+        if (t === words.nan || t === "NaN") return Core.NaN.clone();
+        var neg = false;
+        if (t.charAt(0) === "-") { neg = true; t = t.slice(1).trim(); }
+        else if (/^\(.*\)$/.test(t) && words.negative === "(#)") { neg = true; t = t.slice(1, -1); }
+        var out;
+        if (t === "Infinity" || t === canonicalText(words.infinity, env)) out = Core.POSITIVE_INFINITY.clone();
+        else {
+          var rec = false;
+          var rm = /^1 ?\/ ?\((.*)\)$/.exec(t) || /^1 ?\/ ?(.+)$/.exec(t);
+          if (rm) { rec = true; t = rm[1].trim(); }
+          else if (/\)(?:⁻¹|\^-1)$/.test(t) && t.charAt(0) === "(") { rec = true; t = t.replace(/^\((.*)\)(?:⁻¹|\^-1)$/, "$1"); }
+          else if (/⁻¹$/.test(t)) { rec = true; t = t.slice(0, -2); }
+          out = parsePositive(t, trace);
+          if (out === null) return null;
+          if (rec) out = out.rec();
+        }
+        return neg ? out.neg() : out;
+      } finally {
+        parseDepth--;
       }
-      return neg ? out.neg() : out;
     }
     env.parseCore = function (t) { return parseCanonical(t.trim(), null); };
 

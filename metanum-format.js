@@ -46,7 +46,8 @@
   var ASCII = { "ω": "w", "·": "*", "ε": "eps", "⁻¹": "^-1", "∘": " o ", "…": "...", "↑": "^" };
   function toAscii(text) { return text.replace(/⁻¹|[ω·ε∘…↑]/g, function (sign) { return ASCII[sign]; }); }
   function fromAscii(text) {
-    if (text.indexOf("eps") >= 0) text = text.replace(/eps(?=[\d.])/, "ε");
+    if (text.indexOf("eps") >= 0) text = text.replace(/eps(?=[\d.eE])/, "ε");
+    if (/^-?(?:1\/)?(?:\d[\d,]*(?:\.\d+)?)?w\d/.test(text)) return text.replace(/w/, "ω");
     if (!/^-?(?:1\/)?(?:[Hf]_\{|10\{)/.test(text)) return text;
     return text.replace(/w/g, "ω").replace(/\*/g, "·").replace(/ o /g, "∘").replace(/\.\.\./g, "…").replace(/\^\^/g, "↑↑");
   }
@@ -108,6 +109,9 @@
       if (REGIONS.indexOf(option) < 0) throw new Error("[MetaNumFormat] mantissa must be true, false, a function, an object or one of " + REGIONS.join(", ") + ", not " + option);
       return function (letter) { return regionOf(letter) === option; };
     }
+    if (typeof option !== "object" || option === null || Array.isArray(option)) {
+      throw new Error("[MetaNumFormat] mantissa must be true, false, a function, an object or one of " + REGIONS.join(", ") + ", not " + option);
+    }
     checkKeys("mantissa", option, REGIONS);
     return function (letter) { return option[regionOf(letter)] !== false; };
   }
@@ -116,9 +120,9 @@
   // Behind a letter it stays E ("FE1.472e2,463"), since "Fe" is the name after "Fd".
   // The E in front of Hyper-E ("E1#5") stays too: `keepFront`.
   function exponentStyle(text, letter, keepFront) {
-    if (letter === "E") return text.indexOf("e") < 0 ? text : text.replace(/(^-?|[\d\/ ])(e+)(?=-?\d)/g, function (all, before, es) { return before + es.toUpperCase(); });
+    if (letter === "E") return text.indexOf("e") < 0 ? text : text.replace(/(^-?|[\d\/ (}])(e+)(?=-?\d|\{)/g, function (all, before, es) { return before + es.toUpperCase(); });
     if (text.indexOf("E") < 0) return text;
-    text = text.replace(/(\d)E(?=-?\d)/, "$1e");
+    text = text.replace(/(\d)E(?=-?\d)/g, "$1e");
     return keepFront ? text : text.replace(/^(-?)(E+)(?=-?\d[\d.,]*(?:e\d[\d,]*)?$)/, function (all, minus, es) { return minus + es.toLowerCase(); });
   }
 
@@ -136,6 +140,9 @@
   function createFormatter(userConfig) {
     var cfg = userConfig || {};
     var precision = cfg.precision !== undefined ? cfg.precision : 3;
+    if (typeof precision !== "number" || !isFinite(precision) || precision < 0 || precision > 100) {
+      throw new Error("[MetaNumFormat] precision must be a number in [0, 100], not " + precision);
+    }
     var smallCutoff;
     var suffixes = (Array.isArray(cfg.suffixes) ? cfg.suffixes : DEFAULT_SUFFIXES).map(function (name) {
       return name === undefined || name === null || !String(name).trim() ? "" : String(name);
@@ -143,8 +150,8 @@
     var suffixCutoff = cfg.suffixCutoff !== undefined ? cfg.suffixCutoff : 1000;
     var sciCutoffExp = cfg.sciCutoffExp !== undefined ? cfg.sciCutoffExp : suffixes.length * 3;
     var eChainCutoff = cfg.eChainCutoff !== undefined ? cfg.eChainCutoff : 4; // E, EE, EEE -> F4
-    var psiVariant = cfg.psiVariant || "prefixed"; // 'prefixed' | 'lazy' | 'rle'
-    var notation = cfg.notation || "auto";         // 'auto' | 'suffix' | 'scientific' | 'psi' | 'hypere' | 'beaf' | 'arrow' | 'letter' | 'full'
+    var psiVariant = choice(cfg, "psiVariant", ["prefixed", "lazy", "rle"], "prefixed");
+    var notation = choice(cfg, "notation", ["auto", "suffix", "scientific", "psi", "hypere", "beaf", "arrow", "letter", "full", "hh", "fgh"], "auto");
     var fullPrecision = cfg.fullPrecision === true || notation === "full";
     var rounding = choice(cfg, "rounding", ["floor", "round", "ceil"], "round");
     var significantDigits = cfg.significantDigits > 0 ? cfg.significantDigits : 0;
@@ -478,6 +485,7 @@
       if (eVal < 1e9) {
         var eFloor = Math.floor(eVal);
         var r = roundMantissa(Math.pow(10, eVal - eFloor), eFloor, sciDecimals);
+        if (r.exp >= 1e9) return "e" + formatPlain(r.exp);
         return r.mant + "e" + grouped(r.exp);
       }
       return "e" + formatPlain(eVal);
@@ -617,7 +625,7 @@
       }
       return at;
     }
-    function nearWhole(x) { return Math.abs(x - Math.round(x)) < 1e-9 * Math.max(1, x) ? Math.round(x) : x; }
+    function nearWhole(x) { return Math.abs(x - Math.round(x)) < Math.min(1e-6, 1e-9 * Math.max(1, x)) ? Math.round(x) : x; }
     function coefficients(name) {
       var out = [name.charCodeAt(0) - 64];
       for (var i = 1; i < name.length; i++) out.unshift(name.charCodeAt(i) - 97);
@@ -782,15 +790,20 @@
       if (fullPrecision) return Codec.toCanonicalString(m);
       if (m.isNaN()) return "NaN";
       if (notation === "letter") {
-        // the letter engine has its own ⁻¹ (smallNotationUseE: false)
-        var letterText = overLevel(exponentStyle(letterFormat(m.toCore()), "e")), over = /^(-?)(.+)⁻¹$/.exec(letterText);
+        // the letter engine has its own ⁻¹ (smallNotationUseE: false) and E-10{...}
+        var rawLetter = exponentStyle(letterFormat(m.toCore()), "e");
+        var levelRec = /^(-?)E-(10\{.+|\{.+)$/.exec(rawLetter);
+        if (levelRec) return levelRec[1] + inverse(levelRec[2]);
+        var letterText = overLevel(rawLetter), over = /^(-?)(.+)⁻¹$/.exec(letterText);
         return over ? over[1] + inverse(over[2]) : letterText;
       }
-      if (m.isZero()) return "0";
+      if (m.isZero()) return notation === "beaf" ? "{0}" : "0";
       if (m.isInfinite()) return m.isNegative() ? "-Infinity" : "Infinity";
 
-      if (m.isNegative() && rounding === "round") return "-" + formatPositive(m.neg());
-      if (m.isNegative()) return turned(function () { return "-" + formatPositive(m.neg()); });
+      if (m.isNegative()) {
+        var negBody = rounding === "round" ? formatPositive(m.neg()) : turned(function () { return formatPositive(m.neg()); });
+        return /^\{?0(?:\.0+)?\}?$/.test(negBody) ? negBody : "-" + negBody;
+      }
       return formatPositive(m);
     }
     function formatPositive(m) {
@@ -900,8 +913,8 @@
       if (s === "-Infinity") return MetaNum.NEGATIVE_INFINITY;
       if (s === "0") return MetaNum.ZERO;
 
-      // 0. "H_{ω^3+2.5}(10)", "f_{3}∘f_{1}^5(12.5)"
-      if (MetaNum._hierarchy && /^-?[Hf]_\{/.test(s)) {
+      // 0. "H_{ω^3+2.5}(10)", "f_{3}∘f_{1}^5(12.5)" (let step 1b strip any trailing reciprocal suffix first)
+      if (MetaNum._hierarchy && /^-?[Hf]_\{/.test(s) && !(Parse && Parse.splitReciprocal(s).reciprocal)) {
         var named = MetaNum._hierarchy.read(s.replace(/^-/, ""), function (inner) { return parse(inner, parseOpts); });
         return named === null ? MetaNum.NaN : s[0] === "-" ? named.neg() : named;
       }
@@ -968,7 +981,7 @@
       }
 
       // 4. BEAF mode (e.g. "{10, 500}", "{10, 5, 3}", "{10, 4, 1, 2}", "{10, 500}⁻¹")
-      if (mode === "beaf" || (mode === "auto" && /^-?\{[\d.,\s{}]+\}(?:⁻¹)?$/.test(s) || /^-?\{10,[^":]*\}(?:⁻¹)?$/.test(s))) {
+      if ((mode === "beaf" && /^-?\{/.test(s)) || (mode === "auto" && (/^-?\{[\d.,\s{}]+\}(?:⁻¹)?$/.test(s) || /^-?\{10,[^":]*\}(?:⁻¹)?$/.test(s)))) {
         var bNeg = s[0] === "-";
         var bBody = bNeg ? s.slice(1) : s;
         var bRec = bBody.slice(-2) === "⁻¹";
@@ -993,7 +1006,8 @@
       // 4b. Levels from ω up: "10{ω·2+3}4.5", "10{ω^2·3.25}10", "10{ω^(ω·2.5)}10", and BEAF's 10{{2}}4.5
       var up = /^(-?)10(\{+)([^{}]+)(\}+)(.+)$/.exec(s);
       if (up && up[2].length === up[4].length && (up[2].length > 1 || /[ωw]/.test(up[3]) || !/^[\d.]+$/.test(up[5]))) {
-        var opValue = up[2].length > 1 ? (/^\d/.test(up[3]) && Number(up[3]) % 1 === 0 ? applyLevel([Number(up[3]), up[2].length - 1], parse(up[5], parseOpts)) : MetaNum.NaN)
+        var upCount = /^[eE]\d/.test(up[3]) ? Math.pow(10, Number(up[3].slice(1))) : /^\d/.test(up[3]) ? Number(up[3]) : NaN;
+        var opValue = up[2].length > 1 ? (isFinite(upCount) && upCount >= 0 && (upCount >= 1e9 || upCount % 1 === 0) ? applyLevel([Math.round(upCount), up[2].length - 1], parse(up[5], parseOpts)) : MetaNum.NaN)
           : readOrdinalLevel(up[3].replace(/w/g, "ω").replace(/\s/g, ""), up[5], parseOpts);
         return up[1] ? opValue.neg() : opValue;
       }
@@ -1006,7 +1020,7 @@
       }
 
       // 5. Extended arrow mode (e.g. "10{3}5")
-      if (mode === "arrow" || (mode === "auto" && /^\d+(?:\.\d+)?\{\d+\}\d+(?:\.\d+)?$/.test(s))) {
+      if (mode === "arrow" || mode === "beaf" || (mode === "auto" && /^\d+(?:\.\d+)?\{\d+\}\d+(?:\.\d+)?$/.test(s))) {
         var am = /^(\d+(?:\.\d+)?)\{(\d+)\}(\d+(?:\.\d+)?)$/.exec(s);
         if (am) return MetaNum.from(Number(am[1])).arrow(Number(am[2]))(Number(am[3]));
       }
@@ -1132,8 +1146,10 @@
     // 10{{6}}4.472 where base MetaNum has 2.966Ag4
     var levelWriters = {};
     engineOptions.layerStyle = function (value, digits, letterDigits) {
-      var way = engineOptions.rounding === "floor" || engineOptions.rounding === "ceil" ? engineOptions.rounding : "round", key = way + engineOptions.significantDigits;
-      var writer = levelWriters[key] || (levelWriters[key] = createFormatter({ rounding: way, significantDigits: engineOptions.significantDigits }));
+      var way = engineOptions.rounding === "floor" || engineOptions.rounding === "ceil" ? engineOptions.rounding : "round";
+      var commas = engineOptions.useCommas !== false, gradual = engineOptions.gradualDecimals !== false;
+      var key = way + "|" + engineOptions.significantDigits + "|" + commas + "|" + gradual;
+      var writer = levelWriters[key] || (levelWriters[key] = createFormatter({ rounding: way, significantDigits: engineOptions.significantDigits, commas: commas, gradualDecimals: gradual }));
       return writer._levels(value, digits, letterDigits);
     };
     engineOptions.epsilonDecimalPlaces = 3; // (the sixth decimal is already noise: 1.499997ε12,345)

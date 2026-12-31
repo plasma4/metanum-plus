@@ -176,5 +176,69 @@ console.log("=== one class for import and require ===");
   near("compat: x.exponent = 20", c[4], 1.234e20);
 }
 
+console.log("=== 2026-12-30 comprehensive scan fixes ===");
+{
+  const D = require("./metanum-compat.js");
+  const N = require("./metanum-notation.js");
+  // Core hangs, crashes, monotonicity & edge cases
+  check("BEAF(10,3,2.5) between c=2 and c=3", Core.BEAF(10, 3, 2.5).gt(Core.BEAF(10, 3, 2)) && Core.BEAF(10, 3, 2.5).lt(Core.BEAF(10, 3, 3)), true);
+  check("BEAF(10,3,-1) is NaN", Core.BEAF(10, 3, -1).isNaN(), true);
+  check("_hyperArgument(Infinity, 2) is null", Core._hyperArgument(Core(Infinity), 2), null);
+  check("toHyperE large finite arrow bounded", Core(10).arrow(1e10)(5).toHyperE().length < 1000, true);
+  check("epsilonate(0.001) < 10", Core(10).epsilonate(0.001).lt(10), true);
+  check("iterate(0.001) < 10", Core(10).iterate(0.001).lt(10), true);
+  check("fgh(10,51) < fgh(10,100)", Core.fgh(10, 51).lt(Core.fgh(10, 100)), true);
+  check("fgh(100,2) < fgh(100,3)", Core.fgh(100, 2).lt(Core.fgh(100, 3)), true);
+  check("toNumber 2^53 monotone", Core(2 ** 53 - 1).toNumber() <= Core(2 ** 53).toNumber(), true);
+  check("arrow(20) 2^53 monotone", !Core(10).arrow(20)(2 ** 53 - 1).gt(Core(10).arrow(20)(2 ** 53)), true);
+  check("fromString 1/0 is Infinity", Core("1/0").isInfinite() && Core("1/0").sign === 1, true);
+  check("fromString 1/Infinity is 0", Core("1/Infinity").eq(0), true);
+  check("fromString @3Aa2 valid", !Core("@3Aa2").isNaN() && Core("@1.000Aa5").eq(Core("@Aa5")), true);
+  near("0.5^^Infinity", Core(0.5).tetr(Infinity).toNumber(), 0.6411857445, 1e-6);
+  near("0.5^^1e20", Core(0.5).tetr(1e20).toNumber(), 0.6411857445, 1e-6);
+  check("1^^5(10) = 1", Core(1).tetr(5, 10).eq(1), true);
+  near("10^^2(-1)", Core(10).tetr(2, -1).toNumber(), Math.pow(10, 0.1), 1e-9);
+  check("hardy(NaN) is NaN", Core.hardy(NaN).isNaN(), true);
+  check("fgh(-1,3) is NaN", Core.fgh(-1, 3).isNaN(), true);
+  check("toBeaf 1/Aa25", Core("1/Aa25").toBeaf(), "{10,10,25}\u207B\u00B9");
+  check("fromString 1ω309 and 1ω1e20", !Core("1\u03C9309").isNaN() && !Core("1\u03C91e20").isNaN(), true);
+  // MetaNum+ & compat
+  check("NaN.min/max/clamp", M.NaN.min(5).isNaN() && M.NaN.max(5).isNaN() && M.NaN.clamp(1, 10).isNaN() && M(5).clamp(M.NaN, 10).isNaN(), true);
+  check("compat fromJSON small tower", D.fromJSON(JSON.stringify(new D("eee-371.7"))).toString(), "eee-371.7");
+  check("epsilonate(1.5) large base monotone", !M(10).epsilonate(50).epsilonate(1.5).lt(M(10).epsilonate(50)), true);
+  check("iteratedlog base 0/1 is NaN", M(10).iteratedlog(1, 1).isNaN() && M(10).iteratedlog(0, 1).isNaN(), true);
+  near("compat layeradd crossing below 1", new D(2).layeradd(-1.5, 10).toNumber(), -0.07832239111023395, 1e-6);
+  check("exact root(64,3) and log(125,5)", M(64).root(3).toNumber() === 4 && M(125).log(5).toNumber() === 3, true);
+  check("compat toStringWithDecimalPlaces(NaN)", D.dNaN.toStringWithDecimalPlaces(2), "NaN");
+  // Formatters
+  const fAscOm = M.createFormatter({ ascii: true, layers: "omega" });
+  check("ascii omega roundtrip", !fAscOm.parse(fAscOm.format(M.parseNotation("10{w^2*3.5}10"))).isNaN(), true);
+  const fHH = M.createFormatter({ notation: "hh", reciprocal: "power" });
+  check("hh reciprocal power roundtrip", !fHH.parse(fHH.format(M(10).tetrate(5).rec())).isNaN(), true);
+  check("epsilonate(20) displays ε20", M.format(M(10).epsilonate(20)), "1.000\u03B520");
+  const fAscNoM = M.createFormatter({ ascii: true, mantissa: false });
+  check("ascii mantissa:false epsE roundtrip", !fAscNoM.parse(fAscNoM.format(M.parseNotation("1.5\u03B510000000000"))).isNaN(), true);
+  const fNoM = M.createFormatter({ mantissa: false });
+  check("mantissa:false braces roundtrip", !fNoM.parse(fNoM.format(M.parseNotation("10{{1.5e11}}10"))).isNaN(), true);
+  check("nearWhole does not snap F500M", M.format(M.fromCore(Core(10).tetrate(500000000 + Math.log10(5))), { mantissa: false, notation: "letter", gradualDecimals: false, rounding: "floor" }), "F500,000,000.698");
+  check("roundDecimals floor precision 6", M.format(M.fromCore(Core(10).tetrate(500.9999)), { notation: "letter", precision: 6, rounding: "floor" }), "9.997697F500");
+  check("parse mode:beaf braces", !M.createFormatter({ notation: "beaf", beafStyle: "braces" }).parse("10{{2}}5.500", { mode: "beaf" }).isNaN(), true);
+  check("no negative zero", M.format(-0.4, { precision: 0 }), "0");
+  check("beaf zero", M.format(0, { notation: "beaf" }), "{0}");
+  check("formatELevel 1e9 carry", M.format(M.fromMantissaExponent(9.99996, 999999999)), "e1.000B");
+  // Hardy, Scorer, Ordinals, Notation
+  check("readHardy MSI layer null", M.readHardy(M.fromCore(new Core([[10]], 1, 9007199254740991))), null);
+  check("hardy below 20 stays under 10", M.format(19.99999995, { notation: "hh", hierarchyFraction: false }), "H_{9}(10)");
+  const sc = M.createScorer([{ min: 0, max: 10, weight: 10, func: (x) => x.toNumber() }, { min: 20, max: 30, weight: 10, func: (x) => x.toNumber() }], { checkContiguity: false });
+  check("scorer gap returns previous segment end", sc.score(15), 10);
+  check("hereditaryOrdinal non-finite", M.hereditaryOrdinal(Infinity) + "/" + M.hereditaryOrdinal(NaN), "Infinity/NaN");
+  check("maximize(9,100,10)", JSON.stringify(M.maximize(9, 100, 10)), '{"ord":100,"over":9,"carried":true}');
+  check("parseHierarchy large w^N", !M.parseHierarchy("f_{w^1000000000}(10)").isNaN() && M.parseHierarchy("f_{\u03C9+banana}(10)").isNaN(), true);
+  check("notation reciprocal power BEAF", N.defineNotation({ small: { reciprocal: "#\u207B\u00B9" }, bands: [{ below: 1e6, codec: "plain" }, { below: "N10", codec: "beaf" }, { codec: "engine" }] }).check().failures.length, 0);
+  check("notation sig:1 lazy carry", N.defineNotation({ digits: { sig: 1 } }).check().failures.length, 0);
+  check("notation ceil fixed-point", N.defineNotation({ digits: { sig: 4, round: "ceil" } }).check().failures.length, 0);
+  check("notation decimal comma BEAF", N.defineNotation({ decimal: ",", group: { mark: "." }, bands: [{ below: 1e6, codec: "plain" }, { below: "N10", codec: "beaf" }, { codec: "engine" }] }).check().failures.length, 0);
+}
+
 console.log("GATE | bugscan passed=" + passed + " failed=" + failed);
 process.exit(failed ? 1 : 0);
