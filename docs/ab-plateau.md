@@ -21,6 +21,8 @@ more decimals cannot help.
 
 **`ε2` has no hole, but a bad ruler.** The number before ε is close to a logarithm of an exponent of the ordinal: `αε2` is about `10{ω^(ω×a)}10`, α = 1 + log₁₀(a).
 Everything from ω^ω to ω^(ω×1.001) is `1.000ε2`, although the level goes from ω^ω through ω^ω+ω^2 and ω^ω×8 there. More decimals add zeros first.
+They also show a separate bug: with four decimals or more the text goes backwards once, at score 90.0825 (`!Aa1e10` is `1.000434ε2` and the larger `!Aa1e25` is
+`1.000249ε2`). The values themselves are in order, and three decimals do not show it. Nesting would not need this number at all.
 
 So `Ab` lacks a number to write, and ε writes the wrong one. Nesting answers both: keep the outer count, and write what is inside in full.
 
