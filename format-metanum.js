@@ -1750,7 +1750,8 @@ function shortenLetter(text, v, p, small) {
     }
     let alpha = Number(tail[1]), beta = Number(tail[4].replace(/,/g, "")), places = placesAt(beta)
     if (places >= tail[2].length) return text
-    if (roundingMode() === "round" && kind > 0) {   // 2.9149 is 2.91, not 2.915 and then 2.92 (floor and ceil can go in two steps)
+    // 2.9149 is 2.91, not 2.915 and then 2.92: a 5 at the cut needs more digits (floor and ceil can go in two steps)
+    if (roundingMode() === "round" && kind > 0 && /^50*$/.test(tail[2].slice(places))) {
         let option = LETTER_DIGITS[kind], digits = FORMAT_OPTIONS[option]
         FORMAT_OPTIONS[option] = 9
         try {

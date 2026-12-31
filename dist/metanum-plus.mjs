@@ -1558,7 +1558,7 @@ var require_format_metanum = __commonJS({
       }, "placesAt");
       let alpha = Number(tail[1]), beta = Number(tail[4].replace(/,/g, "")), places = placesAt(beta);
       if (places >= tail[2].length) return text;
-      if (roundingMode() === "round" && kind > 0) {
+      if (roundingMode() === "round" && kind > 0 && /^50*$/.test(tail[2].slice(places))) {
         let option = LETTER_DIGITS[kind], digits = FORMAT_OPTIONS2[option];
         FORMAT_OPTIONS2[option] = 9;
         try {
