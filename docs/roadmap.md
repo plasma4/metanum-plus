@@ -121,6 +121,7 @@ Open:
   `x.format()`, by a function in `layerStyle`. With `oneLevel` (on for braces, BEAF and ordinals) only the highest level is written. Since
   the same day letters too, and then **two levels** (the user's decision, `nesting: 2`): with one, `H7.033e15` is followed by `1.121I2`, because the letter changes at the largest
   stored count (2^53) and not at a round number. `oneLevel: true` and `false` stay as short forms of `nesting` 1 and Infinity.
+  Arrays (from ω·4) have one level by default as well (the user's decision, 2026-12-30): `{10, 2.274, 3, 5}`, not `{10, {10, 7.610, 1, 5}, 2, 5}`.
 - Fixed with it: levels ω·c with c past 10 (`10{ω·500}10`) had a position, and so a score, far above 10{ω^2+1}3 (82.1 and not 80.0002).
 - For a few hours before that the default was `layers: "omega"`, also for `x.format()`: one letter `αωβ` = `10{ω^β·α}10` in place of stacked
   names and symbols up to ω^ω, then `αεβ`. It is `layerStyle: "omega"` in the shared engine, off there. The suggestion to limit repeated names to two

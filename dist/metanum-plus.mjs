@@ -14133,13 +14133,14 @@ var require_metanum_format = __commonJS({
           if (plain2 <= 10 || inner && at.x !== 10 && at.x > 2.001) return null;
           if (below.join() === "0,1") return plain2 < 1e9 ? null : "Aa" + innerText(rest);
           if (!bracing) return null;
-          if (below[0] > 0) return braced(below, below[1] < 4 ? innerText(rest) : arrayText(rest));
+          var y = below[0] > 0 || plain2 >= 1e9 ? innerText(rest) : "", isArray = below[1] > (below[0] > 0 ? 3 : 4);
+          if (isArray && y.indexOf("{") >= 0) return null;
+          if (below[0] > 0) return braced(below, y);
           if (plain2 < 1e9) {
             var whole = Math.floor(plain2 + 1e-9), f = plain2 - whole;
             return f < 1e-9 ? braced([whole, below[1] - 1], "10") : braced([whole + 1, below[1] - 1], heightText(2 * Math.pow(5, f), nameDecimals));
           }
-          var y = below[1] <= 4 && !insideArray ? innerText(rest) : arrayText(rest);
-          return below[1] <= 4 && !insideArray ? "10" + "{".repeat(below[1]) + y + "}".repeat(below[1]) + "10" : "{10, 10, " + inArray(y) + ", " + below[1] + "}";
+          return isArray ? "{10, 10, " + inArray(y) + ", " + below[1] + "}" : "10" + "{".repeat(below[1]) + y + "}".repeat(below[1]) + "10";
         }
         __name(twoLetters, "twoLetters");
         function isSquare(at) {
@@ -14163,16 +14164,6 @@ var require_metanum_format = __commonJS({
           return text.replace(/(\d),(?=\d)/g, "$1");
         }
         __name(inArray, "inArray");
-        function arrayText(rows) {
-          var around = insideArray;
-          insideArray = true;
-          try {
-            return innerText(rows);
-          } finally {
-            insideArray = around;
-          }
-        }
-        __name(arrayText, "arrayText");
         function innerText(rows) {
           var core = new MetaNum2.Core(0);
           core.sign = 1;
@@ -14574,14 +14565,13 @@ var require_metanum_format = __commonJS({
         function beafFormat(core) {
           var levels = levelsOf(core, 10);
           if (levels === null) return null;
-          var around = insideArray;
-          insideArray = around || levels.front.some(function(c) {
+          insideArray = levels.front.some(function(c) {
             return c.length > 2 || c[1] > (c[0] === 0 ? 4 : 3);
           });
           try {
             return beafLevels(levels, core);
           } finally {
-            insideArray = around;
+            insideArray = false;
           }
         }
         __name(beafFormat, "beafFormat");
@@ -14607,7 +14597,12 @@ var require_metanum_format = __commonJS({
                 x = 2 * Math.pow(5, x);
               }
             }
-            text = beafText(level, levelArgument(core, levels.front, level, nearWhole(x)));
+            text = levelArgument(core, levels.front, level, nearWhole(x));
+            if (nearWhole(x) === 10 && text !== "10" && level.length === 2 && level[0] > 0 && (level[0] < 10 || level[0] === 10 && level[1] < 9)) {
+              level = level[0] < 10 ? [level[0] + 1, level[1]] : [1, level[1] + 1];
+              text = argument(2, nameDecimals);
+            }
+            text = beafText(level, text);
           }
           for (var f = levels.front.length - 1; f >= 0; f--) {
             level = levels.front[f];

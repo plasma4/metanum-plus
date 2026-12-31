@@ -214,7 +214,7 @@ is("letters, own rule", text(counts[1], { gradualDecimals: (digits, decimals, ki
 for (let score = 8; score < bands.maxScore; score += 0.13) { // the two defaults without suffixes agree, but for plain numbers, which x.format() cuts
   const v = bands.fromScore(score);
   if (score > 10) is("x.format() and letters at " + score.toFixed(2), v.format(), text(v, { notation: "letter" }));
-  is("length at " + score.toFixed(2), v.format().length <= (score > 72.5 && score < 80 ? 45 : 26), true); // two arrays, {10, {10, 2.282, 4, 5}, 5, 5}
+  is("length at " + score.toFixed(2), v.format().length <= (score > 72.5 && score < 72.54 ? 28 : 26), true);
 }
 is("epsilon: false", line(eps.slice(2, 4), { gradualDecimals: { epsilon: false } }), "1.234ε12,345 1.234ε123,456");
 { let last = 0; for (let v = 990; v < 2e6; v = v * 1.00037 + 0.0137) { const n = Number(M(v).format().replace(/,/g, "")); checks++; if (n < last && failed++ < 15) console.log("FAIL | goes down at " + v); last = n; } }
@@ -307,7 +307,7 @@ for (const options of [ordinal, beaf, braces, { notation: "arrow", layers: "ordi
   is("the same as one level", text(bands.fromScore(32.4366), { oneLevel: true }) + " " + text(bands.fromScore(32.4366), { nesting: 1 }), "1.121I2 1.121I2");
   for (const [value, want] of [["Aa7e15", "Aa7.000e15"], ["AaF5", "Aa1.000F5"], ["Aa3.3M4", "Aa3.300M4"], ["AaAa10", "1.000Ab3"], ["10{{1}}1e17", "10{{1}}1.000e17"], ["10{{1}}5Ab7", "10{{1}}5.000Ab7"],
     ["10{{5}}10{{3}}4.4", "10{{5}}10{{3}}4.400"], ["10{{5}}10{{5}}10", "10{{6}}3"], ["10{ω·2}F5", "10{{1.000F5}}10"], ["10{ω·3}10{{3}}4.4", "10{{{10{{3}}4.400}}}10"], ["10{ω·2}12345", "10{{12,345}}12,345"],
-    ["10{ω·5}F5", "{10, 10, 1.000F5, 5}"], ["{10, 1.5F1234567, 1, 6}", "{10, 2F1234567, 1, 6}"], ["{10, {10, 4, 1, 6}, 2, 6}", "{10, {10, 4, 1, 6}, 2, 6}"], ["10{ω·18}10", "{10, 10, 10, 18}"]]) {
+    ["10{ω·5}F5", "{10, 10, 1.000F5, 5}"], ["{10, 1.5F1234567, 1, 6}", "{10, 2F1234567, 1, 6}"], ["{10, {10, 4, 1, 6}, 2, 6}", "{10, 2.205, 3, 6}"], ["10{ω·18}10", "{10, 10, 10, 18}"]]) {
     is("two levels: " + value, def.format(M.parseNotation(value)), want);
     is("two levels: " + want + " reads back", def.format(M.parseNotation(want)) + " " + M(want).eq(M.parseNotation(want)), want + " true");
   }
@@ -333,6 +333,12 @@ for (const options of [ordinal, beaf, braces, { notation: "arrow", layers: "ordi
   for (const t of ["10{10{51}3.513}10", "10{{10{{1}}6}}10", "10{{{{10{{{{1}}}}4}}}}10"]) is("reads " + t, text(M(t), precise), t);
   is("10{F5}10", M("10{F5}10").eq(M("AaF5")), true);
   { let mixed = ""; for (let i = 0; i <= 200; i++) { const s = 72.5 + i / 500, t = def.format(bands.fromScore(s)); if (t[0] === "{" && t.includes("10{") || Math.abs(bands.score(def.parse(t)) - s) > 0.01) mixed = mixed || s + ": " + t; } is("no braces inside an array", mixed, ""); }
+  // from ω·4 on one level: no array in an array, unless every level is asked for
+  { let nested = ""; for (let i = 0; i <= 1500; i++) { const s = 72.54 + i * 0.005, t = def.format(bands.fromScore(Math.min(s, 80))); if (/\{.*\{/.test(t) && t[0] === "{") nested = nested || s + ": " + t; } is("no array in an array", nested, ""); }
+  is("score 72.76", [{}, { nesting: 1 }, { nesting: Infinity }].map((o) => text(bands.fromScore(72.76), o)).join(" "), "{10, 2.274, 3, 5} {10, 2.274, 3, 5} {10, {10, 7.610, 1, 5}, 2, 5}");
+  is("score 72.76, x.format()", bands.fromScore(72.76).format(), "{10, 2.274, 3, 5}");
+  is("{10, {10, 4, 1, 6}, 2, 6} is still read", text(M("{10, {10, 4, 1, 6}, 2, 6}"), { nesting: Infinity }), "{10, {10, 4, 1, 6}, 2, 6}");
+  is("just past 10", ["{10, 10, 1, 6}", "{10, {10, 4, 1, 3}, 1, 6}", "{10, 10, 10, 6}"].map((t) => text(M(t))).concat(text(bands.fromScore(73.751))).join(" "), "{10, 10, 1, 6} {10, 2.000, 2, 6} {10, 10, 10, 6} {10, 2.000, 1, 6}");
   // a bare whole number is exact, what is only close to it has decimals
   is("whole or close to it", [M("10{{2}}4"), bands.fromScore(60.48), M("10{{{3}}}7"), M("{10, 7, 1, 5}"), bands.fromScore(72.6004), M("10{{10}}10")].map(def.format).join(" "), "10{{2}}4 10{{2}}4.000 10{{{3}}}7 {10, 7, 1, 5} {10, 7.000, 1, 5} 10{{10}}10");
   is("whole levels", ["10{ω^2}10", "10{ω^3}10"].map((t) => text(t, braces) + " " + text(t, precise)).join(" "), "{10, 10, 10, 10} {10, 10, 10, 10} {10, 10, 10, 10, 10} {10, 10, 10, 10, 10}");

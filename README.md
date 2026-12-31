@@ -83,7 +83,7 @@ The formatter takes one options object ([written out in full below](#the-default
 
   See [Above the letters](#above-the-letters).
 - `ascii` (default `false`) writes plain characters only: `10{w^2*6.309}10` for `10{ω^2·6.309}10`, `2.858eps8` for `2.858ε8`. `parse()` reads these whatever the setting.
-- `nesting` (default `2`) is how many levels of a number are written. `2` shows at most two, `H1.000F9` or `10{{5}}10{{3}}4.400`. `1` has one letter or brace, `1.291I2`, and `Infinity` every level that is in the number, `GGFF3.763e1,189`. `oneLevel: true` and `oneLevel: false` are short for `1` and `Infinity`. See [How many levels](#how-many-levels).
+- `nesting` (default `2`) is how many levels of a number are written. `2` shows at most two, `H1.000F9` or `10{{5}}10{{3}}4.400`, but never an array in an array. `1` has one letter or brace, `1.291I2`, and `Infinity` every level that is in the number, `GGFF3.763e1,189`. `oneLevel: true` and `oneLevel: false` are short for `1` and `Infinity`. See [How many levels](#how-many-levels).
 - `beafStyle` (default `"array"`) is how `notation: "beaf"` writes levels: `"array"` gives `{10, 4.5, 2, 3}`, `"braces"` gives `10{{{2}}}4.500`.
 - `suffixes` (default `["", "K", "M", "B", "T", "Qa", ...]`) names each power of 1000 (see [Suffixes and reading them back](#suffixes-and-reading-them-back)), and `suffixCutoff` (default `1000`) is where they start; anything below prints plainly.
 - `sciCutoffExp` (default `suffixes.length * 3`) is the exponent where suffixes give way to `e` notation.
@@ -414,7 +414,7 @@ The same numbers in each style:
 
 **Why 1.121?** `αIβ` is H, β times, on α. So `1.121I2` is H(H(1.121)), and H(1.121) is already about 1e17. The function is that steep near 1: H(1) is 10, H(1.05) is 129, H(1.1) is 3.4 million and H(1.2) is `ee9,953,374`. So numbers that look round to us, such as 1e17 or F9, land on odd ones like 1.121 and 1.291.
 
-The same goes for names and braces: `Aa1.000F5`, then `1.000Ab3` at Aa(Aa(10)), and `10{{5}}10{{3}}4.400`, then `10{{6}}3`. Where a level such as ω·2 is applied, the number goes into the braces: `10{{1.000F5}}10` is `10{ω+F5}10`. From ω·4 on these are arrays, `{10, {10, 4, 1, 6}, 2, 6}`.
+The same goes for names and braces: `Aa1.000F5`, then `1.000Ab3` at Aa(Aa(10)), and `10{{5}}10{{3}}4.400`, then `10{{6}}3`. Where a level such as ω·2 is applied, the number goes into the braces: `10{{1.000F5}}10` is `10{ω+F5}10`. From ω·4 on these are arrays, and an array never has another array in it: `{10, 2.274, 3, 5}`, where `Infinity` has `{10, {10, 7.610, 1, 5}, 2, 5}`. A number in letters can be in one, `{10, 1.000F9, 1, 6}`.
 
 A whole number without decimals is exact: `10{{2}}4` is that number, and `10{{2}}4.000` is close to it.
 
