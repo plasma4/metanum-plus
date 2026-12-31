@@ -688,12 +688,18 @@
   // library has. Its text does not always read back, so it is the last resort.
   CODECS.engine = {
     lossy: true,
-    encode: function (c, band) {
+    encode: function (c, band, env) {
       if (!Letter) return c.toString();
       var opts = Letter.FORMAT_OPTIONS, saved = {}, k, p = band.digits.fixed !== undefined ? band.digits.fixed : Math.max(0, band.digits.sig - 1);
       var over = { decimalPlaces: p, sciDecimalPlaces: p, singleLetterDigits: p, multiLetterDigits: p };
       for (k in over) { saved[k] = opts[k]; opts[k] = over[k]; }
-      try { return Letter.format(c, p); } finally { for (k in saved) opts[k] = saved[k]; }
+      try {
+        var out = Letter.format(c, p);
+        if (env && (env.decimal !== "." || env.groupMark !== ",")) {
+          out = out.replace(/,/g, "\u0000").replace(/\./g, env.decimal).replace(/\u0000/g, env.groupMark);
+        }
+        return out;
+      } finally { for (k in saved) opts[k] = saved[k]; }
     },
     decode: function (t) {
       var v;

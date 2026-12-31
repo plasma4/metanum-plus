@@ -884,7 +884,7 @@
     function readOrdinalLevel(text, rest, parseOpts) {
       var layer = 0, m;
       while ((m = /^ω\^(ω.*)$/.exec(text)) || (m = /^ω\^\((ω.*)\)$/.exec(text))) { layer++; text = m[1]; if (text[0] === "(") text = text.slice(1, -1); }
-      if ((m = /^ω(?:\^(\d+))?·(\d+\.\d+)$/.exec(text)) || layer > 0 && (m = /^ω(?:\^(\d+))?(?:·(\d+))?$/.exec(text))) {
+      if ((m = /^ω(?:\^(\d+))?·(\d+\.\d+)$/.exec(text)) || (layer > 0 && (m = /^ω(?:\^(\d+))?(?:·(\d+))?$/.exec(text))) || ((m = /^ω\^(\d+)(?:·(\d+))?$/.exec(text)) && Number(m[1]) > 17)) {
         // one number, its digits read with ω as 10
         return rest === "10" ? MetaNum.fromCore(MetaNum.Core._atLevel(Number(m[2] || 1) * Math.pow(10, Number(m[1] || 1)), layer)) : MetaNum.NaN;
       }

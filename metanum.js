@@ -1799,6 +1799,11 @@
     if (other.eq(MetaNum.ZERO)) return MetaNum.POSITIVE_INFINITY.clone();
     if (x.sign === -1 || x.sign === -2) {
       if (other.abs().mod(2).eq(MetaNum.ONE)) return x.abs().root(other).neg();
+      var recip = other.rec();
+      if (recip.isint()) {
+        var rPow = x.abs().pow(recip);
+        return recip.abs().mod(2).eq(MetaNum.ONE) ? rPow.neg() : rPow;
+      }
       return MetaNum.NaN.clone();
     }
     // A negative degree is the reciprocal of the positive root: root(2, −1) =
@@ -2196,10 +2201,11 @@
     payload = new MetaNum(payload);
     if (x.isNaN() || other.isNaN() || payload.isNaN()) return MetaNum.NaN.clone();
     if (other.eq(MetaNum.ZERO)) return payload.clone();
+    if (other.eq(-1) && x.gt(MetaNum.ZERO) && x.neq(MetaNum.ONE)) {
+      return payload.gt(MetaNum.ZERO) ? payload.logBase(x) : MetaNum.ZERO.clone();
+    }
     if (x.eq(MetaNum.ONE)) return other.eq(-1) ? MetaNum.ZERO.clone() : other.lt(MetaNum.ZERO) ? MetaNum.NaN.clone() : MetaNum.ONE.clone();
-    // Bases in (0, e^(1/e)]: for (e^(-e), e^(1/e)] the tower converges, so slog
-    // cannot express a payload as extra height (1.3^5 was 1.47), and more height
-    // stops mattering. Below e^(-e), infinite height oscillates (NaN).
+    // Bases in (0, 1): for [e^(-e), 1) infinite or huge heights converge; below e^(-e) they oscillate (NaN).
     if (x.gt(MetaNum.ZERO) && x.lt(MetaNum.ONE) && (other.isInfinite() || other.gt(MetaNum.MAX_SAFE_INTEGER)) &&
         (other.sign === 1 || other.sign === 2)) {
       var subBase = x.toNumber();
@@ -2212,12 +2218,19 @@
       }
       return new MetaNum(subCur);
     }
-    // Negative payload with non-negative integer height: exponentiate directly
-    // instead of failing in payload.slog(x).
-    if (payload.lt(MetaNum.ZERO) && other.isint() && other.gte(MetaNum.ZERO) && other.lte(100)) {
-      var npSteps = other.toNumber(), npCur = payload.clone();
-      for (var npI = 0; npI < npSteps; npI++) npCur = x.pow(npCur);
-      return npCur;
+    // Bases in (0, 1) with positive payload and finite integer height: step directly (slog does not handle base < 1).
+    if (x.gt(MetaNum.ZERO) && x.lt(MetaNum.ONE) && payload.gt(MetaNum.ZERO) && payload.neq(MetaNum.ONE) &&
+        other.isint() && other.gte(MetaNum.ZERO) && other.lte(1000)) {
+      var spSteps = other.toNumber(), spCur = payload.clone();
+      for (var spI = 0; spI < spSteps; spI++) spCur = x.pow(spCur);
+      return spCur;
+    }
+    // Negative payload with height >= 1: apply one x^payload step so payload becomes positive
+    // (works for any height, including > 100 and convergent bases like 1.4).
+    if (payload.lt(MetaNum.ZERO) && other.gte(MetaNum.ONE)) {
+      payload = x.pow(payload);
+      other = other.sub(MetaNum.ONE);
+      if (other.eq(MetaNum.ZERO)) return payload;
     }
     // Bases in (1, e^(1/e)]: step directly; fractional step interpolates p^(1-f) * (x^p)^f.
     if (x.gt(MetaNum.ONE) && x.lte(1.444667861009766) && payload.gt(MetaNum.ZERO) && !payload.isInfinite() &&
@@ -2275,7 +2288,7 @@
     var r = x.pow(y - f);
     // A base just above e^(1/e) needs hundreds of levels to leave the doubles; the
     // loop below stops at 100 and took that for a tower that had settled.
-    if (isSimple(x) && isSimple(r) && f > 90) {
+    if (x.sign > 0 && isSimple(x) && isSimple(r) && f > 90) {
       var xv = magnitudeOf(x), rv = magnitudeOf(r);
       for (var pre = 0; pre < 1e6 && f > 0; pre++) {
         var rn = Math.pow(xv, rv);
@@ -7867,8 +7880,9 @@
   // Below ω the tower is one ω shorter: ω^2.5 is the level 10^2.5 = 316.2.
   Q._atLevel = function (index, layer) {
     if (!isFinite(index)) return index > 0 && layer >= 0 ? MetaNum.POSITIVE_INFINITY.clone() : MetaNum.NaN.clone();
+    var cap = Math.pow(10, Math.min(15, Math.max(2, MetaNum.maxCols - 1)));
     for (; index < 10 && layer > 0; layer--) index = Number(Math.pow(10, index).toPrecision(14));
-    for (; index >= 1e15; layer++) index = Math.log10(index);
+    for (; index >= cap; layer++) index = Math.log10(index);
     if (!(index >= 0) || !(layer <= MAX_SAFE_INTEGER)) return layer > 0 && index >= 0 ? MetaNum.POSITIVE_INFINITY.clone() : MetaNum.NaN.clone();
     // 10{α+f}10 = 10{α+1}(2 * 5^f)
     var whole = Math.floor(index), y = 2 * Math.pow(5, index - whole);
@@ -8635,6 +8649,9 @@
           var dbVal;
           if (Math.abs(dbMant - 2) < 1e-9) {
             dbVal = Q.fromString(dbSym + dbTok + String(dbBeta));
+          } else if (dbTok === "Aa" && !dbSym && dbBeta >= 2 && dbBeta < MetaNum.maxCols - 1) {
+            // Finite arrow levels below maxCols live in r0, not in a [count, level] row.
+            dbVal = MetaNum.TEN.arrow(dbBeta + 1)(dbMant);
           } else {
             // compact smooth form 10{β+1}(α): row [α, β] with r0=[1]
             dbVal = new MetaNum({ sign: 1, layer: 0, array: [[1], [dbMant, dbBeta]] });
@@ -8898,6 +8915,10 @@
           x.array[0] = [val];
           var eCount = counts[1] || 0;
           var fCount = counts[2] || 0;
+          if (maxIdx >= 2 && val < 0) {
+            if (prefix === "F" && val === -1) return MetaNum.ZERO.clone();
+            return MetaNum.NaN.clone();
+          }
           if (fCount > 0 && eCount === 0 && fCount === 1 && maxIdx === 2 && val >= 0 && val === Math.floor(val)) {
             if (val === 0) {
               x.array = [[1]];

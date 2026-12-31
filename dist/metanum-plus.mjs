@@ -3709,6 +3709,11 @@ var require_metanum = __commonJS({
         if (other.eq(MetaNum2.ZERO)) return MetaNum2.POSITIVE_INFINITY.clone();
         if (x.sign === -1 || x.sign === -2) {
           if (other.abs().mod(2).eq(MetaNum2.ONE)) return x.abs().root(other).neg();
+          var recip = other.rec();
+          if (recip.isint()) {
+            var rPow = x.abs().pow(recip);
+            return recip.abs().mod(2).eq(MetaNum2.ONE) ? rPow.neg() : rPow;
+          }
           return MetaNum2.NaN.clone();
         }
         if (other.sign === -1 || other.sign === -2) return x.root(other.neg()).rec();
@@ -4034,6 +4039,9 @@ var require_metanum = __commonJS({
         payload = new MetaNum2(payload);
         if (x.isNaN() || other.isNaN() || payload.isNaN()) return MetaNum2.NaN.clone();
         if (other.eq(MetaNum2.ZERO)) return payload.clone();
+        if (other.eq(-1) && x.gt(MetaNum2.ZERO) && x.neq(MetaNum2.ONE)) {
+          return payload.gt(MetaNum2.ZERO) ? payload.logBase(x) : MetaNum2.ZERO.clone();
+        }
         if (x.eq(MetaNum2.ONE)) return other.eq(-1) ? MetaNum2.ZERO.clone() : other.lt(MetaNum2.ZERO) ? MetaNum2.NaN.clone() : MetaNum2.ONE.clone();
         if (x.gt(MetaNum2.ZERO) && x.lt(MetaNum2.ONE) && (other.isInfinite() || other.gt(MetaNum2.MAX_SAFE_INTEGER)) && (other.sign === 1 || other.sign === 2)) {
           var subBase = x.toNumber();
@@ -4046,10 +4054,15 @@ var require_metanum = __commonJS({
           }
           return new MetaNum2(subCur);
         }
-        if (payload.lt(MetaNum2.ZERO) && other.isint() && other.gte(MetaNum2.ZERO) && other.lte(100)) {
-          var npSteps = other.toNumber(), npCur = payload.clone();
-          for (var npI = 0; npI < npSteps; npI++) npCur = x.pow(npCur);
-          return npCur;
+        if (x.gt(MetaNum2.ZERO) && x.lt(MetaNum2.ONE) && payload.gt(MetaNum2.ZERO) && payload.neq(MetaNum2.ONE) && other.isint() && other.gte(MetaNum2.ZERO) && other.lte(1e3)) {
+          var spSteps = other.toNumber(), spCur = payload.clone();
+          for (var spI = 0; spI < spSteps; spI++) spCur = x.pow(spCur);
+          return spCur;
+        }
+        if (payload.lt(MetaNum2.ZERO) && other.gte(MetaNum2.ONE)) {
+          payload = x.pow(payload);
+          other = other.sub(MetaNum2.ONE);
+          if (other.eq(MetaNum2.ZERO)) return payload;
         }
         if (x.gt(MetaNum2.ONE) && x.lte(1.444667861009766) && payload.gt(MetaNum2.ZERO) && !payload.isInfinite() && (other.sign === 1 || other.sign === 2) && (payload.neq(MetaNum2.ONE) || other.gt(MetaNum2.MAX_SAFE_INTEGER))) {
           var base = x.toNumber(), left = other.floor(), part = other.gt(MetaNum2.MAX_SAFE_INTEGER) ? 0 : other.sub(left).toNumber();
@@ -4102,7 +4115,7 @@ var require_metanum = __commonJS({
         var y = other.toNumber();
         var f = Math.floor(y);
         var r = x.pow(y - f);
-        if (isSimple(x) && isSimple(r) && f > 90) {
+        if (x.sign > 0 && isSimple(x) && isSimple(r) && f > 90) {
           var xv = magnitudeOf(x), rv = magnitudeOf(r);
           for (var pre = 0; pre < 1e6 && f > 0; pre++) {
             var rn = Math.pow(xv, rv);
@@ -8951,8 +8964,9 @@ var require_metanum = __commonJS({
       __name(atLimitLevel, "atLimitLevel");
       Q._atLevel = function(index, layer) {
         if (!isFinite(index)) return index > 0 && layer >= 0 ? MetaNum2.POSITIVE_INFINITY.clone() : MetaNum2.NaN.clone();
+        var cap = Math.pow(10, Math.min(15, Math.max(2, MetaNum2.maxCols - 1)));
         for (; index < 10 && layer > 0; layer--) index = Number(Math.pow(10, index).toPrecision(14));
-        for (; index >= 1e15; layer++) index = Math.log10(index);
+        for (; index >= cap; layer++) index = Math.log10(index);
         if (!(index >= 0) || !(layer <= MAX_SAFE_INTEGER)) return layer > 0 && index >= 0 ? MetaNum2.POSITIVE_INFINITY.clone() : MetaNum2.NaN.clone();
         var whole = Math.floor(index), y = 2 * Math.pow(5, index - whole);
         var digits = String(whole).split("").reverse().map(Number);
@@ -9571,6 +9585,8 @@ var require_metanum = __commonJS({
               var dbVal;
               if (Math.abs(dbMant - 2) < 1e-9) {
                 dbVal = Q.fromString(dbSym + dbTok + String(dbBeta));
+              } else if (dbTok === "Aa" && !dbSym && dbBeta >= 2 && dbBeta < MetaNum2.maxCols - 1) {
+                dbVal = MetaNum2.TEN.arrow(dbBeta + 1)(dbMant);
               } else {
                 dbVal = new MetaNum2({ sign: 1, layer: 0, array: [[1], [dbMant, dbBeta]] });
                 dbVal.normalize();
@@ -9778,6 +9794,10 @@ var require_metanum = __commonJS({
               x.array[0] = [val];
               var eCount = counts[1] || 0;
               var fCount = counts[2] || 0;
+              if (maxIdx >= 2 && val < 0) {
+                if (prefix === "F" && val === -1) return MetaNum2.ZERO.clone();
+                return MetaNum2.NaN.clone();
+              }
               if (fCount > 0 && eCount === 0 && fCount === 1 && maxIdx === 2 && val >= 0 && val === Math.floor(val)) {
                 if (val === 0) {
                   x.array = [[1]];
@@ -14883,7 +14903,7 @@ var require_metanum_format = __commonJS({
             text = m[1];
             if (text[0] === "(") text = text.slice(1, -1);
           }
-          if ((m = /^ω(?:\^(\d+))?·(\d+\.\d+)$/.exec(text)) || layer > 0 && (m = /^ω(?:\^(\d+))?(?:·(\d+))?$/.exec(text))) {
+          if ((m = /^ω(?:\^(\d+))?·(\d+\.\d+)$/.exec(text)) || layer > 0 && (m = /^ω(?:\^(\d+))?(?:·(\d+))?$/.exec(text)) || (m = /^ω\^(\d+)(?:·(\d+))?$/.exec(text)) && Number(m[1]) > 17) {
             return rest === "10" ? MetaNum2.fromCore(MetaNum2.Core._atLevel(Number(m[2] || 1) * Math.pow(10, Number(m[1] || 1)), layer)) : MetaNum2.NaN;
           }
           var level = [];

@@ -243,6 +243,26 @@ console.log("=== 2026-12-30 comprehensive scan fixes ===");
   check("notation H9.9996 promotes to J4.000", N.defineNotation({}).format(Core(10).arrow(4)(9.9996)), "J4.000");
   check("hereditaryOrdinal accepts strings and MetaNums", M.hereditaryOrdinal("100") === M.hereditaryOrdinal(100) && M.hereditaryOrdinal(M(100)) === M.hereditaryOrdinal(100), true);
   check("iteraperiate(0.5) < iteraperiate(1)", M(10).iteraperiate(0.5).lt(M(10).iteraperiate(1)), true);
+  // Opus 5.6 High pre-existing bugs (P1–P4, P6–P10)
+  const x11 = M(10).arrow(11)(3), y11 = M.parseNotation(M.format(x11));
+  check("P1: parseNotation(format(10{11}3)) == 10{11}3", y11.eq(x11) && y11.lt(M(10).arrow(19)(9)), true);
+  check("P1: parseNotation('10{ω}3.5') < N10", M.parseNotation("10{\u03C9}3.5").lt(M.parseNotation("N10")), true);
+  check("P2: C('F-3') and C('G-9') are NaN; C('F-1') is 0", Core("F-3").isNaN() && Core("G-9").isNaN() && Core("F-1").eq(0), true);
+  check("P3: negative base tetr(91) is NaN", Core(-2).tetr(91).isNaN() && Core(-0.5).tetr(91).isNaN(), true);
+  check("P4: 10.tetr(101,-1) > 10.tetr(100,-1)", Core(10).tetr(101, -1).gt(Core(10).tetr(100, -1)), true);
+  near("P4: 1.4.tetr(101,-1)", Core(1.4).tetr(101, -1).toNumber(), 1.8866633, 1e-5);
+  near("P4: 0.5.tetr(3,0.2)", Core(0.5).tetr(3, 0.2).toNumber(), 0.684471, 1e-5);
+  near("P4: 1.4.tetr(-1,2)", Core(1.4).tetr(-1, 2).toNumber(), Math.log(2) / Math.log(1.4), 1e-6);
+  const engComma = N.defineNotation({ decimal: ",", group: { mark: "." }, bands: [{ below: 1e6, codec: "plain" }, { codec: "engine" }] });
+  check("P6: engine band decimal comma roundtrip", engComma.format(Core("1.5e20")) === "1,500E20" && engComma.parse("1,500E20").eq("1.5e20"), true);
+  const savedCols = Core.maxCols;
+  Core.maxCols = 10;
+  check("P7: 1ω9.5 > 1ω9 and 1ω12 > 1ω10 at maxCols=10", Core("1\u03C99.5").gt(Core("1\u03C99")) && Core("1\u03C912").gt(Core("1\u03C910")), true);
+  Core.maxCols = savedCols;
+  check("P8: (-3).root(0.5) == 9", M(-3).root(0.5).eq(9), true);
+  check("P9: 10{ω^18}10 equals 10{ω^18·1.0}10", M.parseNotation("10{\u03C9^18}10").eq(M.parseNotation("10{\u03C9^18\u00B71.0}10")), true);
+  near("P10: compat (-0.5).layeradd(1.5,10)", new D(-0.5).layeradd(1.5, 10).toNumber(), 0.8613, 1e-3);
+  near("P10: compat (0.5).layeradd(-1.5,10)", new D(0.5).layeradd(-1.5, 10).toNumber(), -1.08896, 1e-3);
 }
 
 console.log("GATE | bugscan passed=" + passed + " failed=" + failed);

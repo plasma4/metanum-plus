@@ -400,8 +400,14 @@
     }
     // x moved by diff on its slog scale; null where the port does not apply.
     function layeraddCritical(x, diff, base) {
-      if (!x.gte(1) || x.tier !== 0) return null;
-      var slogdest = slogCritical(x, base, 100) + diff;
+      if (x.tier !== 0) return null;
+      var lifted = x, dAdj = diff;
+      for (var lift = 0; lift < 2 && lifted.lt(1); lift++) {
+        lifted = base.pow(lifted);
+        dAdj -= 1;
+      }
+      if (!lifted.gte(1) || lifted.tier !== 0) return null;
+      var slogdest = slogCritical(lifted, base, 100) + dAdj;
       if (slogdest >= 0) return tetrateCritical(base, slogdest, D.ONE);
       if (!isFinite(slogdest)) return D.NaN;
       if (slogdest >= -1) {
