@@ -1,6 +1,6 @@
-# `1.000Ab9` and `1.000ε2` stand still (draft, 2026-12-31)
+# `1.000Ab9` and `1.000ε2` stand still (2026-12-31)
 
-Nothing here is decided. `notation: "psicubed"` is built, the rest is not. All numbers are measured with prototypes, `createBandScorer()` and three decimals. "Stands for" is the
+Built: `nested: true` (off by default, see the end) and `notation: "psicubed"`. The rest is a draft. The numbers of the possibilities are measured with prototypes, `createBandScorer()` and three decimals. "Stands for" is the
 longest stretch of score during which one text does not change. Most texts change within 0.01.
 
 ## Where it happens
@@ -59,7 +59,7 @@ changes. Available without touching MetaNum: `notation: "psicubed"`, where no te
 
 ## Possibilities for ε, without symbols
 
-Base MetaNum writes `!`, `@`, `#`, `$` … here. `!X` is X with every 10 in its level turned into ω: from 10{ω}10 to 10{ω^ω}10. The order of the symbols has to be learned, they have no
+Base MetaNum writes `!`, `@`, `#`, `$` … here. If X is `H_β(10)` in the Hardy hierarchy, `!X` is `f_β(10)`: from 10{ω}10 = `H_{ω^ω}(10)` to 10{ω^ω}10. The order of the symbols has to be learned, they have no
 meaning outside MetaNum, and `!Aa39` and `!2.000Aa39` are read as the same number though `format()` means two. So they are out. What could stand in their place:
 
 | Score | now | 1: `P` goes on | 2: the level | 3: `ω[X]` | 4: FGH, 2 terms |
@@ -78,13 +78,13 @@ From about P1e10 = `1.000ε3` on, ε is shorter.
 
 **2. The level in full.** Exists: `layers: "ordinal"`. No key to learn, but long, and it crawls at the start like ε.
 
-**3. The count of ω's in front.** `!X` with a sign that says what it does: `ω[X]` is X with ω for 10, `ωω[X]` twice. Always moves. X has names of three letters, which is no easier to read than the symbol was.
+**3. The count of ω's in front.** `!X` with a sign that says what it does: `ω[X]` for `!X`, `ωω[X]` for `@X`. Always moves. X has names of three letters, which is no easier to read than the symbol was.
 
 **4. FGH.** Exists: `notation: "fgh"`, `ordinals: { terms: 2 }`. Moves best. It is another notation, not a style of this one.
 
 **5. BEAF's planar arrays.** `{10, 10 (1) 2}` is 10{ω^ω}10, and established. MetaNum's arrays do not go there, and what follows needs `(1)` several times over. Not measured.
 
-## Recommended: nesting, for both
+## Built: nesting, for both (`nested: true`)
 
 `Ab8(y)` for Aa applied 8 times to y, and `ε2(X)` for `!X`. Always the same sentence: *the count outside, the rest in full inside*. The caret form `Aa^8 y` (B) is out: it says the same, but has no end
 mark, so two of them in a row (`Ac^3 Ab^8 4.2B`) have to be taken apart by the reader, and `^` already means a power.
@@ -95,14 +95,13 @@ mark, so two of them in a row (`Ac^3 Ab^8 4.2B`) have to be taken apart by the r
 | 59.15 | `1.000Ab9` | `Ab8(4.2266B)` |
 | 59.97 | `9.000Ab9` | `Ab8(1.924M17)` |
 | 61.70 | `10{{1}}2.085Ab7` | the same |
-| 90.10 | `1.003ε2` | `ε2(Aa4.230F5)` |
+| 90.10 | `1.003ε2` | `ε2(1.643Ab2)` |
 | 90.30 | `1.016ε2` | `ε2(Ab2(3.807I7))` |
 | 91.00 | `1.096ε2` | `ε2(10{{3}}4.345)` |
 | 92.40 | `2.164ε2` | `ε2(10{ω^2×1.460}10)` |
-| 93.00 | `5.789ε2` | `ε3(1.332J7)` |
+| 93.00 | `5.789ε2` | `ε2(10{ω^5×6.157}10)` |
 
-Measured with a prototype: `Ab` stands for 0.004 of a score at most (0.112 now), ε2 for 0.020 (0.088 now). What is left of ε2 is `ε2(Ab4(10.000))`, where the prototype takes X from a text that has the
-hole itself; a real one would take it from the value.
+Measured (three decimals, steps of 0.0014 up to score 60 and 0.00014 in ε2): `Ab` stands for 0.003 of a score at most (0.111 without), ε2 for 0.008 (0.085 without).
 
 Rules that keep it from stacking:
 
@@ -110,5 +109,5 @@ Rules that keep it from stacking:
 2. The one exception is `ε2(Ab2(3.807I7))`, a short stretch. Without it the hole would be back, inside ε. The longest text is 32 characters.
 3. Behind braces nothing changes. `10{{1}}2.085Ab7` stands for 0.004 at most there.
 
-To build it: one option of `createFormatter`, `nested: true`, off by default, for `Ab` and ε together; `parse()` for both forms in every formatter; a test that each text over the whole scale reads back where it was.
+One option of `createFormatter`, off by default, for `Ab` and ε together. `parse()` of every formatter and `MetaNum("…")` read both forms. `test_nested.js` reads each text back over the whole scale.
 `P` going on past 10 stays a good idea for `notation: "psicubed"`, which has no hole at `Ab` to fill. A2 stays the question for dlsdl/metanum, if the names themselves should change.

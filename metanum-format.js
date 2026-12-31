@@ -186,6 +186,10 @@
     var nesting = cfg.oneLevel === true ? 1 : cfg.oneLevel === false ? Infinity : cfg.nesting !== undefined ? cfg.nesting : layers === "symbols" || layers === "epsilon" || layers === "names" ? Infinity : notation === "psicubed" ? 2 : layers === "omega" ? 1 : 2;
     if (nesting !== 1 && nesting !== 2 && nesting !== Infinity) throw new Error("[MetaNumFormat] nesting must be 1, 2 or Infinity, not " + nesting);
     var oneLevel = nesting <= 2, twoLevels = nesting === 2;
+    // nested: true. Ab8(4.227B) and ε2(10{{3}}4.345): the count outside and the rest in full inside, in place of 1.000Ab9 and 1.096ε2.
+    // The rest has one level, or two where it is an Ab itself: ε2(Ab2(3.808I7)).
+    if (cfg.nested !== undefined && typeof cfg.nested !== "boolean") throw new Error("[MetaNumFormat] nested must be true or false, not " + JSON.stringify(cfg.nested));
+    var nested = cfg.nested === true, insides = {};
     // "e" or "E" in front of an exponent: 1.500e50
     var exponentLetter = choice(cfg, "exponentLetter", ["e", "E"], "e");
     // The sign between ω and its coefficient: 10{ω^9×8.695}10. parse() reads ×, · and * in every formatter, and your own in this one
@@ -845,7 +849,30 @@
 
     // `core` is positive (sign 1) and beyond the Tier-0 range.
     function formatTier1(core) {
-      return exponentStyle(writeTier1(core), "e", notation === "hypere");
+      return exponentStyle(nestedText(core) || writeTier1(core), "e", notation === "hypere");
+    }
+    // Aa applied n times to y as "Abn(y)", and εn(X), which is the step from H_β(10) = X to f_β(10), n - 1 times over. "" elsewhere
+    function nestedText(core) {
+      if (!nested || core.sign !== 1) return "";
+      var rows = core.array, rest = core.clone();
+      if (core.layer > 0) {
+        if (core.layer >= 1e9 || !/ε/.test(notation === "psicubed" ? psiText(core) : writeTier1(core))) return "";
+        rest.layer = 0;
+        return "ε" + grouped(core.layer + 1) + "(" + insideText(rest, true) + ")";
+      }
+      var last = rows[rows.length - 1];
+      if (rows.length < 2 || last.length !== 3 || last[1] !== 0 || last[2] !== 1 || notation === "psicubed" || !/^(?:\d[\d.,]*)?Ab\d[\d.,]*$/.test(writeTier1(core))) return "";
+      var n = last[0];
+      rest.array.pop();
+      rest.normalize();
+      var level = finiteLevel(rest);
+      if (level > 10) { n++; rest = new MetaNum.Core(nearWhole(level)); }
+      return n < 2 || n >= 1e9 ? "" : "Ab" + grouped(n) + "(" + insideText(rest, false) + ")";
+    }
+    function insideText(core, again) {
+      var key = direction + again;
+      if (!insides[key]) insides[key] = createFormatter(Object.assign({}, cfg, { nested: again, nesting: 1, oneLevel: undefined, rounding: direction, transform: undefined, ascii: false }));
+      return insides[key].format(MetaNum.fromCore(core));
     }
     function writeTier1(core) {
       if (notation === "arrow" || notation === "beaf" || notation === "hypere") {
@@ -899,6 +926,12 @@
       if (fullPrecision) return Codec.toCanonicalString(m);
       if (m.isNaN()) return "NaN";
       if (notation === "letter") {
+        if (nested && !m.isZero() && !m.isInfinite()) {
+          var below0 = m.isNegative(), size = below0 ? m.neg() : m, below1 = size.lt(1), big = (below1 ? size.rec() : size).toCore();
+          var write = function () { return nestedText(big); }, inBrackets = below0 !== below1 ? turned(write) : write();
+          // (10^-X and 1/X are the same number this far up)
+          if (inBrackets) return (below0 ? "-" : "") + (!below1 ? inBrackets : letterOpts.smallNotationUseE === false ? inverse(inBrackets) : "E-" + inBrackets);
+        }
         // the letter engine has its own ⁻¹ (smallNotationUseE: false) and E-10{...}
         var rawLetter = exponentStyle(letterFormat(m.toCore()), "e");
         var levelRec = /^(-?)E-(10\{.+|\{.+)$/.exec(rawLetter);
@@ -960,7 +993,7 @@
     function formatPositive(m) {
       if (notation === "psicubed" && m.tier !== 0 || notation === "psicubed" && m.eLayer > 1) {
         var tiny = m.tier !== 0 && m.inner.sign === 2, letters = tiny ? turned(function () { return psiText(m.rec().toCore()); }) : psiText(m.toCore());
-        if (letters !== null) return tiny ? inverse(letters) : letters;
+        if (letters !== null && !(nested && /ε/.test(letters))) return tiny ? inverse(letters) : letters;
       }
       if (hierarchy) {
         var small = m.tier !== 0 && m.inner.sign === 2, reading = (notation === "sgh" ? MetaNum._slowGrowing : MetaNum._hierarchy).write(small ? m.rec() : m, hierarchy);
@@ -1156,8 +1189,50 @@
       return top && top.level === level ? top.height : 1;
     }
 
+    // "Ab8(4.227B)", "Ac3(Ab2(50))", "1/ε2(10{{3}}4.345)", with nested: true or without. Null for other text
+    function readNested(text, parseOpts) {
+      var m, depth = 0, i, Core = MetaNum.Core;
+      if (!/(?:[a-z]|ε)\d[\d,]*\(.+\)/.test(text)) return null;
+      var parts = MetaNum.Parse.splitReciprocal(text), body = parts.body.replace(/^[eE]-/, "");
+      m = /^(?:(?:ε|eps)(\d[\d,]*)|([A-Z][a-z]+)(\d[\d,]*))\((.+)\)$/.exec(body);
+      if (!m) return null;
+      for (i = 0; i < m[4].length; i++) if (m[4][i] === "(") depth++; else if (m[4][i] === ")" && --depth < 0) return null;
+      var count = Number((m[1] || m[3]).replace(/,/g, "")), y = parse(m[4], parseOpts), value;
+      if (depth !== 0 || y.isNaN() || !(count >= 1 && count <= 9e15) || !y.gte(1)) return MetaNum.NaN;
+      if (m[1]) { // the level of a number below 10{10}10 has no 10 in it
+        value = y.toCore().clone();
+        if (count > 1 && y.gte(MetaNum.TEN.arrow(10)(10))) { value.layer += count - 1; value.normalize(); }
+        value = MetaNum.fromCore(value);
+      } else {
+        var level = coefficients(m[2]).slice();
+        if (level[0] < 1) return MetaNum.NaN; // Ba is no other name's function again and again
+        level[0]--;
+        value = y;
+        if (y.tier === 0 && y.eLayer === 0 && level.join() === "0,1") value = MetaNum.fromCore(new Core("Aa^" + count + " " + y.mag));
+        else {
+          var rows = y.toCore(), top = rows.array[rows.array.length - 1];
+          if (rows.layer === 0 && rows.array.length === 1 && y.gte(1e15)) {
+            rows = rows.clone(); rows.array.push([count].concat(level)); rows.normalize(); value = MetaNum.fromCore(rows);
+          } else if (rows.layer === 0 && rows.array.length > 1 && top.length === 3 && top.slice(1).join() === level.join()) {
+            rows = rows.clone(); rows.array[rows.array.length - 1] = [top[0] + count].concat(level); rows.normalize(); value = MetaNum.fromCore(rows);
+          } else for (i = 0; i < count; i++) {
+            var next = applyLevel(level, value);
+            if (next.eq(value) || next.isNaN()) { value = next; break; }
+            value = next;
+            if (i === 60) { // the rest is a count at the next level: name(n + 1) of it
+              level[0]++; value = applyLevel(level, MetaNum.from(count)); break;
+            }
+          }
+        }
+      }
+      if (parts.reciprocal !== (body !== parts.body)) value = value.rec();
+      return parts.negative ? value.neg() : value;
+    }
+
     function parse(str, parseOpts) {
       if (typeof str !== "string") return MetaNum.from(str);
+      var bracketed = checking ? null : readNested(str.trim().replace(/^[−–]/, "-"), parseOpts);
+      if (bracketed !== null) return bracketed;
       if (parseOpts && parseOpts.mode === "psicubed" || notation === "psicubed" && !(parseOpts && parseOpts.mode)) {
         var psi = readPsi(str.trim().replace(/^[−–]/, "-"), parseOpts);
         if (psi !== null) return psi;

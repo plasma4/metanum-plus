@@ -87,6 +87,7 @@ The formatter takes one options object ([written out in full below](#the-default
   See [Above the letters](#above-the-letters).
 - `ascii` (default `false`) writes plain characters only: `10{w^2*6.309}10` for `10{ω^2×6.309}10`, `2.858eps8` for `2.858ε8`. `parse()` reads these whatever the setting.
 - `nesting` (default `2`) is how many levels of a number are written. `2` shows at most two, `H1.000F9` or `10{{5}}10{{3}}4.400`, but never an array in an array. `1` has one letter or brace, `1.291I2`, and `Infinity` every level that is in the number, `GGFF3.763e1,189`. `oneLevel: true` and `oneLevel: false` are short for `1` and `Infinity`. See [How many levels](#how-many-levels).
+- `nested` (default `false`) writes `Ab8(4.2266B)` and `ε2(10{{3}}4.345)`, the count outside and the rest inside, where `1.000Ab9` and `1.096ε2` hardly change. See [Above the letters](#above-the-letters).
 - `beafStyle` (default `"array"`) is how `notation: "beaf"` writes levels: `"array"` gives `{10, 4.5, 2, 3}`, `"braces"` gives `10{{{2}}}4.500`.
 - `suffixes` (default `["", "K", "M", "B", "T", "Qa", ...]` up to `Dc`) names each power of 1000 (see [Suffixes and reading them back](#suffixes-and-reading-them-back)). `"standard"` goes on to a centillion (`UDc`, `Vg`, `Ce`), and `"hyper"` too, with one or two characters each (`q`, `Q`, `Ud`, `C`). `suffixCutoff` is where they start, and anything below prints plainly: a million by default, so there is no `K`, and 1000 with a list of your own.
 - `sciCutoffExp` (default `suffixes.length * 3`) is the exponent where suffixes give way to `e` notation.
@@ -160,6 +161,7 @@ const defaults = MetaNum.createFormatter({
   nesting: 2,                // at most two levels: H1.000F9, 10{{5}}10{{3}}4.400
   // nesting: 1,             // one: 1.291I2
   // nesting: Infinity,      // every level that is in the number: GGFF3.763e1,189
+  nested: false,             // true: Ab8(4.2266B) for 1.000Ab9, ε2(10{{3}}4.345) for 1.096ε2
   letter: {                  // the engine that writes G and later
     repeatLetterThreshold: 3,      // with nesting: Infinity, G1.000G5 for two G's, 5.000H3 for three
     multiLetterRepeatThreshold: 3, // the same for names, from Aa on
@@ -459,6 +461,13 @@ The same numbers in each style:
 `"epsilon"` keeps the names and replaces only the symbols: `5.040ε1` for `!IG8.194G1`. Add `letter: { multiLetterLimit: 2 }` to start ε at ω² instead of ω⁴.
 
 `"ordinal"` replaces everything from `Aa` up, so the only letters left are single ones. After three ω's in a tower it goes on as `2.000ε4`. You can type any `10{ω^2+ω×3+2}5`.
+
+**`nested: true`** is for a number that grows on screen. `1.000Ab9` stands for everything from `Ab8(10)` to `Ab8(1e10)`, and `1.000ε2` for a long stretch too. With it, two forms have the rest of the number in brackets:
+
+- `Ab8(4.2266B)` is Aa applied 8 times to 4.2266 billion: `Aa(Aa(…Aa(4.2266B)))`. After `Ab8(1.924M17)` comes `Ab9(10.000)`.
+- `ε2(X)` uses X as a level. Write X in the Hardy hierarchy, `H_β(10)`, and `ε2(X)` is `f_β(10)`: `10{{3}}4.345` is `H_{ω^(ω+2)×3+…}(10)`, so `ε2(10{{3}}4.345)` is `f_{ω^(ω+2)×3+…}(10)`. `ε3(X)` is `ε2(ε2(X))`. Base MetaNum writes `!X` and `@X`.
+
+Everything else stays as it is, also `10{{1}}2.085Ab7`. The inside has one level, with one exception: `ε2(Ab2(3.807I7))`. `parse()` of every formatter and `MetaNum("…")` read both forms, with or without the option, and other names too: `Ac3(50)` is Ab applied 3 times.
 
 ### PsiCubed2's letters
 

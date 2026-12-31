@@ -744,8 +744,8 @@
       // "e-5.973e505" is "E-5.973E505"
       if (typeof s === "string" && t.charCodeAt(0) !== 123) s = t.replace(/^(-?)(e+)(?=-\d[\d.,]*[eE]\d)/, function (all, minus, es) { return minus + es.toUpperCase(); });
       var read = fromCore(CoreMetaNum.fromString(s));
-      // What format() writes past the letters: "10{{6}}4.472", "{10, 2.5, 5, 6}", "10{ω^2·6.309}10", "1/10{{2}}3"
-      if (read.isNaN() && typeof s === "string" && Parse.levelText && /^-?(?:1\/)?(?:10\{+[\dωwA-Z]|\{10,|[\d.]+eps\d)/.test(t)) return Parse.levelText(t);
+      // What format() writes past the letters: "10{{6}}4.472", "{10, 2.5, 5, 6}", "10{ω^2·6.309}10", "1/10{{2}}3", "Ab8(4.2B)"
+      if (read.isNaN() && typeof s === "string" && Parse.levelText && /^-?(?:1\/|[eE]-)?(?:10\{+[\dωwA-Z]|\{10,|[\d.]+eps\d|(?:[A-Z][a-z]+|ε|eps)\d[\d,]*\()/.test(t)) return Parse.levelText(t);
       return read;
     }
     static fromJSON(j) {

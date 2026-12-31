@@ -11684,7 +11684,7 @@ var require_metanum_plus = __commonJS({
             return minus + es.toUpperCase();
           });
           var read = fromCore(CoreMetaNum.fromString(s));
-          if (read.isNaN() && typeof s === "string" && Parse.levelText && /^-?(?:1\/)?(?:10\{+[\dωwA-Z]|\{10,|[\d.]+eps\d)/.test(t)) return Parse.levelText(t);
+          if (read.isNaN() && typeof s === "string" && Parse.levelText && /^-?(?:1\/|[eE]-)?(?:10\{+[\dωwA-Z]|\{10,|[\d.]+eps\d|(?:[A-Z][a-z]+|ε|eps)\d[\d,]*\()/.test(t)) return Parse.levelText(t);
           return read;
         }
         static fromJSON(j) {
@@ -14632,6 +14632,8 @@ var require_metanum_format = __commonJS({
         var nesting = cfg.oneLevel === true ? 1 : cfg.oneLevel === false ? Infinity : cfg.nesting !== void 0 ? cfg.nesting : layers === "symbols" || layers === "epsilon" || layers === "names" ? Infinity : notation === "psicubed" ? 2 : layers === "omega" ? 1 : 2;
         if (nesting !== 1 && nesting !== 2 && nesting !== Infinity) throw new Error("[MetaNumFormat] nesting must be 1, 2 or Infinity, not " + nesting);
         var oneLevel = nesting <= 2, twoLevels = nesting === 2;
+        if (cfg.nested !== void 0 && typeof cfg.nested !== "boolean") throw new Error("[MetaNumFormat] nested must be true or false, not " + JSON.stringify(cfg.nested));
+        var nested = cfg.nested === true, insides = {};
         var exponentLetter = choice(cfg, "exponentLetter", ["e", "E"], "e");
         var times = cfg.times === void 0 ? "\xD7" : cfg.times;
         if (typeof times !== "string" || !/^[^\w.,+\-^(){}\[\]ωΩ…@/]+$|^ ?x ?$/.test(times) || !times.trim()) throw new Error('[MetaNumFormat] times must be a sign like "\xD7", "\xB7" or "*", not ' + JSON.stringify(times));
@@ -15390,9 +15392,36 @@ var require_metanum_format = __commonJS({
         }
         __name(beafLevels, "beafLevels");
         function formatTier1(core) {
-          return exponentStyle(writeTier1(core), "e", notation === "hypere");
+          return exponentStyle(nestedText(core) || writeTier1(core), "e", notation === "hypere");
         }
         __name(formatTier1, "formatTier1");
+        function nestedText(core) {
+          if (!nested || core.sign !== 1) return "";
+          var rows = core.array, rest = core.clone();
+          if (core.layer > 0) {
+            if (core.layer >= 1e9 || !/ε/.test(notation === "psicubed" ? psiText(core) : writeTier1(core))) return "";
+            rest.layer = 0;
+            return "\u03B5" + grouped(core.layer + 1) + "(" + insideText(rest, true) + ")";
+          }
+          var last = rows[rows.length - 1];
+          if (rows.length < 2 || last.length !== 3 || last[1] !== 0 || last[2] !== 1 || notation === "psicubed" || !/^(?:\d[\d.,]*)?Ab\d[\d.,]*$/.test(writeTier1(core))) return "";
+          var n = last[0];
+          rest.array.pop();
+          rest.normalize();
+          var level = finiteLevel(rest);
+          if (level > 10) {
+            n++;
+            rest = new MetaNum2.Core(nearWhole(level));
+          }
+          return n < 2 || n >= 1e9 ? "" : "Ab" + grouped(n) + "(" + insideText(rest, false) + ")";
+        }
+        __name(nestedText, "nestedText");
+        function insideText(core, again) {
+          var key = direction + again;
+          if (!insides[key]) insides[key] = createFormatter2(Object.assign({}, cfg, { nested: again, nesting: 1, oneLevel: void 0, rounding: direction, transform: void 0, ascii: false }));
+          return insides[key].format(MetaNum2.fromCore(core));
+        }
+        __name(insideText, "insideText");
         function writeTier1(core) {
           if (notation === "arrow" || notation === "beaf" || notation === "hypere") {
             var ft = finiteTop(core);
@@ -15441,6 +15470,13 @@ var require_metanum_format = __commonJS({
           if (fullPrecision) return Codec.toCanonicalString(m);
           if (m.isNaN()) return "NaN";
           if (notation === "letter") {
+            if (nested && !m.isZero() && !m.isInfinite()) {
+              var below0 = m.isNegative(), size = below0 ? m.neg() : m, below1 = size.lt(1), big = (below1 ? size.rec() : size).toCore();
+              var write2 = /* @__PURE__ */ __name(function() {
+                return nestedText(big);
+              }, "write"), inBrackets = below0 !== below1 ? turned(write2) : write2();
+              if (inBrackets) return (below0 ? "-" : "") + (!below1 ? inBrackets : letterOpts.smallNotationUseE === false ? inverse(inBrackets) : "E-" + inBrackets);
+            }
             var rawLetter = exponentStyle(letterFormat(m.toCore()), "e");
             var levelRec = /^(-?)E-(10\{.+|\{.+)$/.exec(rawLetter);
             if (levelRec) return levelRec[1] + inverse(levelRec[2]);
@@ -15501,7 +15537,7 @@ var require_metanum_format = __commonJS({
             var tiny = m.tier !== 0 && m.inner.sign === 2, letters = tiny ? turned(function() {
               return psiText(m.rec().toCore());
             }) : psiText(m.toCore());
-            if (letters !== null) return tiny ? inverse(letters) : letters;
+            if (letters !== null && !(nested && /ε/.test(letters))) return tiny ? inverse(letters) : letters;
           }
           if (hierarchy) {
             var small = m.tier !== 0 && m.inner.sign === 2, reading = (notation === "sgh" ? MetaNum2._slowGrowing : MetaNum2._hierarchy).write(small ? m.rec() : m, hierarchy);
@@ -15719,8 +15755,64 @@ var require_metanum_format = __commonJS({
           return top && top.level === level ? top.height : 1;
         }
         __name(heightAt, "heightAt");
+        function readNested(text, parseOpts) {
+          var m, depth = 0, i, Core2 = MetaNum2.Core;
+          if (!/(?:[a-z]|ε)\d[\d,]*\(.+\)/.test(text)) return null;
+          var parts = MetaNum2.Parse.splitReciprocal(text), body = parts.body.replace(/^[eE]-/, "");
+          m = /^(?:(?:ε|eps)(\d[\d,]*)|([A-Z][a-z]+)(\d[\d,]*))\((.+)\)$/.exec(body);
+          if (!m) return null;
+          for (i = 0; i < m[4].length; i++) if (m[4][i] === "(") depth++;
+          else if (m[4][i] === ")" && --depth < 0) return null;
+          var count = Number((m[1] || m[3]).replace(/,/g, "")), y = parse(m[4], parseOpts), value;
+          if (depth !== 0 || y.isNaN() || !(count >= 1 && count <= 9e15) || !y.gte(1)) return MetaNum2.NaN;
+          if (m[1]) {
+            value = y.toCore().clone();
+            if (count > 1 && y.gte(MetaNum2.TEN.arrow(10)(10))) {
+              value.layer += count - 1;
+              value.normalize();
+            }
+            value = MetaNum2.fromCore(value);
+          } else {
+            var level = coefficients(m[2]).slice();
+            if (level[0] < 1) return MetaNum2.NaN;
+            level[0]--;
+            value = y;
+            if (y.tier === 0 && y.eLayer === 0 && level.join() === "0,1") value = MetaNum2.fromCore(new Core2("Aa^" + count + " " + y.mag));
+            else {
+              var rows = y.toCore(), top = rows.array[rows.array.length - 1];
+              if (rows.layer === 0 && rows.array.length === 1 && y.gte(1e15)) {
+                rows = rows.clone();
+                rows.array.push([count].concat(level));
+                rows.normalize();
+                value = MetaNum2.fromCore(rows);
+              } else if (rows.layer === 0 && rows.array.length > 1 && top.length === 3 && top.slice(1).join() === level.join()) {
+                rows = rows.clone();
+                rows.array[rows.array.length - 1] = [top[0] + count].concat(level);
+                rows.normalize();
+                value = MetaNum2.fromCore(rows);
+              } else for (i = 0; i < count; i++) {
+                var next = applyLevel(level, value);
+                if (next.eq(value) || next.isNaN()) {
+                  value = next;
+                  break;
+                }
+                value = next;
+                if (i === 60) {
+                  level[0]++;
+                  value = applyLevel(level, MetaNum2.from(count));
+                  break;
+                }
+              }
+            }
+          }
+          if (parts.reciprocal !== (body !== parts.body)) value = value.rec();
+          return parts.negative ? value.neg() : value;
+        }
+        __name(readNested, "readNested");
         function parse(str, parseOpts) {
           if (typeof str !== "string") return MetaNum2.from(str);
+          var bracketed = checking ? null : readNested(str.trim().replace(/^[−–]/, "-"), parseOpts);
+          if (bracketed !== null) return bracketed;
           if (parseOpts && parseOpts.mode === "psicubed" || notation === "psicubed" && !(parseOpts && parseOpts.mode)) {
             var psi = readPsi(str.trim().replace(/^[−–]/, "-"), parseOpts);
             if (psi !== null) return psi;
