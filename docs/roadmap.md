@@ -85,7 +85,7 @@ default: `1.568E9,999`, `1.57E10,000`, `1.6E100,000`; upstream goes from `1.500E
 Open:
 
 - `%Aa1.9` compares above `%Aa2`: a symbol with a fraction is the letter token (`!Aa2.5` = `Aaa2.5`, decision 1B). `1.9ε5` does not have this.
-- **Fixed in MetaNum+ 2026-12-30, upstream issue to follow:** `epsilonate(y)` ended its tower in 3 for every y ≥ 3. By the README's rule x{ε₀}y = x{ω^…^ω^y}y with y-1 ω's:
+- **Fixed in MetaNum+ 2026-12-30, upstream issue dlsdl/metanum#117, no PR yet:** `epsilonate(y)` ended its tower in 3 for every y ≥ 3. By the README's rule x{ε₀}y = x{ω^…^ω^y}y with y-1 ω's:
   `4ε3`, `6ε5` and `1.000ε10` for y = 4, 6, 10, where it stored `3ε3`, `3ε5`, `3ε9`. The inverse reads the new form; `hardy()` keeps its own marker and its values.
   Numbers saved before keep their old value, and `inv_epsilonate` does not take those for whole heights any more.
 - `iteraperiate(5.5)` equals `iteraperiate(5)`; `epsilonate(5.5)` keeps the fraction in the first entry only (#40).
