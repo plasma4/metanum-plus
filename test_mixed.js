@@ -6619,6 +6619,13 @@ console.log("\n=== G10.87: αεβ as the README defines it ===");
 // ───────────────────────────────────────────────────────────────────────────
 // G10.86: ordinal levels follow one definition
 // ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.105: αAaβ below maxCols uses arrow(β+1)(α) instead of raw row ===");
+{
+  var x11 = MetaNum(10).arrow(11)(3), y11 = MetaNum("3.000Aa10");
+  checkBool("G10.105 3.000Aa10 == 10{11}3", y11.eq(x11), true);
+  checkBool("G10.105 3.000Aa10 < 10{19}9", y11.lt(MetaNum(10).arrow(19)(9)), true);
+}
+
 console.log("\n=== G10.86: order and definition of ordinal levels ===");
 (function () {
   var M = MetaNum, ten = M(10);
@@ -6652,6 +6659,14 @@ console.log("\n=== G10.86: order and definition of ordinal levels ===");
 // ───────────────────────────────────────────────────────────────────────────
 // G10.88: format() keeps the fraction past z and at large heights
 // ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.106: negative letter arguments return NaN (F-1 is 0) instead of corrupt counts ===");
+{
+  checkBool("G10.106 F-3 is NaN", MetaNum("F-3").isNaN(), true);
+  checkBool("G10.106 G-9 is NaN", MetaNum("G-9").isNaN(), true);
+  checkBool("G10.106 K-2.5 is NaN", MetaNum("K-2.5").isNaN(), true);
+  checkBool("G10.106 F-1 == 0", MetaNum("F-1").eq(0), true);
+}
+
 console.log("\n=== G10.88: fractions past ω+25 and at heights in the millions ===");
 (function () {
   function level(coeffs, y) { return MetaNum._hyperopFromOrdinal(MetaNum(10), MetaNum(y), coeffs); }
@@ -6927,7 +6942,9 @@ console.log("\n=== G10.97: fgh(x, y) stays monotone past y^x > 2^53 and x >= max
   checkBool("G10.97 fgh(10,51) < fgh(10,100)", MetaNum.fgh(10, 51).lt(MetaNum.fgh(10, 100)), true);
   checkBool("G10.97 fgh(100,2) < fgh(100,3)", MetaNum.fgh(100, 2).lt(MetaNum.fgh(100, 3)), true);
   checkBool("G10.97 fgh(20,5) < fgh(21,5)", MetaNum.fgh(20, 5).lt(MetaNum.fgh(21, 5)), true);
+  checkBool("G10.97 fgh(20,2) == hardy(2^20,2)", MetaNum.fgh(20, 2).eq(MetaNum.hardy(Math.pow(2, 20), 2)), true);
   checkBool("G10.97 fgh(0,5) == 6", MetaNum.fgh(0, 5).eq(6), true);
+  checkBool("G10.97 iteraperiate(0.5) < iteraperiate(1)", MetaNum(10).iteraperiate(0.5).lt(MetaNum(10).iteraperiate(1)), true);
 }
 
 console.log("\n=== G10.69: format() of arrow levels in the billions ===");
@@ -7077,6 +7094,16 @@ checkBool("G10.94 hardy(1e800000) is above hardy(1e799999)", MetaNum.hardy(MetaN
 // ───────────────────────────────────────────────────────────────────────────
 // G10.92: a level with more than four digits keeps all of them
 // ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.107: tetr() negative bases past height 90 and extended payloads ===");
+{
+  checkBool("G10.107 (-2)^^91 is NaN", MetaNum(-2).tetr(91).isNaN(), true);
+  checkBool("G10.107 (-0.5)^^91 is NaN", MetaNum(-0.5).tetr(91).isNaN(), true);
+  checkBool("G10.107 10^^101(-1) > 10^^100(-1)", MetaNum(10).tetr(101, -1).gt(MetaNum(10).tetr(100, -1)), true);
+  checkBool("G10.107 1.4^^101(-1) near 1.886663", Math.abs(MetaNum(1.4).tetr(101, -1).toNumber() - 1.8866633) < 1e-5, true);
+  checkBool("G10.107 0.5^^3(0.2) near 0.684471", Math.abs(MetaNum(0.5).tetr(3, 0.2).toNumber() - 0.684471) < 1e-5, true);
+  checkBool("G10.107 1.4^^-1(2) == log_1.4(2)", Math.abs(MetaNum(1.4).tetr(-1, 2).toNumber() - Math.log(2) / Math.log(1.4)) < 1e-6, true);
+}
+
 console.log("\n=== G10.92: format() of 10{ω^5 + ...}10 ===");
 (function () {
   function at(level) { return MetaNum.fromArray([[10], [1].concat(level)], 1, 0); }
@@ -7166,6 +7193,14 @@ console.log("\n=== G10.58: format() under Node without a global MetaNum ===");
   }
   checkBool("G10.58 require('./metanum.js') then x.format(): " + got, got === "undefined|5.000|1.000G600|2.397G5|1,234,567", true);
 })();
+
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.108: root() of negative base with reciprocal-integer degree ===");
+{
+  checkBool("G10.108 (-3).root(0.5) == 9", MetaNum(-3).root(0.5).eq(9), true);
+  checkBool("G10.108 (-0.5).root(0.5) == 0.25", Math.abs(MetaNum(-0.5).root(0.5).toNumber() - 0.25) < 1e-12, true);
+  checkBool("G10.108 (-3).root(2) is NaN", MetaNum(-3).root(2).isNaN(), true);
+}
 
 // ───────────────────────────────────────────────────────────────────────────
 // G10.62 iteratedlog past the simple range, and iteratedlog(base, times)
