@@ -7191,6 +7191,114 @@ console.log("\n=== G10.61: slog below 1 ===");
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.62: iteratedlog ===");
+(function () {
+  // iteratedlog returned its input unchanged for anything but base 10 with a
+  // simple value and a whole count up to 4. linear_sroot calls it as
+  // iteratedlog(base, times) (break_eternity's order), which was read as a count of 10.
+  function num(f) { try { return f().toNumber(); } catch (e) { return "threw: " + e.message; } }
+  function str(f) { try { return f().toString(); } catch (e) { return "threw: " + e.message; } }
+  checkBool("G10.62 1e50.iteratedlog(1) == 50", num(function () { return MetaNum("1e50").iteratedlog(1); }), 50);
+  checkBool("G10.62 ee20.iteratedlog(2) == 20", num(function () { return MetaNum("ee20").iteratedlog(2); }), 20);
+  checkBool("G10.62 (10^^7).iteratedlog(5) == 10^^2", str(function () { return MetaNum(10).tetr(7).iteratedlog(5); }), MetaNum(10).tetr(2).toString());
+  checkBool("G10.62 (10^^300).iteratedlog(290) == 10^^10", MetaNum(10).tetr(300).iteratedlog(290).eq(MetaNum(10).tetr(10)), true);
+  checkBool("G10.62 1024.iteratedlog(2, 1) == 10", Math.abs(num(function () { return MetaNum(1024).iteratedlog(2, 1); }) - 10) < 1e-12, true);
+  checkBool("G10.62 65536.iteratedlog(2, 2) == 4", Math.abs(num(function () { return MetaNum(65536).iteratedlog(2, 2); }) - 4) < 1e-12, true);
+  checkBool("G10.62 MetaNum.iteratedlog(1e50, 10, 1) == 50", num(function () { return MetaNum.iteratedlog("1e50", 10, 1); }), 50);
+  checkBool("G10.62 (10^^5.3).iteratedlog(10, 2.5) == 10^^2.8",
+    Math.abs(MetaNum(10).tetr(5.3).iteratedlog(10, 2.5).log10().toNumber() - MetaNum(10).tetr(2.8).log10().toNumber()) < 1e-6, true);
+  checkBool("G10.62 linear_sroot(1e100, 2) ~ 56.96", Math.abs(num(function () { return MetaNum("1e100").linear_sroot(2); }) - 56.9612484) < 1e-6, true);
+  checkBool("G10.62 linear_sroot(1e10, 2) ~ 10", Math.abs(num(function () { return MetaNum("1e10").linear_sroot(2); }) - 10) < 1e-9, true);
+  checkBool("G10.62 linear_sroot(ee20, 2) < ee20", MetaNum("ee20").linear_sroot(2).lt("ee20"), true);
+  // A value or count below 1 is stored as its reciprocal, and a negative one has a sign.
+  function near(name, got, want) { checkBool("G10.62 " + name, Math.abs(got - want) < 1e-9 * Math.max(1, Math.abs(want)), true); }
+  near("0.5.iteratedlog(1) == log10(0.5)", num(function () { return MetaNum(0.5).iteratedlog(1); }), Math.log10(0.5));
+  near("0.001.iteratedlog(1) == -3", num(function () { return MetaNum(0.001).iteratedlog(1); }), -3);
+  near("5.iteratedlog(0.5) == 5 / sqrt(10)", num(function () { return MetaNum(5).iteratedlog(0.5); }), 5 / Math.sqrt(10));
+  near("0.5.iteratedlog(0.75) == log10(0.75)", num(function () { return MetaNum(0.5).iteratedlog(0.75); }), Math.log10(0.75));
+  checkBool("G10.62 (-5).iteratedlog(1) is NaN", MetaNum(-5).iteratedlog(1).isNaN(), true);
+  // Bases up to e^(1/e) have fixed points: repeated logs settle on the upper one.
+  var fixed = num(function () { return MetaNum(3).iteratedlog(1.3, 100); });
+  near("3.iteratedlog(1.3, 100) is a fixed point of log base 1.3", Math.log(fixed) / Math.log(1.3), fixed);
+  near("3.iteratedlog(1.3, 101) is the same", num(function () { return MetaNum(3).iteratedlog(1.3, 101); }), fixed);
+  near("3.iteratedlog(1.3, 1e9) is the same", num(function () { return MetaNum(3).iteratedlog(1.3, 1e9); }), fixed);
+  // Counts above 100 take a shortcut; the answer is that of single steps.
+  [[10, 290], [2, 290], [1.3, 297]].forEach(function (c) {
+    var step = MetaNum(10).tetr(300);
+    for (var i = 0; i < c[1]; i++) step = step.logBase(c[0]);
+    checkBool("G10.62 (10^^300).iteratedlog(" + c + ") equals " + c[1] + " single logs", MetaNum(10).tetr(300).iteratedlog(c[0], c[1]).eq(step), true);
+  });
+  checkBool("G10.62 100.iteratedlog(1e6) is NaN (past 0)", MetaNum(100).iteratedlog(1e6).isNaN(), true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
+// G10.59: 0 / y and 0 mod y for y above EE_MAX_SAFE_INTEGER
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.59: 0 / y and 0 mod y for huge y ===");
+(function () {
+  var huge = [["F5", MetaNum("F5")], ["G5", MetaNum("G5")], ["-F5", MetaNum("-F5")], ["10{30}5", MetaNum(10).arrow(30)(5)],
+              ["10.expande(3)", MetaNum(10).expande(3)], ["10.epsilonate(5)", MetaNum(10).epsilonate(5)]];
+  for (var i = 0; i < huge.length; i++) {
+    checkBool("G10.59 0 / " + huge[i][0] + " == 0", MetaNum(0).div(huge[i][1]).eq(0), true);
+    checkBool("G10.59 0 mod " + huge[i][0] + " == 0", MetaNum(0).mod(huge[i][1]).eq(0), true);
+  }
+  checkBool("G10.59 0 / 1e400 == 0 (unchanged)", MetaNum(0).div("1e400").eq(0), true);
+  checkBool("G10.59 0 / 0 is NaN (unchanged)", MetaNum(0).div(0).isNaN(), true);
+  checkBool("G10.59 5 / 0 is Infinity (unchanged)", MetaNum(5).div(0).isInfinite(), true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
+// G10.60 toBeaf / fromBeaf of an infinite value
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.60: toBeaf of Infinity ===");
+(function () {
+  // toBeaf() wrote "{NaN}" and "-{NaN}", which fromBeaf() read back as NaN
+  checkBool("G10.60 toBeaf Infinity", MetaNum(Infinity).toBeaf(), "Infinity");
+  checkBool("G10.60 toBeaf -Infinity", MetaNum(-Infinity).toBeaf(), "-Infinity");
+  checkBool("G10.60 toBeaf 2 * Infinity", MetaNum(2).mul(Infinity).toBeaf(), "Infinity");
+  checkBool("G10.60 fromBeaf(toBeaf(Infinity))", MetaNum.fromBeaf(MetaNum(Infinity).toBeaf()).eq(Infinity), true);
+  checkBool("G10.60 fromBeaf(toBeaf(-Infinity))", MetaNum.fromBeaf(MetaNum(-Infinity).toBeaf()).eq(-Infinity), true);
+  checkBool("G10.60 toBeaf NaN (unchanged)", MetaNum(NaN).toBeaf(), "NaN");
+  checkBool("G10.60 toBeaf 1e100 (unchanged)", MetaNum(1e100).toBeaf(), "{10,100}");
+  checkBool("G10.60 fromBeaf {Infinity} is NaN (unchanged)", MetaNum.fromBeaf("{Infinity}").isNaN(), true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
+// G10.61 slog of values between 0 and 1
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.61: slog below 1 ===");
+(function () {
+  // slog(x) for 0 < x < 1 recursed on itself until the stack overflowed
+  function slogOf(x, b) { try { return b === undefined ? MetaNum(x).slog().toNumber() : MetaNum(x).slog(b).toNumber(); } catch (e) { return "threw: " + e.message; } }
+  checkBool("G10.61 slog(0.5) == -0.5", slogOf(0.5), -0.5);
+  checkBool("G10.61 slog(0.25, 2) == -0.75", slogOf(0.25, 2), -0.75);
+  checkBool("G10.61 slog(1e-5) == -0.99999", Math.abs(slogOf(1e-5) + 0.99999) < 1e-12, true);
+  checkBool("G10.61 tetr(10, slog(0.5) + 1) == 10^0.5", Math.abs(MetaNum(10).tetr(slogOf(0.5) + 1).toNumber() - Math.sqrt(10)) < 1e-12, true);
+  checkBool("G10.61 slog(0) == -1", slogOf(0), -1);
+  checkBool("G10.61 slog(1) == 0 (unchanged)", slogOf(1), 0);
+  checkBool("G10.61 slog(1e10) == 2 (unchanged)", slogOf(1e10), 2);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.95: a level with a large first coefficient stays below the next power of ω ===");
+(function () {
+  // 10{A}10 for A = [a0, a1, ...] = a0 + a1·ω + ..., with `layer` ω's on top
+  function level(A, layer) { var x = new MetaNum(10); x.array = [[10], [1].concat(A)]; x.layer = layer || 0; return x; }
+  var pairs = [
+    ["ω^3·500", [0, 0, 0, 500], "ω^4+1", [1, 0, 0, 0, 1], 0],
+    ["ω^4·500", [0, 0, 0, 0, 500], "ω^5+1", [1, 0, 0, 0, 0, 1], 0],
+    ["ω^5·11", [0, 0, 0, 0, 0, 11], "ω^6+1", [1, 0, 0, 0, 0, 0, 1], 0],
+    ["ω·500, 70 layers", [0, 500], "ω^3, 70 layers", [0, 0, 0, 1], 70]
+  ];
+  pairs.forEach(function (p) {
+    var a = level(p[1], p[4]), b = level(p[3], p[4]);
+    checkBool("G10.95 10{" + p[0] + "} < 10{" + p[2] + "}", a.lt(b), true);
+    checkBool("G10.95 the text of 10{" + p[0] + "} reads below the text of 10{" + p[2] + "}", MetaNum(format(a)).lt(MetaNum(format(b))), true);
+  });
+  checkBool("G10.95 Aaa500 keeps its argument", format(level([0, 500])), "2.000Aaa500");
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
 // G9.14 inverse summary and process gate (10.1 / 14.2)
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G9.14 inverse test summary and process gate ===");

@@ -699,7 +699,9 @@ var MetaNum = (() => {
         });
         if (rest.length === 0 && plain && top.n === 1 && top.A.length <= 10 && (power || levelHasLetter(top.A))) return null;
         if (!levelHasLetter(top.A)) {
-          if (top.A.length <= Math.max(2, FORMAT_OPTIONS2.multiLetterLimit | 0)) return pastAlphabet(top.A, rows, r0, finiteRows, precision);
+          let longest = Math.max(2, FORMAT_OPTIONS2.multiLetterLimit | 0);
+          let past = top.A.length <= longest ? pastAlphabet(top.A, rows, r0, finiteRows, precision) : null;
+          if (past !== null || top.A.length < longest) return past;
           let x = Math.log10(levelIndex(rows, r0, finiteRows, Infinity)), n = Math.floor(x + 1e-12);
           return "!" + ensureBinaryForm(format2(MetaNum(10).arrow(n + 1)(2 * Math.pow(5, Math.max(0, x - n))), precision), precision);
         }
