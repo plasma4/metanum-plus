@@ -745,7 +745,7 @@
       if (typeof s === "string" && t.charCodeAt(0) !== 123) s = t.replace(/^(-?)(e+)(?=-\d[\d.,]*[eE]\d)/, function (all, minus, es) { return minus + es.toUpperCase(); });
       var read = fromCore(CoreMetaNum.fromString(s));
       // What format() writes past the letters: "10{{6}}4.472", "{10, 2.5, 5, 6}", "10{ω^2·6.309}10", "1/10{{2}}3", "Ab8(4.2B)"
-      if (read.isNaN() && typeof s === "string" && Parse.levelText && /^-?(?:1\/|[eE]-)?(?:10\{+[\dωwA-Z]|\{10,|[\d.]+eps\d|(?:[A-Z][a-z]+|ε|eps)\d[\d,]*\()/.test(t)) return Parse.levelText(t);
+      if (read.isNaN() && typeof s === "string" && Parse.levelText && /^-?(?:1\/|[eE]-)?(?:10\{+[\dωwA-Z]|\{10,|[\d.]+eps\d|(?:[A-Z][a-z]+|ε|eps)\d[\d,]*\(|[^\dA-Za-z\s().,^\/{}+|-]\()/.test(t)) return Parse.levelText(t);
       return read;
     }
     static fromJSON(j) {
@@ -1771,7 +1771,7 @@
     if (x.isNaN() || isNaN(n) && coerce(times).isNaN()) return T_NAN;
     // a count past the doubles
     if (isNaN(n)) return fromCore(toCore(x).iteratedlog(isBaseTen(base) ? 10 : toCoreArg(coerce(base)), toCoreArg(coerce(times))));
-    if (n < 0) return T_POS_INF; // as in the core
+    if (n < 0) return (isBaseTen(base) ? T_TEN : coerce(base)).tetrate(-n, x); // fewer than no logs: powers
     if (n === 0) return x;
     var ten = isBaseTen(base);
     if (!ten) {

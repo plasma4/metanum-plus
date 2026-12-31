@@ -488,6 +488,13 @@
         b = true;
       }
 
+      // A list that was cut before (base [10]) and gets rows on top again: its lowest row [c, m] is
+      // (10{m})^c 10 = 10{m+1}(c+1), one more application in the next row. (AaAa50 and Aa^2 50 differed.)
+      while (x.array.length > MetaNum.maxRows && x.array[0].length === 1 && x.array[0][0] === 10 &&
+          x.array[1].length === 2 && x.array[2].length === 2 && x.array[2][1] === x.array[1][1] + 1 && x.array[1][0] < 10) {
+        dropLowestRowExactly(x);
+        b = true;
+      }
       if (x.array.length > MetaNum.maxRows) {
         // Truncation keeps the base row and the largest maxRows-1 ordinal rows;
         // only the smallest ordinal rows are sacrificed.  The transient
@@ -1645,6 +1652,7 @@
     // gave a plain [[1e-20]] with sign 1 for 10^16 .. 10^308; rec() of that is sign 2 with
     // [[1e-20]], which cmp read as tiny, so rec(rec(1e20)) < 5e19.
     var x = this.clone();
+    if (x.layer === 0 && x.array.length === 1 && x.array[0].length === 1 && x.array[0][0] === 1) return x; // 1/1
     // Toggle between large and small: 1↔2, -1↔-2
     x.sign = x.sign === 1 ? 2 : x.sign === 2 ? 1 : x.sign === -1 ? -2 : -1;
     // _skipCanon: the reciprocal of a sub-unit value is a NORMAL value (rec(0.5)
@@ -2024,9 +2032,18 @@
   };
 
   P.gamma = function () {
-    if (this.sign === -1 || this.sign === -2) return MetaNum.NaN.clone();
-    if (this.isNaN() || this.isInfinite()) return this.clone();
-    if (this.lt(1e-15) && !isZeroFast(this)) return this.rec();       // 1/x - 0.577...
+    if (this.isNaN()) return this.clone();
+    if (isZeroFast(this)) return MetaNum.NaN.clone();                 // a pole, as at -1, -2, …
+    if (this.sign === -1 || this.sign === -2) {
+      if (this.isInfinite() || this.isint()) return MetaNum.NaN.clone();
+      // gamma(x) = pi / (sin(pi x) gamma(1 - x)), with the sine of the distance to the nearest whole number
+      var at = this.toNumber(), nearest = Math.round(at), gap = at - nearest;
+      if (gap === 0) return this.rec();                               // (-1e-400)
+      var sine = Math.sin(Math.PI * gap) * (nearest % 2 ? -1 : 1);
+      return new MetaNum(Math.PI / sine).div(new MetaNum(1 - at).gamma());
+    }
+    if (this.isInfinite()) return this.clone();
+    if (this.lt(1e-15)) return this.rec();       // 1/x - 0.577...
     if (isSimple(this)) {
       var n = magnitudeOf(this);   // sub-unit r0 holds the reciprocal
       if (Number.isInteger(n) && n >= 0 && n <= 100) {
@@ -2054,7 +2071,7 @@
 
   P.factorial = P.fact = function () {
     if (this.isNaN() || this.isInfinite()) return this;
-    if (this.sign === -1 || this.sign === -2) return this.abs().fact().neg();
+    if (this.sign === -1 || this.sign === -2) return this.add(1).gamma(); // x! = gamma(x + 1), NaN at -1, -2, …
     if (isSimple(this)) {
       var n = magnitudeOf(this);   // sub-unit r0 holds the reciprocal
       if (Number.isInteger(n) && n >= 0 && n <= 20) {
@@ -2255,6 +2272,11 @@
       return left.eq(MetaNum.ZERO) ? top : MetaNum.TEN.tetr(top.slog(10).add(left));
     }
     if (payload.neq(MetaNum.ONE)) other = other.add(payload.slog(x));
+    // Below height 0 the rule goes on as x^^h = log_x(x^^(h+1)): h + 1 down to -1, then its logarithm down to -2.
+    if (x.gt(MetaNum.ONE) && other.lt(MetaNum.ZERO) && other.gt(-2)) {
+      var above = other.add(MetaNum.ONE);
+      return other.gt(-1) ? above : above.add(MetaNum.ONE).logBase(x);
+    }
     if (other.isNaN()) return MetaNum.NaN.clone();
     if (other.sign === -1 || other.sign === -2) {
       if (other.eq(-1)) return MetaNum.ZERO.clone();
@@ -2331,7 +2353,8 @@
       other = times;
     }
     other = new MetaNum(other);
-    if (other.sign === -1 || other.sign === -2) return MetaNum.POSITIVE_INFINITY.clone();
+    if (x.isNaN() || base.isNaN()) return MetaNum.NaN.clone();
+    if (other.sign === -1 || other.sign === -2) return base.tetr(other.neg(), x); // fewer than no logs: powers
     if (other.eq(MetaNum.ZERO)) return x.clone();
     if (x.isNaN() || other.isNaN() || base.isNaN()) return MetaNum.NaN.clone();
     var ten = base.eq(MetaNum.TEN);
@@ -2397,7 +2420,7 @@
     base = new MetaNum(base);
     if (x.isNaN() || other.isNaN() || base.isNaN()) return MetaNum.NaN.clone();
     if (other.eq(MetaNum.ZERO)) return x.clone();
-    if (other.sign === -1 || other.sign === -2) return MetaNum.ZERO.clone();
+    if (other.sign === -1 || other.sign === -2) return x.iteratedlog(base, other.neg());
     return base.tetr(x.slog(base).add(other));
   };
   Q.layeradd = function (x, y, base) {
@@ -2499,6 +2522,16 @@
     // (1, base], where slog is log_base, so slog(x) = x - 1. Recursing on x itself
     // never terminated (stack overflow for every x in (0, 1), any base).
     if (x.lt(MetaNum.ONE)) return base.gt(MetaNum.ONE) ? x.sub(MetaNum.ONE) : MetaNum.NaN.clone();
+    // Powers of a base up to e^(1/e) stop at its fixed point, so no height reaches x from there on (10.slog(1.4) was 103.4)
+    if (base.gt(MetaNum.ONE) && base.lte(1.444667861009766)) {
+      var lnBase = Math.log(base.toNumber()), limit = base.toNumber();
+      for (var go = 0; go < 1e4; go++) {
+        var step = Math.exp(lnBase * limit);
+        if (step - limit <= 1e-15 * limit) break;
+        limit = step;
+      }
+      if (x.gte(limit)) return MetaNum.NaN.clone();
+    }
     var m = x.max(base);
     if (m.gt(hyperLevel(3, MAX_SAFE_INTEGER))) {
       if (x.gt(base)) return x.clone();
@@ -5124,8 +5157,10 @@
 
     var yCnt = metaFiniteCount(y);
     if (!(yCnt <= MAX_SAFE_INTEGER)) {
-      // y beyond MSI (or ordinal): x{α}y ≈ 10{α}y = y + one α-row
-      return Q._applyOrdinalRows(y, cf, 1);
+      // y beyond MSI (or ordinal): x{α}y ≈ 10{α}y = y + one α-row, with α as it is: one row holds any coefficient
+      // (10{ω+152}(10{ω+152}3) went on the collapsed level, ω·2)
+      var whole = trimCoeffs((coeffs || []).slice());
+      return Q._applyOrdinalRows(y, whole.every(function (c) { return (c || 0) % 1 === 0 && (c || 0) <= MAX_SAFE_INTEGER; }) ? whole : cf, 1);
     }
     if (depth > 2000) {
       // cascade budget exhausted: approximate residual level with one row
@@ -6758,9 +6793,8 @@
 
   P.toNumber = function () {
     if (this.sign === -1) return -this.abs().toNumber();
-    if (this.sign ===  2) return 1 / this.rec().toNumber();
-    if (this.sign === -2) return -1 / this.rec().abs().toNumber();
     if (this.isNaN()) return NaN;
+    if (this.sign === -2) return -this.abs().toNumber();
     if (this.isInfinite()) return Infinity;
     if (isSmall(this)) {
       // Small value: very close to 0
@@ -6771,6 +6805,7 @@
         // Simple small value: 1/r0[0]
         return 1 / r0[0];
       }
+      if (r0.length === 2 && r0[1] === 1) return Math.pow(10, -r0[0]);
       return 0;
     }
     if (this.layer > 0) return Infinity;

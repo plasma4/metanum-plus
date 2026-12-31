@@ -1,6 +1,6 @@
 # MetaNum+ roadmap and open findings
 
-Status as of 2026-12-30. The bug scan of that day is in [bug-scan-2026-12-26.md](bug-scan-2026-12-26.md);
+Status as of 2026-12-31. The bug scan of that day is in [bug-scan-2026-12-26.md](bug-scan-2026-12-26.md);
 its open entries are not repeated here. Agent-facing working notes for this checkout live in `AGENTS.md` (local, not
 committed). This page lists what is known and not yet done.
 
@@ -110,12 +110,8 @@ Open:
   since 2026-12-30 every reading also has its ψ (Buchholz) text, `near(x)` is one ψ with a fraction, `g()` takes ψ(…), and all of it has an ASCII spelling.
 - **Open, minor:** `hardy()` rounds the argument of f_3 and above down when it counts repetitions, so it jumps by a whole level: F384 and F384.2
   have the same `hh`/`fgh` reading (`f_{3}(383)`). It never goes down. A fractional repetition count in `hardy()` would close the gap.
-- **Open, minor:** `x.format()` of 1/10^^10.5 is `E-F9`, without the fraction.
 - **`1.000Ab9` stands still for a tenth of a score:** why, and the ways out (also for `1.000ε2`, without the symbols), in [ab-plateau.md](ab-plateau.md).
   `nested: true` is built (2026-12-31, `test_nested.js`), off by default.
-- **Open, minor:** `MetaNum("AaAa50")` and `MetaNum("Aa^2 50")` differ in the lowest stored rows (`[9,32]` and `[8,32]`), so `eq` says no; the score is the same. In `metanum.js`, found 2026-12-31.
-- **Open, minor:** `nesting: 1` with `precision: 0` goes backwards where the level goes up (`10{{1}}1e12`, then `10{{2}}2`), and so does `nested: true` inside `ε2(…)`.
-- `format()` with 4 or more decimals goes backwards once at the start of ε2: `!Aa1e10` is `1.000434ε2`, the larger `!Aa1e25` is `1.000249ε2`. Found 2026-12-31, not fixed.
 - **Speed, 2026-12-30:** one update of the score page (8 formats, 6 `hh`/`fgh`, SGH) went from 14 ms (up to 726) to 2 ms (up to 17). What did it:
   `_hyperArgument` in `metanum.js` reads the x of `10{k}x = v` off the counts, where the letter formatter searched for it (60 `arrow()` calls);
   `hardy()` no longer writes out the zeros of 1e800000; `readHardy()` finds the terms from the top, not all of y; SGH keeps its steps.
@@ -132,7 +128,15 @@ Open:
 - **Open, how it reads** (all correct; found by going through the scores, 2026-12-30): `1K3,266,612` and `2Aa100,461,579` (one digit in front that says
   nothing, scores 36.21 and 47.78); `e1.319B` to `e8.546Qa` between `2e898,768,112` and `ee16.773` (a suffix in an exponent, 11.20 to 11.35);
   `10{{6}}10{{2}}3.269` (two levels, 60 to 72); `10{ω·500}10` is `{10, 2, 1, 501}`, where `{10, 10, 10, 500}` is the same number and clearer.
-- **Open, minor:** `layers: "ordinal"` writes Aa25 = 10{25}10 as `10{ω}25`, which reads back as 10{25}25.
+- **Fixed 2026-12-31** (`test_mixed.js` G10.110, `test_styles.js` 12, `test_bugscan.js`):
+  - Core: `AaAa50` and `Aa^2 50` are equal; 10{ω+k}y with k past 100 and a huge y was 10{ω·2}y; `tetr` at heights -2 to 0; `layeradd` and `iteratedlog` with a negative count;
+    `fact` and `gamma` of negative numbers, NaN at the poles; `slog` of a number the base never reaches is NaN; `1/1` printed `1E-0`; `toNumber()` of 1e-310.
+  - Text: styles with one level (`ordinal`, `beaf`, `omega`, `nesting: 1`) went backwards just past a new level at any precision. They now show more decimals or
+    what the level is applied to, `10{ω×2}6.932F8`. ε2 is in order at every precision. `layers: "symbols"` writes `!(2.000Aa39)` for ! of 10{39}10, since `!2.000Aa39` is read as 10{ω^39}10.
+  - `formatHierarchy()`: 10{ω+1}10 is `f_{ω+1}(10)` (was `f_{ω·8}(10)`), and `H_{ω^(ω+1)}(10)`.
+- **Open, small:** without decimals (`precision: 0`) `names` and `symbols` go back by up to 0.1 of a score in three places (`AaAaAa1e9`, then `1Ab4`); `notation: "beaf"` by 0.005 where the text
+  would need an array in an array.
+- **Open, needs a decision:** `MetaNum("!Aa19")` is 10{ω^19}10, but `!Aa20` to `!Aa9999999999` are stored as a marker that is smaller than it (the stored form is written down in notation-semantics.md, 1B).
 - How exact the scores are, and what "promotion boundary" and "decimal step" mean: [scorer.md](scorer.md).
 - For a few hours before that the default was `layers: "omega"`, also for `x.format()`: one letter `αωβ` = `10{ω^β·α}10` in place of stacked
   names and symbols up to ω^ω, then `αεβ`. It is `layerStyle: "omega"` in the shared engine, off there. The suggestion to limit repeated names to two
@@ -319,26 +323,17 @@ Next, in order:
     documents `dist/` for browsers. Fix if separate tags should be supported: have the engine take
     the core class from the value it is given, or keep the core reachable under a second global.
 
-16. **`formatHierarchy` reads a row's application count as a multiplier on the ordinal.**
-    `formatOrdinalRow` in `metanum-ordinals.js`: `formatHierarchy(new MetaNum(10).expande(10))` gives
-    `f_{ω·8}(10)`, where the value is about `f_{ω+1}(10)`. The notation viewer shows the same as
-    `f_{ω+9·8}(10)` for PsiCubed N2. Found while porting the viewer; not fixed.
+16. **Fixed 2026-12-31.** `formatHierarchy` read a row's application count as a multiplier on the ordinal.
 
-17. **Core `tetr` is NaN for heights in (-1, 0)** (`MetaNum(10).tetr(-0.5)`), where the linear rule
-    gives `h + 1`. MetaNum+ fills the gap (`towerAt` in `metanum-plus.js`). Agent-filable.
-18. **Core `layeradd` returns 0 for a negative count** (`MetaNum("ee20").layeradd(-1)`), instead of
-    taking logs. Fixed in MetaNum+ only. Agent-filable.
+17. **Fixed 2026-12-31.** Core `tetr` was NaN for heights in (-1, 0).
+18. **Fixed 2026-12-31.** Core `layeradd` returned 0 for a negative count.
 19. **break_eternity.js issues worth filing by hand** (found by the compat differential test,
     [break-eternity-compat.md](break-eternity-compat.md)): in 2.2.2 `affordArithmeticSeries` is one
     short at exact cost boundaries (`(403, 100, 7, 14)` gives 1, answer 2) and returns -1 for 0
     resources with some owned; not reported (only #189, geometric, fixed in 2.2.1; no downstream
     fork corrects it). Cause: `pow` rounds 194.5² low (#173). Draft issue written 2026-12-17, not
     filed. 2.2.2's `slog` costs 0.1–0.26 ms per call at large heights.
-20. **Core `fact(x)` for negative x is `-fact(|x|)`** (`metanum.js` `P.fact`, since the 1.0 rewrite,
-    undocumented): `fact(-0.5)` is -0.886, where it is Γ(0.5) = 1.7725; `fact(-1)` is -1 (a pole).
-    `gamma(0)` is 1 (also a pole; `gamma(-1)` is NaN). Same in MetaNum+, which forwards. Agent-filable;
-    the smallest fix is `fact(x) = gamma(x + 1)` for negative x and NaN for `gamma(0)` (negative
-    non-integers would then be NaN, as `gamma` already is, unless the reflection formula is added).
+20. **Fixed 2026-12-31.** `fact(x)` for negative x was `-fact(|x|)`, and `gamma(0)` was 1.
 21. **break_eternity.js vs OmegaNum** (`scripts/diff-libs.js`, 2026-12-17, 2.2.2 and 0.8.0, both the
     latest code). Arithmetic, comparisons, `exp`, `cbrt`, `floor`/`ceil` and whole-height tetration
     agree. OmegaNum bugs, none reported (draft written, not filed): `0 · eee20 = eee20`;

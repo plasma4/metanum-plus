@@ -394,5 +394,28 @@ for (const options of [ordinal, beaf, braces, { notation: "arrow", layers: "ordi
   is("omega: every score checked", true, true);
 }
 
+// 12. One-level styles go up past every new level too: "10{ω×2}10" and "10{{2}}2" came after 10{ω×2}45.6 and 10{{1}}1e12
+{
+  const F = (o) => M.createFormatter(o), scorer = M.createBandScorer(), u = F({});
+  is("just past ω×2", F({ layers: "ordinal" }).format(scorer.fromScore(70.14)), "10{ω×2}6.932F8");
+  is("in an array", F({ notation: "beaf" }).format(scorer.fromScore(70.14)), "{10, 10, 6.932F8, 2}");
+  is("one more decimal", F({ layers: "ordinal", precision: 1 }).format(scorer.fromScore(61)).replace(/2\.\d+$/, "2.0x"), "10{ω+2}2.0x");
+  is("(1,152)|M151 reads as 10{{152}}10{{151}}10", M.createFormatter({ notation: "psicubed" }).parse("(1,152)|M151").lt(u.parse("10{{153}}3")), true);
+  const inner = u.parse("ε2(Aa39)"), symbols = F({ layers: "symbols" });
+  is("! of 10{39}10 has brackets, !Aa39 is 10{ω^39}10", symbols.format(inner), "!(2.000Aa39)");
+  is("and reads back", [symbols.parse("!(2.000Aa39)").eq(inner), M("!(Aa39)").eq(inner), symbols.parse("1/!(Aa39)").eq(inner.rec())].join(), "true,true,true");
+  is("4 decimals of ε2 keep the order", F({ precision: 6 }).format(u.parse("ε2(Aa1e10)")) < F({ precision: 6 }).format(u.parse("ε2(Aa1e25)")), true);
+  for (const options of [{ nesting: 1 }, { nesting: 1, precision: 0 }, { layers: "ordinal" }, { layers: "omega" }, { notation: "psicubed" }, { notation: "beaf", beafStyle: "braces" }]) {
+    const f = F(options), fell = [];
+    let last = -1;
+    for (let x = 60.02; x < 74; x += 0.0231) {
+      const text = f.format(scorer.fromScore(x)), back = scorer.score(f.parse(text));
+      if (!(back >= last - 1e-3)) fell.push(x.toFixed(2) + " " + text);
+      last = back;
+    }
+    is(JSON.stringify(options) + " never goes down, 60 to 74", fell.slice(0, 3).join(), "");
+  }
+}
+
 console.log("STYLES | checks=" + checks + " failed=" + failed);
 process.exit(failed ? 1 : 0);

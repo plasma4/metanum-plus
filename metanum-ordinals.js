@@ -64,7 +64,6 @@
 
   // Format a single MetaNum ordinal row [count, c1, c2, ..., ck] as CNF term
   function formatOrdinalRow(row, S) {
-    var count = row[0] || 1;
     var deg = row.length - 1; // index 1..deg are exponents of ω
     var terms = [];
     for (var p = deg; p >= 1; p--) {
@@ -79,9 +78,7 @@
         terms.push(c === 1 ? wp : wp + S.mul + c);
       }
     }
-    var ord = terms.length > 0 ? terms.join("+") : "1";
-    if (count > 1) return ord + S.mul + count;
-    return ord;
+    return terms.length > 0 ? terms.join("+") : "1";
   }
 
   function wrapTower(innerOrd, layer, S) {
@@ -136,7 +133,14 @@
       }
     } else if (core.array.length > 1) {
       var top = core.array[core.array.length - 1];
+      // f_α applied several times is one f_{α+1}: 10{ω+1}10 is f_{ω+1}(10) (it was "f_{ω·8}(10)")
+      if (top[0] > 1) {
+        argExpr = String(Math.min(top[0], 9007199254740989) + 2);
+        top = top.slice();
+        top[1] += 1;
+      }
       ordExpr = formatOrdinalRow(top, S);
+      if (hierarchy === "hh") ordExpr = S.pow(S.omega, ordExpr);
     } else {
       var r0 = core.array[0];
       var highest = r0.length - 1;
@@ -317,6 +321,8 @@
         } else {
           res = MetaNum.fromComponents(1, 1, argVal);
         }
+      } else if (fnSym === "H" && /^w\^\(?w(?![\^])/.test(ordRaw)) { // H_{ω^α} is f_α
+        return parseHierarchy((neg ? "-" : "") + "f_{" + ordRaw.replace(/^w\^/, "").replace(/^\((.*)\)$/, "$1") + "}(" + m[3] + ")");
       } else if (/^w\^\(w/.test(ordRaw) || /^w\^w/.test(ordRaw)) {
         // Tower of omegas -> layer >= 1
         var towerDepth = (ordRaw.match(/w\^/g) || []).length;

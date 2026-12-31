@@ -673,13 +673,17 @@ function levelIndex(rows, r0, finiteRows, digits) {
         if (B[i] < 10 || i === B.length - 1 && digits !== Infinity) continue
         let over = B[i] - 10
         for (let k = i - 1; k >= 0; k--) over += B[k] / Math.pow(10, i - k)
-        index = Math.pow(10, i + 1) + 0.01 * over / (over + 100)
+        index = Math.pow(10, i + 1) + JUST_PAST * over / (over + 100)
         for (let k = i + 1; k < from; k++) index += B[k] * Math.pow(10, k)
         return index
     }
     for (let i = 0; i < from; i++) index += B[i] * Math.pow(10, i)
     return index
 }
+
+// 10{ω·k+v}10 with a plain v past 10 is above 10{ω·(k+1)}10 and below 10{ω·(k+1)}v with v a tower. The part for it has
+// to stay under what that gets, 0.005 (it was 0.01: !Aa1e10 came out above !Aa1e25).
+const JUST_PAST = 1e-3
 
 // Where a value from 10{ω}10 up stands: { layer, index } with the value 10{α}10, α = ω^ω^…^(index read with
 // ω for 10) and `layer` ω's on top. Null below that. (For scores and other scales.)
@@ -691,7 +695,7 @@ function ordinalPosition(num) {
     if (num.layer === 0) return null
     // 10{n}10 for a whole n past 10 is still below 10{ω+1}10 (levelIndex() does the same one power up)
     let level = finiteLevel(num.array[0], finiteRows)
-    return { layer: num.layer, index: level <= 10 ? level : 10 + 0.01 * (level - 10) / (level + 90) }
+    return { layer: num.layer, index: level <= 10 ? level : 10 + JUST_PAST * (level - 10) / (level + 90) }
 }
 
 // The value as 10{level}x with one level for all of it: 10{ω·3}10{ω·2+9}6 is 10{ω·3+1}2.99. Null below 10{ω}10 and past ω^ω.
@@ -1065,8 +1069,8 @@ function omegaText(num, precision, small) {
     if (at.index >= 11) {
         if (typeof FORMAT_OPTIONS.layerStyle === "function") return FORMAT_OPTIONS.layerStyle(num, digits)
         // Just past a whole level the engine's fractions run a little behind: take the level that reads back as this value
-        let build = (MetaNum.Core || MetaNum)._atLevel, low = at.index, high = low + 0.05
-        if (build && low < 100 && low % 1 < 0.05 && build(low, 0).lt(num) && build(high, 0).gt(num)) {
+        let build = (MetaNum.Core || MetaNum)._atLevel, low = at.index, high = low + 0.2
+        if (build && low < 100 && low % 1 < 0.2 && build(low, 0).lt(num) && build(high, 0).gt(num)) {
             for (let i = 0; i < 12; i++) { let middle = (low + high) / 2; if (build(middle, 0).lte(num)) low = middle; else high = middle }
             at.index = low
         }
@@ -1077,6 +1081,8 @@ function omegaText(num, precision, small) {
     }
     // 1.05Ab2 and 1.1ω1 are just past 10{ω}10, and 1Ab2 or 1ω1 would be 10{ω}10 itself: two digits there at least
     let few = beta === (name === "ω" ? 1 : 2), significant = FORMAT_OPTIONS.significantDigits | 0
+    if (few && name === "ω" && alpha < 1.2 && !significant) digits = Math.max(digits, 3) // 1.1ω1 is 10{ω}10, less than Ab1e9
+    if (few && name === "Ab" && alpha > 1.00005 && !significant) while (digits < 4 && alpha - 1 < 0.5 * Math.pow(10, -digits)) digits++ // and 1.0Ab2 is less than Aa1e15
     let text = few && (digits < 1 || significant === 1) ? roundDecimals(alpha, 1, roundingMode(), significant && 2, roundingNoise) : regularFormat(alpha, digits)
     if (Number(text) < 10) return text + name + beta
     if (name === "ω" && beta === 9) return regularFormat(1, FORMAT_OPTIONS.epsilonDecimalPlaces | 0) + "ε2"

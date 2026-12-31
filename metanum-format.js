@@ -40,9 +40,9 @@
   }
   function letterEngine() {
     if (Letter) return Letter;
-    /* global format, FORMAT_OPTIONS, ordinalPosition, leadingLevel, roundDecimals */
+    /* global format, FORMAT_OPTIONS, ordinalPosition, leadingLevel, roundDecimals, symbolName */
     if (typeof format === "function" && typeof FORMAT_OPTIONS !== "undefined") {
-      Letter = { format: format, FORMAT_OPTIONS: FORMAT_OPTIONS, ordinalPosition: ordinalPosition, leadingLevel: leadingLevel, roundDecimals: roundDecimals };
+      Letter = { format: format, FORMAT_OPTIONS: FORMAT_OPTIONS, ordinalPosition: ordinalPosition, leadingLevel: leadingLevel, roundDecimals: roundDecimals, symbolName: symbolName };
     }
     return Letter;
   }
@@ -334,7 +334,9 @@
       var one = oneLevel ? oneLetter(core) : towerText(core);
       if (one !== null) return one;
       var text = engineText(core);
-      if (!withMantissa) return text;
+      // "!Aa39" is 10{ω^39}10 for a reader, and "!2.000Aa39" the same. This is ! of 10{39}10.
+      if (layers === "symbols" && core.layer > 0 && core.array.length > 1) text = text.replace(/^([^\dA-Za-z(]+)((?:2(?:\.0*)?)?Aa\d[\d,]*)$/, "$1($2)");
+      if (!withMantissa || /\)$/.test(text)) return text;
       // Rewrite the αΓβ at the end from its argument x = β + log α, read off 12 decimals
       var TAIL = /(\d[\d.,]*)([A-Z][a-z]*|[εω])(-?)(\d[\d,]*)$/, tail = TAIL.exec(text);
       if (tail === null || withMantissa(tail[2])) return text;
@@ -439,7 +441,7 @@
     function tailText(letter, x, minus) {
       var region = regionOf(letter), rule = region === "scientific" ? gradual : region === "epsilon" ? gradualEpsilon : gradualLetters;
       var decimals = region === "scientific" ? sciDecimals : region === "letters" ? letterDecimals : region === "names" ? nameDecimals : epsilonDecimals;
-      if (letter === "ω" && x < 2) decimals = Math.max(2, decimals + 1); // below ω^2, as in the engine
+      if (letter === "ω" && x < 2) decimals = Math.max(x < 1.1 ? 4 : 2, decimals + 1); // below ω^2, as in the engine
       if (/^[G-N]$/.test(letter) && x > 2 && x < 3) decimals = Math.max(1, decimals); // 1.1H2 comes after 1G7,000 and is more than 1H2
       if (letter === "Ab" && x < 3 && (layers === "omega" || layers === "braces")) decimals = Math.max(2, decimals);
       var places = function (n) { return rule ? rule(String(Math.floor(n)).length, decimals, region) : decimals; };
@@ -454,6 +456,8 @@
       }
       var whole = Math.floor(x), limit = letter.length > 1 && letter.slice(-1) === "a", f = x - whole;
       var alpha = trimFixed(limit ? 2 * Math.pow(5, f) : Math.pow(10, f), places(whole), whole);
+      // Just past 10{ω}10^9, 1Ab2 would be 10{ω}10
+      if (letter === "Ab" && whole < 10 && Number(alpha) === 1) for (var d = places(whole) + 1; d <= 4 && Number(alpha) === 1; d++) if (Math.pow(10, f) - 1 >= 0.5 * Math.pow(10, -d)) alpha = trimFixed(Math.pow(10, f), d);
       if (Number(alpha) >= 10) {
         whole++;
         if (whole >= 1e9) return letter + countBehind(whole);
@@ -745,6 +749,29 @@
       return out;
     }
 
+    // One level, just past the next one: 10{ω+9}10^10 is already 10{ω+10}2.00005, and "10{ω+10}2.000" is 10{ω+9}10, less than the text
+    // before it. More decimals where up to 4 show it, else what 10{ω+9} is applied to: 10{ω+9}1.812F3. Null elsewhere.
+    function justPast(core, arrays) {
+      var rows = core.array, top = rows[rows.length - 1], eng = letterEngine();
+      if (!oneLevel || core.layer > 0 || top.length !== 3 || top[0] !== 1 || !eng || !eng.leadingLevel) return null;
+      var rest = rows.slice(0, -1), at = eng.leadingLevel(core), below = top.slice(1);
+      if (at === null || rest.length === 1 && rest[0].length === 1 && rest[0][0] < 1e9) return null;
+      var up = at.level[0] === below[0] + 1 && at.level[1] === below[1], f = up ? at.x - 2 : at.x === 10 ? 0 : 1;
+      if (f >= 1 || f < 0 || f > 0 && Number(argument(2 + f, nameDecimals)) > 2) return null;
+      var write = function (level, b) {
+        if (!arrays) return "10{ω" + (level[1] > 1 ? times + level[1] : "") + (level[0] ? "+" + level[0] : "") + "}" + b;
+        if (beafStyle === "braces" && level[1] < 4) return level[0] ? beafText(level, b) : "10" + "{".repeat(level[1]) + b + "}".repeat(level[1]) + "10";
+        return b.indexOf("{") >= 0 ? null : level[0] ? "{10, " + inArray(b) + ", " + level[0] + ", " + (level[1] + 1) + "}" : "{10, 10, " + inArray(b) + ", " + level[1] + "}";
+      };
+      for (var d = nameDecimals + 1; d <= 4; d++) {
+        var more = trimFixed(2 + f, d);
+        if (Number(more) > 2) return write([below[0] + 1, below[1]], more);
+      }
+      var two = write(below, innerText(rest));
+      for (; two === null && d <= 9; d++) if (Number(trimFixed(2 + f, d)) > 2) return write([below[0] + 1, below[1]], trimFixed(2 + f, d)); // no array in an array
+      return two;
+    }
+
     // layers: "ordinal". ω·a+b with its argument up to ω², "10{ω·2+3}4.500"; from there one number rises through
     // 10{ω^2·1.000}10, 10{ω^(ω·3.250)}10 and 10{ω^ω^(ω^2·1.500)}10, digits read with ω as 10, to 2.000ε4.
     function ordinalFormat(core) {
@@ -752,6 +779,8 @@
       if (at === null || at.layer === 0 && at.index < 100) {
         var levels = levelsOf(core, 2);
         if (levels === null) return letterFormat(core);
+        var past = levels.front.length ? null : justPast(core, false);
+        if (past !== null) return past;
         var name = function (c) { return "10{" + (c.length === 1 ? c[0] : "ω" + (c[1] > 1 ? times + c[1] : "") + (c[0] ? "+" + c[0] : "")) + "}"; };
         return levels.front.map(name).join("") + (levels.level ? name(levels.level) + grouped(levelArgument(core, levels.front, levels.level, levels.x)) : countInside(levels.inner));
       }
@@ -797,6 +826,8 @@
     function beafFormat(core) {
       var levels = levelsOf(core, 10);
       if (levels === null) return null;
+      var past = levels.front.length ? null : justPast(core, true);
+      if (past !== null) return past;
       // Past 10{{{{v}}}}10 a level has no form with braces: {10, 10, v, 5}, and then the rest is in arrays too
       insideArray = levels.front.some(function (c) { return c.length > 2 || c[1] > (c[0] === 0 ? 4 : 3); });
       try { return beafLevels(levels, core); } finally { insideArray = false; }
@@ -976,7 +1007,7 @@
       if (s.a < 2 && s.b >= 1e9) return psiHead(s.a + 1, 0) + countBehind(s.b);
       var full = s.u <= 10 + 1e-9; // (1,4)|10 is M4
       if (full && s.a < 2) return level < 1e9 ? psiTail(s.a ? "M" : "J", nearWhole(level)) : (s.a ? "M" : "J") + countBehind(level);
-      if (full && level < 10 && s.a < 10) return "N" + trimFixed(s.a + level / 10, nameDecimals + 1);
+      if (full && level < 10 && s.a < 10) return "N" + trimFixed(s.a + level / 10, Math.max(2, nameDecimals + 1));
       return psiHead(s.a, s.b) + heightText(nearWhole(s.u), nameDecimals);
     }
     // The function of level ω·a + b: a letter, "7|" or "(1,3)|"
@@ -1192,8 +1223,12 @@
     // "Ab8(4.227B)", "Ac3(Ab2(50))", "1/ε2(10{{3}}4.345)", with nested: true or without. Null for other text
     function readNested(text, parseOpts) {
       var m, depth = 0, i, Core = MetaNum.Core;
-      if (!/(?:[a-z]|ε)\d[\d,]*\(.+\)/.test(text)) return null;
-      var parts = MetaNum.Parse.splitReciprocal(text), body = parts.body.replace(/^[eE]-/, "");
+      if (!/(?:[a-z]|ε)\d[\d,]*\(.+\)|[^\dA-Za-z\s().,^/{}+|-]\(/.test(text)) return null;
+      var parts = MetaNum.Parse.splitReciprocal(text), under = /^[eE]-/.test(parts.body), body = parts.body.replace(/^[eE]-/, "").replace(/^([^\dA-Za-z\s().,^/{}+|-])(?=\()/, function (all, symbol) { // !(Aa39) is ε2(Aa39)
+        var symbols = letterEngine() && letterEngine().symbolName, n = 1;
+        while (symbols && symbols(n) && symbols(n) !== symbol) n++;
+        return symbols && symbols(n) ? "ε" + (n + 1) : all;
+      });
       m = /^(?:(?:ε|eps)(\d[\d,]*)|([A-Z][a-z]+)(\d[\d,]*))\((.+)\)$/.exec(body);
       if (!m) return null;
       for (i = 0; i < m[4].length; i++) if (m[4][i] === "(") depth++; else if (m[4][i] === ")" && --depth < 0) return null;
@@ -1225,7 +1260,7 @@
           }
         }
       }
-      if (parts.reciprocal !== (body !== parts.body)) value = value.rec();
+      if (parts.reciprocal !== under) value = value.rec();
       return parts.negative ? value.neg() : value;
     }
 

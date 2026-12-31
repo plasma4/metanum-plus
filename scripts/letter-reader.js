@@ -38,6 +38,7 @@ const lt=(a,b,tol=2e-3)=>{if(typeof a==="number"&&typeof b==="number")return a<b
 
 const num = (x) => Number(x.replace(/,/g, ""));
 function read(text) {
+  text = text.replace(/^(-?(?:1\/|E-)?[^\dA-Za-z(]+)\(([^()]+)\)$/, "$1$2"); // !(2.000Aa39): the brackets only say what ! goes with
   text = text.replace(/(^|\d)(e+)(?=\d)/g, (all, before, es) => before + es.toUpperCase()); // MetaNum+ writes 1.500e50
   // αεβ is a tower of β ω's topped by α: ω^α (10 read as ω) under β - 1 layers; "ε2.000E9" has no α
   let e = /^([\d.,]+)?ε([\d.,]+)(?:E([\d,]+))?$/.exec(text);

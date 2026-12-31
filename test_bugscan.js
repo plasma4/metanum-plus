@@ -265,5 +265,9 @@ console.log("=== 2026-12-30 comprehensive scan fixes ===");
   near("P10: compat (0.5).layeradd(-1.5,10)", new D(0.5).layeradd(-1.5, 10).toNumber(), -1.08896, 1e-3);
 }
 
+check("formatHierarchy: f applied 9 times is the next level", M.formatHierarchy(m(10).expande(10)), "f_{ω+1}(10)");
+check("formatHierarchy: Hardy has ω^", M.formatHierarchy(m(10).expande(10), { hierarchy: "hh" }), "H_{ω^(ω+1)}(10)");
+for (const h of ["fgh", "hh"]) for (const style of ["unicode", "ascii", "latex"]) check("reads back " + h + " " + style, M.parseHierarchy(M.formatHierarchy(m(10).expande(10), { hierarchy: h, style })).eq(m(10).expande(10)), true);
+check("iteratedlog of a negative count", m(2).iteratedlog(10, -2).eq("1e100"), true);
 console.log("GATE | bugscan passed=" + passed + " failed=" + failed);
 process.exit(failed ? 1 : 0);

@@ -7203,6 +7203,32 @@ console.log("\n=== G10.108: root() of negative base with reciprocal-integer degr
 }
 
 // ───────────────────────────────────────────────────────────────────────────
+// G10.110 heights below 0, poles of gamma, truncated rows, levels past ω+100
+// ──────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.110: heights below 0, gamma's poles, truncated rows, levels past w+100 ===");
+(function () {
+  var close = function (name, got, want) { checkBool("G10.110 " + name + " (" + got.toString() + ")", Math.abs(got.toNumber() - want) <= 1e-12 * Math.max(1, Math.abs(want)), true); };
+  close("10^^-0.5 = 0.5", MetaNum(10).tetr(-0.5), 0.5);                                   // was NaN
+  close("10^^-1.5 = log10(0.5)", MetaNum(10).tetr(-1.5), Math.log10(0.5));
+  close("0.1.layeradd(0.4) = 0.5", MetaNum(0.1).layeradd(0.4), 0.5);                       // was NaN
+  close("ee20.layeradd(-2) = 20", MetaNum("ee20").layeradd(-2), 20);                      // was 0
+  close("2.iteratedlog(10, -1) = 100", MetaNum(2).iteratedlog(10, -1), 100);              // was Infinity
+  close("(-0.5)! = sqrt(pi)", MetaNum(-0.5).fact(), Math.sqrt(Math.PI));                  // was -0.886
+  close("gamma(-0.5) = -2 sqrt(pi)", MetaNum(-0.5).gamma(), -2 * Math.sqrt(Math.PI));     // was NaN
+  close("gamma(-2.5)", MetaNum(-2.5).gamma(), -8 / 15 * Math.sqrt(Math.PI));
+  [MetaNum(-1).fact(), MetaNum(-7).fact(), MetaNum(0).gamma(), MetaNum(-3).gamma()].forEach(function (v, i) { checkBool("G10.110 pole " + i + " is NaN", v.isNaN(), true); });
+  checkBool("G10.110 powers of 1.4 never reach 10", MetaNum(10).slog(1.4).isNaN() && MetaNum(100).slog(1.2).isNaN(), true); // was 103.4
+  close("slog_1.4 below the limit", MetaNum(1.4).tetr(5).slog(1.4), 5);
+  checkBool("G10.110 1/1 is 1", MetaNum(1).rec().toString(), "1");                        // was "1E-0"
+  close("toNumber() of 1e-310", MetaNum("1e-310").toNumber().constructor === Number ? MetaNum(MetaNum("1e-310").toNumber() * 1e300 * 1e10) : MetaNum(0), 1); // was 0
+  checkBool("G10.110 AaAa50 = Aa^2 50", MetaNum("AaAa50").eq("Aa^2 50") && MetaNum("AaAaAa50").eq("Aa^3 50"), true);        // lowest row was one short
+  [99, 101, 152, 5000].forEach(function (k) {                                             // from 101 on it was 10{w*2}
+    var y = MetaNum._hyperopFromOrdinal(MetaNum(10), MetaNum(3), [k, 1]), twice = MetaNum._hyperopFromOrdinal(MetaNum(10), y, [k, 1]);
+    checkBool("G10.110 10{w+" + k + "}10{w+" + k + "}3 stays under 10{w+" + (k + 1) + "}3", twice.gt(y) && twice.lt(MetaNum._hyperopFromOrdinal(MetaNum(10), MetaNum(3), [k + 1, 1])), true);
+  });
+})();
+
+// ──────────────────────────────────────────────────────────────────────────
 // G10.62 iteratedlog past the simple range, and iteratedlog(base, times)
 // ───────────────────────────────────────────────────────────────────────────
 console.log("\n=== G10.101: hardy(NaN) returns NaN ===");
