@@ -153,7 +153,7 @@
     var gradualPlain = gradual && !(cfg.gradualDecimals && cfg.gradualDecimals.plain === false) ? gradual : null;
     var gradualEpsilon = gradual && !(cfg.gradualDecimals && cfg.gradualDecimals.epsilon === false) ? gradual : null;
     // The same rule for the letters: 3.162F9,999 and then 3.16F10,000
-    var gradualLetters = gradual && cfg.gradualDecimals && cfg.gradualDecimals.letters === true ? gradual : null;
+    var gradualLetters = gradual && !(cfg.gradualDecimals && cfg.gradualDecimals.letters === false) ? gradual : null;
     // Which kinds of number keep a mantissa: "3.162F5" with one, "F5.500" without
     var withMantissa = mantissaRule(cfg.mantissa);
     smallCutoff = plainDecimals >= 1 ? Math.pow(10, -plainDecimals) : 1e-3;
@@ -181,6 +181,13 @@
     function mantissaPlaces(prec, exp) {
       return gradual ? gradual(String(Math.abs(exp)).length, prec) : prec;
     }
+    // The argument x of a letter, an arrow or a tower: 1,234.568, 12,345.68, 1,234,568
+    function argument(x, decimals, kind) {
+      var rule = kind === "scientific" ? gradual : gradualLetters;
+      if (!rule || !(x >= 1000)) return trimFixed(x, decimals);
+      var text = trimFixed(x, rule(String(Math.floor(x)).length, decimals, kind || "letters")), shown = Number(text);
+      return Math.floor(shown) > Math.floor(x) ? trimFixed(shown, rule(String(Math.floor(shown)).length, decimals, kind || "letters")) : text;
+    }
     // "12345.678" as "12,345.678". (Not in BEAF arrays, where a comma ends the entry.)
     function grouped(text) {
       text = String(text);
@@ -206,16 +213,17 @@
       letterOpts.gradualDecimals = gradual || function (digits, decimals) { return decimals; };
       letterOpts.gradualPlain = gradualPlain !== null;
       letterOpts.gradualEpsilon = gradualEpsilon !== null;
+      letterOpts.gradualLetters = gradualLetters !== null;
     }
     if (cfg.letter && typeof cfg.letter === "object") {
       for (var lk in cfg.letter) if (Object.prototype.hasOwnProperty.call(cfg.letter, lk)) letterOpts[lk] = cfg.letter[lk];
     }
     function letterFormat(core) {
       var text = engineText(core);
-      if (!withMantissa && !gradualLetters) return text;
+      if (!withMantissa) return text;
       // Rewrite the αΓβ at the end from its argument x = β + log α, read off 12 decimals
       var TAIL = /(\d[\d.,]*)([A-Z][a-z]*|ε)(-?)(\d[\d,]*)$/, tail = TAIL.exec(text);
-      if (tail === null || !(gradualLetters && (regionOf(tail[2]) === "letters" || regionOf(tail[2]) === "names")) && !(withMantissa && !withMantissa(tail[2]))) return text;
+      if (tail === null || withMantissa(tail[2])) return text;
       var before = letterOpts, way = direction, exact;
       letterOpts = Object.assign({}, letterOpts, EXACT_DIGITS);
       direction = "round";
@@ -331,8 +339,8 @@
 
     function formatELevel(eVal) {
       if (notation === "beaf") {
-        if (eVal < 0) return inverse("{10, " + turned(function () { return trimFixed(-eVal, sciDecimals); }) + "}");
-        return "{10, " + trimFixed(eVal, sciDecimals) + "}";
+        if (eVal < 0) return inverse("{10, " + turned(function () { return argument(-eVal, sciDecimals, "scientific"); }) + "}");
+        return "{10, " + argument(eVal, sciDecimals, "scientific") + "}";
       }
       if (withMantissa && Math.abs(eVal) < 1e9 && (eVal < 0 || notation !== "hypere" && notation !== "arrow") && !withMantissa("e")) {
         var named = eVal < 0 ? null : formatSuffix(eVal, null);
@@ -353,8 +361,8 @@
       }
       var suffixed = formatSuffix(eVal, null);
       if (suffixed !== null) return suffixed;
-      if (notation === "hypere") return "E" + grouped(trimFixed(eVal, sciDecimals));
-      if (notation === "arrow") return "10{1}" + grouped(trimFixed(eVal, sciDecimals));
+      if (notation === "hypere") return "E" + grouped(argument(eVal, sciDecimals, "scientific"));
+      if (notation === "arrow") return "10{1}" + grouped(argument(eVal, sciDecimals, "scientific"));
       if (eVal < 1e9) {
         var eFloor = Math.floor(eVal);
         var r = roundMantissa(Math.pow(10, eVal - eFloor), eFloor, sciDecimals);
@@ -374,21 +382,21 @@
       var towerH = eLayer + magSlog0;
       if (notation === "hypere") {
         // E a#b is E applied b times to a, so E1#h = 10^^h (E10#h is 10^^(h+1)).
-        if (eLayer <= 3) return "E" + grouped(trimFixed(mag, letterDecimals)) + "#" + eLayer;
-        return "E1#" + grouped(trimFixed(towerH, letterDecimals));
+        if (eLayer <= 3) return "E" + grouped(argument(mag, letterDecimals)) + "#" + eLayer;
+        return "E1#" + grouped(argument(towerH, letterDecimals));
       }
       if (notation === "beaf") {
         return beafText([2], heightText(towerH));
       }
       if (notation === "arrow") {
-        return "10{2}" + grouped(trimFixed(towerH, letterDecimals));
+        return "10{2}" + grouped(argument(towerH, letterDecimals));
       }
       // From 10^9 on an exponent is written by its own exponent, as after one "e"
       while (mag >= 1e9) { mag = Math.log10(mag); eLayer++; }
       if (eLayer < eChainCutoff) {
         // e.g. eLayer=2 -> "ee500", eLayer=3 -> "eee500"
         var prefix = psiVariant === "rle" ? formatRepeat("e", eLayer) : "e".repeat(eLayer);
-        return prefix + grouped(trimFixed(mag, letterDecimals));
+        return prefix + grouped(argument(mag, letterDecimals));
       }
       // Tetration / F-level: height = eLayer + slog10(mag)
       var magSlog = 0;
@@ -399,10 +407,10 @@
       }
       var height = eLayer + magSlog;
       if (psiVariant === "lazy") {
-        return "F" + grouped(trimFixed(height, letterDecimals));
+        return "F" + grouped(argument(height, letterDecimals));
       }
       if (psiVariant === "rle") {
-        return formatRepeat("e", eLayer) + grouped(trimFixed(mag, letterDecimals));
+        return formatRepeat("e", eLayer) + grouped(argument(mag, letterDecimals));
       }
       if (height >= 1e9) return "F" + formatPlain(height);
       // 'prefixed': mantissa * F(intHeight) where mantissa = 10^frac, or F(height) with mantissa: false
@@ -420,7 +428,7 @@
       return CoreMetaNum._arrowCoordinate(core);
     }
     function heightText(h, decimals) {
-      return Number.isInteger(h) ? String(h) : trimFixed(h, decimals === undefined ? letterDecimals : decimals);
+      return Number.isInteger(h) ? String(h) : argument(h, decimals === undefined ? letterDecimals : decimals);
     }
 
     // ── Levels from ω up ──────────────────────────────────────────────────
@@ -583,7 +591,7 @@
             tokens.push(formatRepeat(sym, cnt));
           }
         }
-        var arg = grouped(trimFixed(r0[0], letterDecimals));
+        var arg = grouped(argument(r0[0], letterDecimals));
         // "Fee2.500" is the name Fee at 2.5, so an e right behind a letter is written E, as in the other styles
         return tokens.join("").replace(/([A-Z])(e+)$/, function (all, letter, es) { return arg.indexOf(".") < 0 ? all : letter + es.toUpperCase(); }) + arg;
       }
@@ -592,7 +600,7 @@
         // "3.162G7" -> "G7.500": fold the mantissa into the argument
         var bm = /^(\d+(?:\.\d+)?)([E-Z])(\d+)$/.exec(text.replace(/,/g, ""));
         if (bm && Number(bm[1]) >= 1 && Number(bm[1]) < 10) {
-          return bm[2] + grouped(trimFixed(Number(bm[3]) + Math.log10(Number(bm[1])), letterDecimals));
+          return bm[2] + grouped(argument(Number(bm[3]) + Math.log10(Number(bm[1])), letterDecimals));
         }
       }
       return text;
@@ -913,7 +921,7 @@
   var legacyFormat = MetaNum.prototype.format, engineOptions = letterEngine() && letterEngine().FORMAT_OPTIONS;
   if (engineOptions && engineOptions.exponentLetter === undefined) { // what x.format() does differently from base MetaNum
     engineOptions.exponentLetter = "e";
-    engineOptions.gradualPlain = engineOptions.gradualEpsilon = true;
+    engineOptions.gradualPlain = engineOptions.gradualEpsilon = engineOptions.gradualLetters = true;
     engineOptions.epsilonDecimalPlaces = 3; // (the sixth decimal is already noise: 1.499997ε12,345)
   }
   MetaNum.prototype.format = function (arg, small) {

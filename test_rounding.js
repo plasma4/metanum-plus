@@ -63,7 +63,7 @@ is("1 in 3, floor", have.format(M("F9").rec()), "1/1.00F9");
 // 6b. gradualDecimals: one decimal fewer per digit of the exponent past the fourth
 {
   const big = ["1.4e1000", "1.6e1000", "9.9996e9999", "1.56789e12345", "1.56789e-12345", "1.56789e123456", "1.56789e1234567"].map((t) => M(t));
-  is("gradual, x.format()", big.map((x) => x.format()).join(" "), "1.400e1,000 1.600e1,000 1.00e10,000 1.57e12,345 1.57e-12,345 1.6e123,456 1e1,234,567");
+  is("gradual, x.format()", big.map((x) => x.format()).join(" "), "1.400e1,000 1.600e1,000 1.00e10,000 1.57e12,345 1.57e-12,345 1.6e123,456 2e1,234,567");
   is("gradual, createFormatter", big.map((x) => M.createFormatter().format(x)).join(" "), "1.400e1,000 1.600e1,000 1.00e10,000 1.57e12,345 1.57e-12,345 1.6e123,456 2e1,234,567");
   is("gradual, floor", big.map((x) => M.createFormatter({ rounding: "floor" }).format(x)).join(" "), "1.400e1,000 1.600e1,000 9.999e9,999 1.56e12,345 1.56e-12,345 1.5e123,456 1e1,234,567");
   const all = M.createFormatter({ gradualDecimals: false });

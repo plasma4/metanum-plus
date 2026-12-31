@@ -10,13 +10,21 @@ const text = (value, options) => M.createFormatter(options).format(M(value));
 // 1. Commas
 is("exponent", text("1.5e12345"), "1.50e12,345");
 is("small", text("1.5e-12345"), "1.50e-12,345");
-is("tower", text("ee12345.5"), "ee12,345.500");
-is("F", text("F12345.5"), "3.162F12,345");
-is("G", text("G12345.5"), "3.162G12,345");
-is("lazy", text("F12345.5", { psiVariant: "lazy" }), "F12,345.500");
-is("Hyper-E", text("F12345.5", { notation: "hypere" }), "E1#12,345.500");
-is("arrow", text("F12345.5", { notation: "arrow" }), "10{2}12,345.500");
-is("BEAF keeps its commas for entries", text("F12345.5", { notation: "beaf" }), "{10, 12345.500, 2}");
+const every = { gradualDecimals: { letters: false } }; // all decimals, and then the default
+is("tower", text("ee12345.5", every), "ee12,345.500");
+is("F", text("F12345.5", every), "3.162F12,345");
+is("G", text("G12345.5", every), "3.162G12,345");
+is("lazy", text("F12345.5", { ...every, psiVariant: "lazy" }), "F12,345.500");
+is("Hyper-E", text("F12345.5", { ...every, notation: "hypere" }), "E1#12,345.500");
+is("arrow", text("F12345.5", { ...every, notation: "arrow" }), "10{2}12,345.500");
+is("BEAF keeps its commas for entries", text("F12345.5", { ...every, notation: "beaf" }), "{10, 12345.500, 2}");
+is("gradual tower", text("ee12345.5"), "ee12,345.50");
+is("gradual F", text("F12345.5"), "3.16F12,345");
+is("gradual G", text("G12345.5"), "3.16G12,345");
+is("gradual lazy", text("F12345.5", { psiVariant: "lazy" }), "F12,345.50");
+is("gradual Hyper-E", text("F12345.5", { notation: "hypere" }), "E1#12,345.50");
+is("gradual arrow", text("F12345.5", { notation: "arrow" }), "10{2}12,345.50");
+is("gradual BEAF keeps its commas for entries", text("F12345.5", { notation: "beaf" }), "{10, 12345.50, 2}");
 is("plain", text(1234567, { suffixCutoff: 1e9 }), "1,234,567");
 ["1.5e12345", "F12345.5", "2.000Aa12345", "1.5e-12345"].forEach((v) => is("no commas " + v, /,/.test(text(v, { useCommas: false })), false));
 ["1.5e12,345", "F12,345.500", "E1#12,345.500", "10{2}12,345.500", "ee12,345.500", "1,234.5", "10{12,345}10"].forEach((t) => {
@@ -51,7 +59,8 @@ is("no mantissa", each({ mantissa: false }), "e50.176 e-49.824 ee1,234.500 F6.09
 is("mantissa: names off", each({ mantissa: { names: false } }), "1.500e50 1.500e-50 ee1,234.500 1.235F6 Aa275.423 Ab6.306 !K7.248 3.000ε12".replace("!K7.248", "!1.769K7"));
 is("mantissa: function", each({ mantissa: (letter) => letter !== "Ab" }), "1.500e50 1.500e-50 ee1,234.500 1.235F6 3.950Aa275 Ab6.306 !1.769K7 3.000ε12");
 is("letter notation", text("1.5e50", { notation: "letter", mantissa: false }) + " " + text("1.5e12345", { notation: "letter", mantissa: false }), "e50.176 e12,345.18");
-is("floor of a long argument", text("5F1234567", { mantissa: false, precision: 2, rounding: "floor" }), "F1,234,567.69");
+is("floor of a long argument", text("5F1234567", { mantissa: false, precision: 2, rounding: "floor", ...every }), "F1,234,567.69");
+is("floor of a long argument, gradual", text("5F1234567", { mantissa: false, precision: 2, rounding: "floor" }), "F1,234,567");
 is("floor of a negative", text(M("1.2345F6").neg(), { mantissa: false, precision: 2, rounding: "floor" }), "-F6.10");
 is("gradual letters", ["F12345.5", "F1234567.5"].map((v) => text(v, { gradualDecimals: { letters: true } }) + " " + text(v, { mantissa: false, gradualDecimals: { letters: true } })).join(" "), "3.16F12,345 F12,345.50 3F1,234,567 F1,234,568");
 is("one more digit", text("9.9996e9999", { mantissa: false }), "e10,000.00");
@@ -170,6 +179,19 @@ is("plain, own rule", line([1234.5678, 12345.678], Object.assign({ gradualDecima
 const eps = ["1.5ε12", "1.2345ε9999", "1.2345ε12345", "1.2345ε123456", "1.2345ε1000000", "1ε1000000000"];
 is("epsilon", line(eps, {}), "1.500ε12 1.234ε9,999 1.23ε12,345 1.2ε123,456 1ε1,000,000 ε1.000e9");
 is("epsilon, x.format()", line(eps), line(eps, {}));
+const counts = ["2.919F9999", "2.9149F12345", "9.99F999999", "2.919F277332010", "9.99Aa9999999", "AaAa3.469Aa188961260", "9.7e1234567", "1/9.7e1234567"].map((v) => M.parseNotation(v));
+const longText = "2.919F9,999 2.91F12,345 1F1,000,000 3F277,332,010 2Aa10,000,000 AaAa3Aa188,961,260 1e1,234,568 1e-1,234,568";
+is("letters", line(counts, {}), longText);
+is("letters, x.format()", line(counts), longText);
+is("letters: false", line(counts.slice(1, 4), { gradualDecimals: { letters: false } }), "2.915F12,345 9.990F999,999 2.919F277,332,010");
+is("letters, no mantissa", line(counts.slice(0, 4), { mantissa: false }), "F9,999.465 F12,345.46 F1,000,000 F277,332,010");
+is("letters, Hyper-E and arrows", line(counts.slice(1, 2), { notation: "hypere" }) + " " + line(counts.slice(1, 2), { notation: "arrow" }), "E1#12,345.46 10{2}12,345.46");
+is("letters, own rule", text(counts[1], { gradualDecimals: (digits, decimals, kind) => (kind === "letters" ? 1 : decimals) }), "2.9F12,345");
+for (let score = 8; score < 100; score += 0.13) { // the two defaults without suffixes agree, but for plain numbers, which x.format() cuts
+  const v = bands.fromScore(score);
+  if (score > 10) is("x.format() and letters at " + score.toFixed(2), v.format(), text(v, { notation: "letter" }));
+  is("length at " + score.toFixed(2), v.format().length <= 26, true);
+}
 is("epsilon: false", line(eps.slice(2, 4), { gradualDecimals: { epsilon: false } }), "1.234ε12,345 1.234ε123,456");
 { let last = 0; for (let v = 990; v < 2e6; v = v * 1.00037 + 0.0137) { const n = Number(M(v).format().replace(/,/g, "")); checks++; if (n < last && failed++ < 15) console.log("FAIL | goes down at " + v); last = n; } }
 is("the name Ee keeps its E", M("1/EeEe1.366Eb3").format(), "E-EeEe1.366Eb3");

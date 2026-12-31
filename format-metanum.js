@@ -40,6 +40,7 @@ const FORMAT_OPTIONS = {
   gradualDecimals: true,        //true, false, or a function (digits of β, sciDecimalPlaces) => decimals of α
   gradualPlain: false,          //true/false: 1,234.57, 12,345.7, 123,457 instead of no decimals from 10^decimalThreshold on (MetaNum+: true)
   gradualEpsilon: false,        //true/false: gradualDecimals in front of ε as well (MetaNum+: true)
+  gradualLetters: false,        //true/false: gradualDecimals in front of F and later letters as well (MetaNum+: true)
   singleLetterDigits: 3,        //0~9
   repeatLetterThreshold: 3,     //2~9
   multiLetterDigits: 3,         //0~9
@@ -105,13 +106,13 @@ function flipped(write) {
     try { return write() } finally { roundingFlipped = !roundingFlipped }
 }
 
-function regularFormat(num, precision) {
+function regularFormat(num, precision, plain) {
     if (num === null || num === undefined) return "NaN"
     let n = typeof num === 'number' ? num : (num.toNumber ? num.toNumber() : Number(num))
     if (isNaN(n) || !isFinite(n)) return "NaN"
     let mode = roundingMode()
     if (n < 0.001 && mode === "round") return (0).toFixed(precision)
-    if (precision === 0 && FORMAT_OPTIONS.rounding === "default") mode = "floor"
+    if (precision === 0 && FORMAT_OPTIONS.rounding === "default" && (plain || !FORMAT_OPTIONS.gradualLetters)) mode = "floor"   // (a mantissa is always rounded with gradualLetters)
     let fmt = roundDecimals(n, precision, mode, precision > 0 ? FORMAT_OPTIONS.significantDigits : 0, roundingNoise)
     // Add commas to integer part if useCommas is enabled
     if (FORMAT_OPTIONS.useCommas) {
@@ -130,15 +131,15 @@ function plainText(n, more) {
         for (let digits = size; digits > first && digits <= FORMAT_OPTIONS.sciThreshold; digits++) {
             let places = gradualPlaces(digits, FORMAT_OPTIONS.decimalPlaces | 0, first, "plain")
             if (places <= 0 && digits === size) break
-            if (digits > size) return regularFormat(Math.pow(10, size), Math.max(0, places))       // 9,999.996 is 10,000.0
-            let shown = regularFormat(n, places)
+            if (digits > size) return regularFormat(Math.pow(10, size), Math.max(0, places), true)       // 9,999.996 is 10,000.0
+            let shown = regularFormat(n, places, true)
             if (Number(shown.replace(/,/g, "")) < Math.pow(10, digits)) return shown
         }
     }
     let whole = FORMAT_OPTIONS.decimalThreshold > 0 ? Math.pow(10, Math.max(3, FORMAT_OPTIONS.decimalThreshold)) : Infinity
-    let text = regularFormat(n, n >= whole ? 0 : FORMAT_OPTIONS.decimalPlaces + more), shown = Number(text.replace(/,/g, ""))
+    let text = regularFormat(n, n >= whole ? 0 : FORMAT_OPTIONS.decimalPlaces + more, true), shown = Number(text.replace(/,/g, ""))
     if (shown >= Math.pow(10, Math.max(3, FORMAT_OPTIONS.sciThreshold))) return formatR0Arg(shown, 3)
-    return n < whole && shown >= whole ? regularFormat(shown, 0) : text
+    return n < whole && shown >= whole ? regularFormat(shown, 0, true) : text
 }
 
 // `places` less one per digit past `from`, or by the function in gradualDecimals (which is told the kind of number)
@@ -1728,6 +1729,7 @@ function format(num, precision, small) {
     else roundingNoise = v.array[0].length > 1 ? Math.min(3e-6, 3e-11 + 1e-12 * largest) : 3e-14
     try {
         let text = formatCanonical(v, p, small)
+        if (FORMAT_OPTIONS.gradualLetters) text = shortenLetter(text, v, p, small)
         if (FORMAT_OPTIONS.layerStyle !== "epsilon" || v.sign !== 1 || !/[!@#$%&~<>?]/.test(text)) return text
         // 10{ω^n}10 has a name of its own while that is short enough: !Aa2 is Aaa10
         let name = formatAaCascade(v, p) !== null && v.array[v.array.length - 1].length - 1
@@ -1736,6 +1738,29 @@ function format(num, precision, small) {
     } finally {
         roundingNoise = noise
     }
+}
+// 2.919F277,332,010 as 3F277,332,010: the decimals of α in αΓβ by the length of β
+const LETTER_DIGITS = ["sciDecimalPlaces", "singleLetterDigits", "multiLetterDigits"]
+function shortenLetter(text, v, p, small) {
+    let find = /(\d+\.(\d+))([A-Z][a-z]*)(\d[\d,]*)$/, tail = find.exec(text)
+    if (tail === null || FORMAT_OPTIONS.significantDigits > 0) return text
+    let kind = tail[3] === "E" ? 0 : tail[3].length === 1 ? 1 : 2
+    let placesAt = function (beta) {
+        return gradualPlaces(String(beta).length, FORMAT_OPTIONS[LETTER_DIGITS[kind]] | 0, FORMAT_OPTIONS.sciDecimalThreshold | 0, ["scientific", "letters", "names"][kind])
+    }
+    let alpha = Number(tail[1]), beta = Number(tail[4].replace(/,/g, "")), places = placesAt(beta)
+    if (places >= tail[2].length) return text
+    if (roundingMode() === "round" && kind > 0) {   // 2.9149 is 2.91, not 2.915 and then 2.92 (floor and ceil can go in two steps)
+        let option = LETTER_DIGITS[kind], digits = FORMAT_OPTIONS[option]
+        FORMAT_OPTIONS[option] = 9
+        try {
+            let exact = find.exec(formatCanonical(v, p, small))
+            if (exact !== null && exact[3] === tail[3]) { alpha = Number(exact[1]); beta = Number(exact[4].replace(/,/g, "")) }
+        } finally { FORMAT_OPTIONS[option] = digits }
+    }
+    let shown = roundDecimals(alpha, places, roundingMode(), 0)
+    if (Number(shown) >= 10) shown = roundDecimals(10, placesAt(beta + 1), "round", 0)   // tidyTail() makes it 1 at the next β
+    return tidyTail(text.slice(0, tail.index) + shown + tail[3] + commaFormat(beta))
 }
 function formatCanonical(v, p, small) {
     if (v.sign === 1 && v.layer === 0 && v.array.length > 1) {

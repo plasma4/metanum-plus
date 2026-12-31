@@ -33,9 +33,9 @@ show("1. Game: what you have (floor)", have, [
   ["1.239e999", "1.23e999"],
   ["1.239e1000", "1.2e1,000"],
   ["1.239e10000", "1e10,000"],
-  ["ee1234.5", "ee1,234.50"],
+  ["ee1234.5", "ee1,234.5"],
   ["1.2345F6", "F6.09"],
-  ["5F1234567", "F1,234,567.69"],
+  ["5F1234567", "F1,234,567"],
   ["2.5G7", "G7.39"],
 ]);
 show("1. Game: what it costs (ceil)", cost, [
@@ -55,7 +55,7 @@ const tuned = MetaNum.createFormatter({
     after: 4,                              // all decimals up to e9,999
     step: 2,                               // then one fewer per two more digits
     min: 1,                                // but never fewer than one
-    letters: true,                         // the same for F12,345.50 and the letters after it
+    letters: true,                         // the same for F12,345.50 and the letters after it (the default)
   },
   layers: "epsilon",                       // 3.98107ε1 instead of !2.000Aa4 and the other symbols
 });
@@ -92,7 +92,7 @@ show("3. Ordinal arrows", MetaNum.createFormatter({ ...big, layers: "ordinal" })
 ]);
 show("3. BEAF with braces", MetaNum.createFormatter({ notation: "beaf", beafStyle: "braces", decimals: { names: 2 } }), [
   ["1.2345F6", "10{2}6.091"],
-  ["2.5G12345", "10{3}12,345.398"],
+  ["2.5G12345", "10{3}12,345.40"],
   ["2.024Ab6", "10{{1}}6.31"],
   ["2.619Bf8", "10{{{5}}}8.42"],
 ]);
@@ -112,7 +112,7 @@ show("4. Functions", custom, [
   ["1.23456e123456", "1.2e123456"],
   ["1.23456e1234567", "1e1234567"],
   ["1.2345F6", "1.235F6"],
-  ["2.5G12345", "G12345.398"],
+  ["2.5G12345", "G12345.4"],
 ]);
 
 // ── Reading a text back, and saving ─────────────────────────────────────────

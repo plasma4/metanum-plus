@@ -106,7 +106,9 @@ Open:
 - **Open, minor:** `x.format()` of 1/10^^10.5 is `E-F9`, without the fraction. The scorer's `fromScore()` can be off by up to 0.01
   between scores 50 and 70 (about 1 value in 30 by more than 0.001) and within a millionth of ω^4; it never goes down.
 - MetaNum+ style, decided 2026-12-30: `e` in exponents, `1/X`, fewer decimals for longer plain numbers and in front of ε. The engine
-  options `gradualPlain` and `gradualEpsilon` are off in the shared file and switched on by `metanum-format.js`.
+  options `gradualPlain`, `gradualEpsilon` and `gradualLetters` (F and later, towers, arguments) are off in the shared file and switched on by `metanum-format.js`.
+- **Suggestion, not decided:** the longest `x.format()` text in 86,000 random values has 23 characters, all from three repeated four-letter
+  names (`@CbjaCbjaCbja1.000Cbib3`). `multiLetterRepeatThreshold: 2` makes that 19.
 - The rounding tolerance is 3e-14 for plain numbers, up to 3e-6 for letters: the letter engine itself is not more exact there.
 
 ### Filed 2026-12-17

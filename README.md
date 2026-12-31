@@ -67,12 +67,12 @@ The formatter takes one options object ([written out in full below](#the-default
   - `full` prints the exact canonical string (`M0:1:98:10000000000` for `F100`)
 - `precision` (default `3`) is the number of decimals shown, and `decimals` sets it by kind of number: `{ plain, suffix, scientific, letters, names, epsilon }`. See [Decimals and commas](#decimals-and-commas).
 - `significantDigits` (off by default) shows that many digits in all instead: with 4, `1.234K`, `12.35K` and `123.5K`. Digits before the point are never cut.
-- `gradualDecimals` (default `true`) shows fewer decimals as a number gets longer (`1,234.57` and `12,345.7`, `1.568e9,999` and `1.57e10,000`, `1.23ε12,345`). See [Decimals and commas](#decimals-and-commas).
+- `gradualDecimals` (default `true`) shows fewer decimals as a number gets longer (`1,234.57` and `12,345.7`, `1.568e9,999` and `1.57e10,000`, `2.919F9,999` and `2.92F12,345`). See [Decimals and commas](#decimals-and-commas).
 - `mantissa` (default `true`) switches between `1.235F6` and `F6.091`, for everything or by kind of number: `"scientific"` keeps the mantissa in front of `e` only. See [Mantissa or not](#mantissa-or-not).
 - `reciprocal` (default `"slash"`) is how "one divided by X" is written: `"slash"` gives `1/1.000F100`, `"power"` gives `1.000F100⁻¹`, and a function gives your own text. Ordinary small numbers stay `1.500e-5`. See [Your own functions](#your-own-functions).
 - `exponentLetter` (default `"e"`) is the letter in front of an exponent: `1.500e50`, or `1.500E50` with `"E"`. See [Small e and capital E](#small-e-and-capital-e).
 - `transform` (none by default) is a function that gets every finished text and the number, and can return another text. See [Changing the finished text](#changing-the-finished-text).
-- `useCommas` (default `true`) groups digits everywhere: `1.57e12,345`, `3.162F12,345`, `E1#12,345.500`. BEAF arrays stay ungrouped, since a comma ends an entry there.
+- `useCommas` (default `true`) groups digits everywhere: `1.57e12,345`, `3.16F12,345`, `E1#12,345.50`. BEAF arrays stay ungrouped, since a comma ends an entry there.
 - `rounding` (default `"round"`) is `"floor"`, `"round"` or `"ceil"`, of the value, like `Math.floor`: the floor of -1.234 at two decimals is `-1.24`. See [Rounding](#rounding).
 - `layers` (default `"symbols"`) is how levels past the letters are written: `"symbols"` gives `!1.791J5` and `#1.000N10`, `"epsilon"` gives `5.253ε1` and `1.000ε4`, and `"ordinal"` writes the level itself from ω up: `10{ω·2+3}4.500`. See [Above the letters](#above-the-letters).
 - `beafStyle` (default `"array"`) is how `notation: "beaf"` writes levels: `"array"` gives `{10, 4.5, 2, 3}`, `"braces"` gives `10{{{2}}}4.500`.
@@ -112,7 +112,7 @@ const defaults = MetaNum.createFormatter({
     min: 0,                  // 2e1,000,000       down to none
     plain: true,             // 1,234.57 and 12,345.7 (only seen with a suffixCutoff above 1000)
     epsilon: true,           // 1.23ε12,345 and 1ε1,000,000
-    letters: false,          // true: the same in front of F and later letters
+    letters: true,           // 2.92F12,345, F12,345.47 and ee12,345.68: letters and towers
   },
   // gradualDecimals: (digits, decimals) => (digits > 6 ? 0 : decimals), // your own rule, by exponent length
   rounding: "round",
@@ -123,7 +123,7 @@ const defaults = MetaNum.createFormatter({
   mantissa: { scientific: true, letters: true, names: true, epsilon: true },
   // mantissa: "scientific", // 1.500e50 keeps it, F6.091 and everything after does not
   // mantissa: (letter) => letter === "e" || letter === "F", // your own rule, by letter
-  useCommas: true,           // 1.57e12,345, F1,234,567.500
+  useCommas: true,           // 1.57e12,345, F1,234,568
   exponentLetter: "e",       // 1.500e50
   // exponentLetter: "E",    // 1.500E50
   reciprocal: "slash",       // tiny numbers, below about 1e-1,000,000,000: 1/1.000F100
@@ -274,15 +274,15 @@ f.format("F5.5");        // "3.162F5"      letters, towers, arrows and arrays
 | `{ after: 3 }`: start one digit earlier | `1.568` | `1.57` | `1.6` | `2` | `2` |
 | `{ step: 2 }`: drop one per two digits | `1.568` | `1.568` | `1.57` | `1.57` | `1.6` |
 | `{ min: 1 }`: always keep one | `1.568` | `1.568` | `1.57` | `1.6` | `1.6` |
-| `{ letters: true }`: also in front of `F` and later letters | `1.568` | `1.568` | `1.57` | `1.6` | `2` |
 | `false`: keep them all | `1.568` | `1.568` | `1.568` | `1.568` | `1.568` |
 
-Two more kinds of number follow the rule, and `plain: false` or `epsilon: false` leaves one out:
+Three more kinds of number follow the rule, and `letters: false`, `plain: false` or `epsilon: false` leaves one out:
 
+- **Letters and towers**, by the length of what follows: `2.919F9,999`, `2.92F12,345`, `3F277,332,010`. Without a mantissa it is the argument that gets shorter: `F12,345.47`, `E1#12,345.47`, `ee12,345.68`.
 - **Plain numbers from 1,000 on** start one digit earlier, which keeps them at six digits: `999.500`, `1,234.57`, `12,345.7`, `123,457`. Whole numbers show no decimals (`1,000`).
 - **The number before ε**, by the length of the count after it: `1.234ε9,999`, `1.23ε12,345`, `1ε1,000,000`.
 
-For any other rule, pass a function of the number of digits (of the exponent or count, or before the point of a plain number), the usual decimals and the kind of number (`"scientific"`, `"plain"`, `"epsilon"`): `gradualDecimals: (digits, decimals) => digits > 6 ? 0 : decimals`. With `significantDigits` the rule is not used.
+For any other rule, pass a function of the number of digits (of the exponent or count, or before the point of a plain number), the usual decimals and the kind of number (`"scientific"`, `"letters"`, `"names"`, `"epsilon"`, `"plain"`): `gradualDecimals: (digits, decimals) => digits > 6 ? 0 : decimals`. With `significantDigits` the rule is not used.
 
 ### Mantissa or not
 
