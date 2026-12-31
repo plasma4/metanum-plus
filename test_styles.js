@@ -253,5 +253,28 @@ for (const options of [ordinal, beaf, braces, { notation: "arrow", layers: "ordi
     last = back;
   }
 }
+// 9. layers: "omega": one letter at most, never down, and it reads back
+{
+  const f = M.createFormatter({ layers: "omega" }), bare = M.createFormatter({ layers: "omega", mantissa: false });
+  for (const [value, want, short] of [["GcaGca1.341Gbk5", "7.204ω2", "ω2.858"], ["~GcaGca1.341Gbk5", "2.858ε8", "ε8.456"], ["10{ω·2}10", "2.0000ω1", "ω1.3010"], ["10{ω^2}10", "1.000ω2", "ω2.000"],
+    ["10{ω^ω}10", "1.000ε2", "ε2.000"], ["Aa79", "2.000Aa79", "Aa79.000"], ["1.234M", "1.234M", "1.234M"]]) {
+    is("omega: " + value, f.format(M.parseNotation(value)), want);
+    is("omega without mantissa: " + value, bare.format(M.parseNotation(value)), short);
+  }
+  is("omega: negative and reciprocal", f.format(M.parseNotation("-2.5ω3")) + " " + f.format(M.parseNotation("1/2.5ω3")), "-2.500ω3 1/2.500ω3");
+  is("omega: ωx", M.parseNotation("ω3").eq(M.parseNotation("1ω3")), true);
+  for (const formatter of [f, bare]) {
+    let last = null;
+    for (let i = 0; i <= 7000; i++) {
+      const score = +(40 + i * 0.01).toFixed(2), text = formatter.format(bands.fromScore(score)), at = bands.score(formatter.parse(text));
+      if (!(Math.abs(at - score) < 0.12)) is("omega: " + text + " at " + score + " reads back", at, score);
+      if (last !== null && at < last - 1e-3) is("omega: down at " + score + " to " + text, at, last);
+      if (score >= 50 && !/^[\d.]*(Ab|ω|ε)[\d.,eE]+$|^AaE?[\d.e]+$/.test(text)) is("omega: one letter", text, "");
+      last = at;
+    }
+  }
+  is("omega: every score checked", true, true);
+}
+
 console.log("STYLES | checks=" + checks + " failed=" + failed);
 process.exit(failed ? 1 : 0);

@@ -113,6 +113,8 @@ Open:
   The core and `format-metanum.js` parts give the same values and texts and could go upstream as a speed PR.
 - MetaNum+ style, decided 2026-12-30: `e` in exponents, `1/X`, fewer decimals for longer plain numbers and in front of ε. The engine
   options `gradualPlain`, `gradualEpsilon` and `gradualLetters` (F and later, towers, arguments) are off in the shared file and switched on by `metanum-format.js`.
+- **Added, not the default:** `layers: "omega"`, one letter `αωβ` = `10{ω^β·α}10` in place of stacked names and symbols up to ω^ω. Longest text over
+  scores 40 to 110: 14 characters. Whether it should be MetaNum+'s default is the user's call.
 - **Suggestion, not decided:** the longest `x.format()` text in 86,000 random values has 23 characters, all from three repeated four-letter
   names (`@CbjaCbjaCbja1.000Cbib3`). `multiLetterRepeatThreshold: 2` makes that 19.
 - The rounding tolerance is 3e-14 for plain numbers, up to 3e-6 for letters: the letter engine itself is not more exact there.

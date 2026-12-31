@@ -75,7 +75,7 @@ The formatter takes one options object ([written out in full below](#the-default
 - `transform` (none by default) is a function that gets every finished text and the number, and can return another text. See [Changing the finished text](#changing-the-finished-text).
 - `useCommas` (default `true`) groups digits everywhere: `1.57e12,345`, `3.16F12,345`, `E1#12,345.50`. BEAF arrays stay ungrouped, since a comma ends an entry there.
 - `rounding` (default `"round"`) is `"floor"`, `"round"` or `"ceil"`, of the value, like `Math.floor`: the floor of -1.234 at two decimals is `-1.24`. See [Rounding](#rounding).
-- `layers` (default `"symbols"`) is how levels past the letters are written: `"symbols"` gives `!1.791J5` and `#1.000N10`, `"epsilon"` gives `5.253ε1` and `1.000ε4`, and `"ordinal"` writes the level itself from ω up: `10{ω·2+3}4.500`. See [Above the letters](#above-the-letters).
+- `layers` (default `"symbols"`) is how levels past the letters are written: `"symbols"` gives `!1.791J5` and `#1.000N10`, `"epsilon"` gives `5.253ε1` and `1.000ε4`, `"omega"` replaces stacked names and symbols by one letter for the level, `1.096ω5` (see [Above the letters](#above-the-letters)), and `"ordinal"` writes the level itself from ω up: `10{ω·2+3}4.500`. See [Above the letters](#above-the-letters).
 - `beafStyle` (default `"array"`) is how `notation: "beaf"` writes levels: `"array"` gives `{10, 4.5, 2, 3}`, `"braces"` gives `10{{{2}}}4.500`.
 - `suffixes` (default `["", "K", "M", "B", "T", "Qa", ...]`) names each power of 1000 (see [Suffixes and reading them back](#suffixes-and-reading-them-back)), and `suffixCutoff` (default `1000`) is where they start; anything below prints plainly.
 - `sciCutoffExp` (default `suffixes.length * 3`) is the exponent where suffixes give way to `e` notation.
@@ -138,7 +138,7 @@ const defaults = MetaNum.createFormatter({
   eChainCutoff: 4,           // e, ee, eee, and F instead of a fourth e
 
   // Past the letters
-  layers: "symbols",         // !1.791J5; or "epsilon" (5.253ε1), "ordinal" (10{ω·2+3}4.500)
+  layers: "symbols",         // !1.791J5; or "omega" (1.096ω5), "epsilon" (5.253ε1), "ordinal" (10{ω·2+3}4.500)
   letter: {                  // the engine that writes G and later
     repeatLetterThreshold: 3,      // G1.000G5 for two G's, 5.000H3 for three
     multiLetterRepeatThreshold: 3, // the same for names, from Aa on
@@ -338,6 +338,21 @@ Numbers below 10 stay plain, and so do 10 to 20 in `"fgh"`. Long ordinals end in
 ### Above the letters
 
 `αεβ` is `10{ω^ω^...^ω^α}10` with β ω's, as base MetaNum's README defines it, and `εx` is `10{ω^^x}10` for any real x: `1.234ε5` is `ε5.0913`, and the symbols are the same thing with the count written out (`!Aa3` = `3ε1`, `%Aa2` = `2ε5`). `fromString()` reads all of these. With `layers: "epsilon"` one number rises steadily from there to MetaNum's limit; add `letter: { multiLetterLimit: 2 }` to start at ω² instead of ω⁴.
+
+`layers: "omega"` has a letter for the levels in between as well: **`αωβ` is `10{ω^β·α}10`**, where the digits of α go to the lower powers of ω, so `2.500ω3` is `10{ω^3·2 + ω^2·5}10`. It follows the rule of the other letters, `αωβ` = `ω(β + log₁₀ α)`, and there is never more than one letter:
+
+| Default | `layers: "omega"` | Level |
+|---|---|---|
+| `AaAa5F341,995,678` | `2.083Ab3` | below ω+1 |
+| `Ac1.807Ac4` | `1.2170ω1` | about ω+2 |
+| `Ce1.856Cc2` | `3.4017ω1` | about ω·3+4 |
+| `Bfb1.000Bfb5` | `2.512ω2` | about ω^2·2+ω·5+1 |
+| `GcaGca1.341Gbk5` | `7.204ω2` | about ω^2·7+ω·2 |
+| `!IG8.194G1` | `1.096ω5` | about ω^5+ω^3·9 |
+| `!1.000N10` | `1.000ε2` | ω^ω |
+| `~GcaGca1.341Gbk5` | `2.858ε8` | ω^ω^…, 8 ω's |
+
+The price is detail: names tell two numbers of nearly the same level apart, and `ω` shows the level alone. With `mantissa: false` it is `ω3.398`.
 
 `layers: "ordinal"` replaces everything from `Aa` up, so the only letters left are single ones:
 

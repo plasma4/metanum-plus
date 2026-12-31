@@ -25,7 +25,7 @@ for (const layers of ["symbols", "epsilon"]) {
   }
 }
 // 2. createFormatter's own notations, read back by its parser
-for (const options of [{}, { precision: 1 }, { precision: 0 }, { significantDigits: 4 }, { notation: "scientific" }, { notation: "hypere" }, { notation: "arrow" }, { psiVariant: "lazy" }]) {
+for (const options of [{}, { precision: 1 }, { precision: 0 }, { significantDigits: 4 }, { notation: "scientific" }, { notation: "hypere" }, { notation: "arrow" }, { psiVariant: "lazy" }, { layers: "omega" }]) {
   const three = make(options);
   for (let i = 0; i < 600; i++) {
     const v = i < 60 ? M.from(10).pow(-20 + i / 3.01) : bands.fromScore(0.001 + (i - 60) * 0.0551);
@@ -78,7 +78,7 @@ const four = M.createFormatter({ significantDigits: 4 });
 // 8. Options: old names, misspelled values, and nothing left behind in the shared settings
 const F = require("./format-metanum.js").FORMAT_OPTIONS, before = JSON.stringify(F);
 F.sciSignificantDigits = 1; is("old option name", M(1.2345e20).format(), "1.2e20"); F.sciDecimalPlaces = 3; is("old name reads", F.sciSignificantDigits, 3);
-for (const bad of [{ rounding: "flor" }, { layers: "omega" }]) { let threw = false; try { M.createFormatter(bad); } catch (e) { threw = true; } check(JSON.stringify(bad) + " is an error", threw); }
+for (const bad of [{ rounding: "flor" }, { layers: "omegas" }]) { let threw = false; try { M.createFormatter(bad); } catch (e) { threw = true; } check(JSON.stringify(bad) + " is an error", threw); }
 is("shared settings", JSON.stringify(F), before);
 is("x.format() still cuts whole numbers", M(123456.9).format() + " " + M(123456.9).format({ notation: "letter" }), "123,456 123,457");
 

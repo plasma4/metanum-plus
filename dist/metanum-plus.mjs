@@ -13804,7 +13804,7 @@ var require_metanum_format = __commonJS({
       __name(gradualRule, "gradualRule");
       var REGIONS = ["scientific", "letters", "names", "epsilon"];
       function regionOf(letter) {
-        return letter === "e" || letter === "E" ? "scientific" : letter === "\u03B5" ? "epsilon" : letter.length === 1 ? "letters" : "names";
+        return letter === "e" || letter === "E" ? "scientific" : letter === "\u03B5" ? "epsilon" : letter === "\u03C9" ? "names" : letter.length === 1 ? "letters" : "names";
       }
       __name(regionOf, "regionOf");
       function checkKeys(name, object, keys) {
@@ -13873,7 +13873,7 @@ var require_metanum_format = __commonJS({
         var fullPrecision = cfg.fullPrecision === true || notation === "full";
         var rounding = choice(cfg, "rounding", ["floor", "round", "ceil"], "round");
         var significantDigits = cfg.significantDigits > 0 ? cfg.significantDigits : 0;
-        var layers = choice(cfg, "layers", ["symbols", "epsilon", "ordinal"], "symbols");
+        var layers = choice(cfg, "layers", ["symbols", "epsilon", "ordinal", "omega"], "symbols");
         var beafStyle = choice(cfg, "beafStyle", ["array", "braces"], "array");
         var exponentLetter = choice(cfg, "exponentLetter", ["e", "E"], "e");
         var inverse = inverseRule(cfg.reciprocal), inverseAround = inverse.around;
@@ -14305,6 +14305,25 @@ var require_metanum_format = __commonJS({
           return "10{" + ["", "\u03C9^(", "\u03C9^\u03C9^("][towers - 1] + (power === 1 ? "\u03C9" : "\u03C9^" + power) + "\xB7" + c + (towers > 1 ? ")" : "") + "}10";
         }
         __name(ordinalFormat, "ordinalFormat");
+        function omegaFormat(core) {
+          var eng = letterEngine(), at = core.layer === 0 && core.array.length > 1 && eng ? eng.ordinalPosition(core) : null;
+          if (at === null || at.index >= 1e10 || core.array.length === 2 && core.array[0].length === 1 && core.array[1].join() === "1,0,1") return letterFormat(core);
+          if (at.index < 11) {
+            var height = 2 * Math.pow(5, at.index - 10);
+            if (withMantissa && !withMantissa("Ab")) return "Ab" + trimFixed(height, nameDecimals);
+            var whole = Math.floor(height + 1e-9), alpha = trimFixed(Math.pow(10, Math.max(0, height - whole)), nameDecimals, 1);
+            return Number(alpha) >= 10 ? trimFixed(1, nameDecimals) + "Ab" + (whole + 1) : alpha + "Ab" + whole;
+          }
+          var power = Math.max(1, Math.floor(Math.log10(at.index) + 1e-12)), places = power === 1 ? nameDecimals + 1 : nameDecimals;
+          if (withMantissa && !withMantissa("\u03C9")) return "\u03C9" + trimFixed(Math.log10(at.index), places);
+          var c = trimFixed(Math.max(1, at.index / Math.pow(10, power)), places, 1);
+          if (Number(c) >= 10) {
+            c = trimFixed(1, nameDecimals);
+            power++;
+          }
+          return power >= 10 ? tailText("\u03B5", 2, "") : c + "\u03C9" + power;
+        }
+        __name(omegaFormat, "omegaFormat");
         var insideArray = false;
         function beafText(level, b) {
           if (beafStyle === "braces" && !insideArray && level.length <= 2 && (level[1] || 0) < 4) {
@@ -14385,8 +14404,9 @@ var require_metanum_format = __commonJS({
             }
             var array = notation === "beaf" ? beafFormat(core) : null;
             if (array !== null) return array;
-            return layers === "ordinal" ? ordinalFormat(core) : letterFormat(core);
+            return layers === "ordinal" ? ordinalFormat(core) : layers === "omega" ? omegaFormat(core) : letterFormat(core);
           }
+          if (layers === "omega") return omegaFormat(core);
           if (layers === "ordinal" && notation !== "letter" && (core.layer > 0 || core.array.length > 1)) return ordinalFormat(core);
           if (psiVariant === "rle" && notation !== "letter" && core.layer === 0 && core.array.length === 1) {
             var r0 = core.array[0];
@@ -14557,6 +14577,13 @@ var require_metanum_format = __commonJS({
               return parse(inner, parseOpts);
             });
             return named === null ? MetaNum2.NaN : s[0] === "-" ? named.neg() : named;
+          }
+          var omega = /^(-?)(1\/)?(\d+(?:\.\d+)?)?ω(\d+(?:\.\d+)?)$/.exec(s);
+          if (omega) {
+            var level = Math.pow(10, Number(omega[4])) * (omega[3] === void 0 ? 1 : Number(omega[3]));
+            var omegaValue = level > 0 ? MetaNum2.fromCore(MetaNum2.Core._atLevel(Number(level.toPrecision(15)), 0)) : MetaNum2.NaN;
+            if (omega[2]) omegaValue = omegaValue.rec();
+            return omega[1] ? omegaValue.neg() : omegaValue;
           }
           if (mode === "canonical" || s.indexOf("M0:") === 0 || s.indexOf("M1:") === 0) {
             return Codec.fromCanonicalString(s);
