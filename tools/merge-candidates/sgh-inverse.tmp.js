@@ -12,7 +12,8 @@
 //                               rows below it as far as they are visible (several-argument Veblen).
 //   level   above level ω^ω     MetaNum stores a marker here, not a number with digits. The reader
 //                               names the level the marker stands for, as a Veblen function with
-//                               positions (`text`, the @ notation) and in ψ notation (`psi`).
+//                               positions (`text`, the @ notation) and in ψ notation (`psi`). Past 8 more
+//                               ω^ both are ψ((Ω^)^311 (…)): Ω^ 311 times in front of what follows.
 // Positions are written in base b like every other number: at base 10 the 10th position is ω, so a
 // row with ten level digits reads φ(…@ω, …) and the small Veblen ordinal φ(1@ω) is such a row.
 // `trunc` means lower terms exist but are not stored in the number.
@@ -179,11 +180,12 @@
     // The rows are the level: Λ = Σ ω^(row level)·count, under `layer − 1` more ω^. The first row is the
     // number the operator is applied to, as MetaNum prints it (`!Aa` then a number). With no rows, the
     // first row is the level's own digits and the operand is 10.
+    // Returns { tree, wraps, arg }: Λ is the tree under `wraps` more ω^ (kept as a count, a layer can be 9e15).
     function layerTree(v) {
-      const j = v.toJSON();
-      if (j.layer > 4) return null; // a tower too tall to write out
-      const a = j.array;
-      let tree = [], arg = null;
+      const j = v.toJSON(), a = j.array;
+      const whole = wholeLevel(v, j.layer);
+      if (whole) return { tree: [{ e: whole, c: 1 }], wraps: j.layer - 1, arg: M(10) };
+      let tree = [], arg = M(10);
       if (a.length > 1) {
         for (let i = a.length - 1; i >= 1; i--) tree.push({ e: digitsTree(V.rowLevel(a[i])), c: a[i][0] });
         arg = M.fromObject({ sign: 1, layer: 0, array: [a[0].slice()] });
@@ -192,27 +194,49 @@
         for (let i = r0.length - 1; i >= 1; i--) if (r0[i]) tree.push({ e: NAT(i), c: r0[i] });
         if (r0[0] >= 1) tree.push({ e: [], c: Math.floor(r0[0]) });
       }
-      for (let i = 1; i < j.layer; i++) tree = [{ e: tree, c: 1 }];
-      return { tree, arg };
+      return { tree, wraps: j.layer - 1, arg };
+    }
+    // MetaNum stores 10{ω^β}10 with β expanded: 10{ω^ω}10 is the array of 10{10}10, one layer up, whose rows
+    // read ω^9·8 + ω^8·8 + …. If the array is that of a whole level β from ω up, return β itself.
+    // The top row of 10{β}10 is the level below β in base 10, so β is that number plus 1.
+    function wholeLevel(v, layer) {
+      if (typeof M._atLevel !== 'function') return null;
+      const lv = V.top(M.fromObject({ sign: 1, layer: 0, array: v.toJSON().array })).lv;
+      if (!lv.length || lv.length > 15 || lv.some((d) => !(d >= 0 && d <= 9))) return null;
+      const n = lv.reduceRight((sum, d) => sum * 10 + d, 0) + 1;
+      if (n < 10 || M._atLevel(n, layer).cmp(v) !== 0) return null;
+      return digitsTree(String(n).split('').reverse().map(Number));
+    }
+    // ω^ taken off the outside of a tree and counted, so that ω^ω^(ω·3) is 2 and ω·3
+    function unwrap(tree, wraps) {
+      while (tree.length === 1 && tree[0].c === 1 && tree[0].e.length) { tree = tree[0].e; wraps++; }
+      return { tree, wraps };
+    }
+    // Up to this many ω^ are written out, more are counted: (Ω^)^311 (…) is 311 times Ω^ in front
+    const WRITTEN = 8;
+    function wrapTree(tree, n) { for (; n > 0; n--) tree = [{ e: tree, c: 1 }]; return tree; }
+    function towerText(tree, wraps, O, nf) {
+      if (wraps <= WRITTEN) return treeText(wrapTree(tree, wraps), O, nf);
+      const u = unwrap(tree, wraps);
+      return '(' + O + '^)^' + u.wraps + ' ' + paren(treeText(u.tree, O, nf));
     }
     function readLayer(v) {
-      const t = V.top(v), L = layerTree(v);
-      if (!L) {
-        const h = t.layer + 2; // ω^ω^…^(ω^k) with `layer` ω's is about a tower of layer+2
-        const text = 'ψ(Ω↑↑' + h + ')';
-        return { ord: null, text, psi: text, html: text, trunc: true, kind: 'level', level: 'ω↑↑' + h,
-          note: 'a tower of ' + h + ' ω\'s; ψ(Ω↑↑n) climbs to the Bachmann–Howard ordinal as n grows' };
-      }
+      const L = layerTree(v);
       // ξ: the ordinal of the operand
       let xi = V.text(eng.maxOrdInt(b));
-      if (L.arg && L.arg.gt(b)) { const r = readOrd(L.arg, 0); xi = V.text(r.ord) + (r.trunc ? ' + …' : ''); }
-      else if (L.arg) xi = V.text(eng.maxOrdInt(Math.floor(L.arg.toNumber()))); // an operand below 1 reads 0
-      const level = treeText(L.tree, 'ω');
-      const slotted = slotTree(L.tree, xi) || L.tree;
+      if (L.arg.gt(b)) { const r = readOrd(L.arg, 0); xi = V.text(r.ord) + (r.trunc ? ' + …' : ''); }
+      else xi = V.text(eng.maxOrdInt(Math.floor(L.arg.toNumber()))); // an operand below 1 reads 0
+      const level = towerText(L.tree, L.wraps, 'ω');
+      // the operand goes into the lowest term, however many ω^ are in front; one of them may be needed for it
+      let tree = L.tree, wraps = L.wraps, slotted = slotTree(tree, xi);
+      if (!slotted && wraps > 0) slotted = slotTree(wrapTree(tree, 1), xi), wraps--;
+      tree = slotted || tree;
       const nf = (n) => V.text(eng.maxOrdInt(n)); // numbers in base b, like the rest of the reader
-      const psi = 'ψ(Ω^' + paren(treeText(slotted, 'Ω', nf)) + ')';
-      const text = veblenText(slotted, nf);
+      const tall = wraps > WRITTEN;
+      const psi = tall ? 'ψ(' + towerText(tree, wraps + 1, 'Ω', nf) + ')' : 'ψ(Ω^' + paren(treeText(wrapTree(tree, wraps), 'Ω', nf)) + ')';
+      const text = tall ? psi : veblenText(wrapTree(tree, wraps), nf);
       return { ord: null, text, psi, html: text.replace(/</g, '&lt;'), trunc: true, kind: 'level', level,
+        tree: unwrap(tree, wraps), // Λ[ξ] as { tree, wraps }, a coefficient being a number or the text of an ordinal
         note: 'above level ω^ω MetaNum stores a marker: this names the level ' + level + ' it stands for (' + psi + ')' };
     }
 
@@ -242,7 +266,7 @@
       const n = (x) => (x >= 1e6 ? x.toExponential(2).replace('+', '') : String(Math.round(x * 100) / 100));
       const lg2 = 3.321928094887362; // log2(10); f_2(n) = n·2^n is about 2^n
       if (t.kind === 'plain') return v.lt(1024) ? '—' : 'f_2(' + n(v.log10().toNumber() * lg2) + ')';
-      if (t.kind === 'layer') { const L = layerTree(v); return 'f_{' + (L ? treeText(L.tree, 'ω') : 'ω↑↑' + (t.layer + 2)) + '}(' + (!L || !L.arg ? 10 : L.arg.lt(1e6) ? n(L.arg.toNumber()) : L.arg.toString().length <= 14 ? L.arg.toString() : 'X') + ')'; }
+      if (t.kind === 'layer') { const L = layerTree(v); return 'f_{' + towerText(L.tree, L.wraps, 'ω') + '}(' + (L.arg.lt(1e6) ? n(L.arg.toNumber()) : L.arg.toString().length <= 14 ? L.arg.toString() : 'X') + ')'; }
       if (t.lv.length === 1) {
         const k = t.lv[0]; // operator level k: the value is about 10{k+1}(count + 2)
         if (k === 1 && t.count <= 2) { // 10^a or 10^10^a: one or two rounds of f_2

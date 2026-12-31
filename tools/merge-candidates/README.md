@@ -7,7 +7,7 @@ returns MetaNum+ values. The notation viewer (`../notation-viewer`) loads them f
 
 ```bash
 node tools/merge-candidates/test-sgh.cjs                   # 1,453 checks
-node tools/merge-candidates/test-sgh-high.cjs              # 1,739 checks
+node tools/merge-candidates/test-sgh-high.cjs              # 1,746 checks
 node tools/merge-candidates/test-sgh-plus.cjs              # 50 checks
 node tools/merge-candidates/test-letter-string-parse.cjs   # 36 checks
 ```

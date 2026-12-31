@@ -172,6 +172,18 @@ layer and how `format()` prints one. MetaNum's own functions do not all agree wi
   (10{ω^ω} applied 10 times, about 10{ω^ω+1}11). It lies above every `!Aa…` marker with count 1 and
   below `[[10],[2,0,1]]`.
 
+- **A whole level gets its short name.** MetaNum stores 10{ω^ω}10 with the level expanded (`[[1e10,8,8,…]]`
+  at layer 1, rows that read ω^9·8 + ω^8·8 + …). When the array is that of a whole level β, the reader names β:
+  ψ(Ω^Ω^ω).
+- **Any height is read in full** (since 2026-12-30; before, more than 4 layers read ψ(Ω↑↑(layer + 2)), one text
+  for all of scores 95 to 96.25). Past 8 more ω^ they are counted: ψ((Ω^)^312 ω) is Ω^ 312 times, then ω.
+- **10{ω↑↑6}10 is ψ(Ω^Ω^Ω^Ω^Ω^Ω^ω), not ψ(Ω↑↑7).** ψ(Ω↑↑7) is the limit of x ↦ ψ(Ω^Ω^Ω^Ω^Ω^Ω^x), and each
+  round applies 10{ω↑↑6} once. So g_ψ(Ω↑↑7)(10) is about ten applications, 10{ω↑↑6 + 1}11, as Γ₀ is about
+  10{ω + 1}11 and the LVO about 10{ω^ω + 1}11. MetaNum has no form for it: it lies between the neighbours
+  10{ω↑↑6}10 and the next larger marker.
+- The names are as fine as the marker. Whether 10{ω^ω}10 is just above or just below ψ(Ω^Ω^ω) depends on the
+  fundamental sequence: φ(1@ω)[10] = φ(1@10) puts it above, ψ(Ω^Ω^ω)[10] = ψ(Ω^Ω^10) = φ(1@11) below.
+
 ### What is checked, and how
 
 - **Below Γ₀:** two independent implementations (`sgh-engine.tmp.js`, `sgh-literal.tmp.js`) agree.
@@ -181,6 +193,8 @@ layer and how `format()` prints one. MetaNum's own functions do not all agree wi
   values are also bracketed by MetaNum's operators: Γ₀ between `expande(10)` and `expande(11)`, the
   Ackermann ordinal between `megote(10)` and `megote(11)`, φ(1@(ω+k)) between `iterate(9+k)` and
   `iterate(10+k)`. There is no second implementation here.
+- **Layers:** from ω^ω^10 up to 9 million layers, a larger number never gets a smaller reading, and no two of the about
+  3,000 numbers tried share one.
 - **FGH levels:** `SGH-TABLE.md` puts Γ₀ at f_(ω+1), SVO at f_(ω^ω), LVO at f_(ω^ω+1). The Googology Wiki's
   slow-growing hierarchy page lists the same four landmarks in array notation ({n,n,1,2},
   {n,n,1,1,2}, {n,n+2 (1) 2}, {n,n,2 (1) 2}). The table's last sections give the argument and where
@@ -193,7 +207,7 @@ layer and how `format()` prints one. MetaNum's own functions do not all agree wi
 
 ```bash
 node tools/merge-candidates/test-sgh.cjs          # 1,453 checks: sgh-engine.tmp.js against sgh-literal.tmp.js, ladders, readings at bases 2, 3, 10
-node tools/merge-candidates/test-sgh-high.cjs     # 1,739 checks: several-argument and @ notation, a 68-ordinal ladder, fundamental sequences, operator landmarks, layer names
+node tools/merge-candidates/test-sgh-high.cjs     # 1,746 checks: several-argument and @ notation, a 68-ordinal ladder, fundamental sequences, operator landmarks, layer names
 node tools/merge-candidates/test-sgh-plus.cjs     # sgh.tmp.js on MetaNum+ values
 node tools/merge-candidates/make-sgh-table.cjs > tools/merge-candidates/SGH-TABLE.md
 ```

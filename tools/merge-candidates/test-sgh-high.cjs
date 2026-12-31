@@ -73,7 +73,7 @@ for (const b of [10, 3, 2]) {
 // ── D. above level ω^ω: markers are named, never mis-ordered against the region below ──
 {
   const inv = I.forBase(10), X = M(10);
-  for (const [n, v, want] of [['iterate(1e20)', X.iterate(1e20), /Ω\^ω|Ω\^\(ω/], ['aperixxate(5)', X.aperixxate(5), /Ω\^4·ω/], ['epsilonate(3)', X.epsilonate(3), /Ω\^2·ω/], ['epsilonate(10)', X.epsilonate(10), /Ω↑↑10/], ['epsilonate(9e15)', X.epsilonate(9e15), /Ω↑↑/]]) {
+  for (const [n, v, want] of [['iterate(1e20)', X.iterate(1e20), /Ω\^ω|Ω\^\(ω/], ['aperixxate(5)', X.aperixxate(5), /Ω\^4·ω/], ['epsilonate(3)', X.epsilonate(3), /Ω\^2·ω/], ['epsilonate(10)', X.epsilonate(10), /^ψ\((Ω\^\(){9}Ω\^2·ω\)+$/], ['epsilonate(9e15)', X.epsilonate(9e15), /^ψ\(\(Ω\^\)\^8999999999999999 \(Ω\^2·ω\)\)$/]]) {
     const r = inv.read(v);
     check('D ' + n + ' is named by its level', r.kind === 'level' && want.test(r.psi), r.psi);
   }
@@ -134,6 +134,39 @@ for (const b of [10, 3, 2]) {
     check('E epsilonate(4) nests the positions', inv.read(X.epsilonate(4)).text === 'φ(1@(1@(ω,0,0)))', inv.read(X.epsilonate(4)).text);
     check('E the marker of φ(1@ε₀) reads back as φ(1@ε₀)', inv.read(g('phi(1@e_0)').value).text === 'φ(1@ε_0)', inv.read(g('phi(1@e_0)').value).text);
   }
+}
+// ── F. layers: every stored digit is read at any height, and a larger number never gets a smaller reading ──
+if (typeof M._atLevel === 'function') {
+  const inv = I.forBase(10), at = (n, l) => inv.read(M._atLevel(n, l));
+  // 10{ω↑↑h}10, whole levels, and the ψ row of the archive's table: ψ(Ω^Ω^ω) = φ(1@ω)
+  for (const [n, l, at_, psi] of [[10, 1, 'φ(1@ω)', 'ψ(Ω^(Ω^ω))'], [10, 5, 'φ(1@(1@(1@(1@(1@ω)))))', 'ψ(Ω^(Ω^(Ω^(Ω^(Ω^(Ω^ω))))))'], [12, 2, 'φ(1@(ω@(1,1)))', 'ψ(Ω^(Ω^(Ω^(Ω + 1)·ω)))'],
+    [325, 1, 'φ(ω@(3,2,4))', 'ψ(Ω^(Ω^(Ω^2·3 + Ω·2 + 4)·ω))'], [10, 311, 'ψ((Ω^)^312 ω)', 'ψ((Ω^)^312 ω)']]) {
+    const r = at(n, l);
+    check('F level ' + n + ' under ' + l + ' ω^', r.text === at_ && r.psi === psi, r.text + ' | ' + r.psi);
+  }
+  // order: countable ordinals (numbers in base 10) are below every term with Ω
+  const ord = (c) => (typeof c === 'number' ? inv.veblen.eng.maxOrdInt(c) : P(c.replace(' + …', '')));
+  const countable = (t) => !t.length || (t.length === 1 && !t[0].e.length);
+  const cmpTree = (a, b) => {
+    if (countable(a) && countable(b)) return V.cmp(a.length ? ord(a[0].c) : V.ZERO, b.length ? ord(b[0].c) : V.ZERO);
+    for (let i = 0; i < Math.min(a.length, b.length); i++) { const c = cmpTree(a[i].e, b[i].e) || V.cmp(ord(a[i].c), ord(b[i].c)); if (c) return c; }
+    return a.length - b.length;
+  };
+  const cmpRead = (x, y) => {
+    const low = Math.min(x.wraps, y.wraps), full = (t) => { let r = t.tree; for (let i = Math.min(t.wraps - low, 40); i > 0; i--) r = [{ e: r, c: 1 }]; return r; };
+    return cmpTree(full(x), full(y));
+  };
+  let prev = null, prevV = null, bad = '', same = 0, count = 0;
+  const step = (n, l) => {
+    const v = M._atLevel(n, l), r = inv.read(v);
+    if (r.kind !== 'level') return;
+    if (prev) { const c = cmpRead(prev, r.tree); if (c > 0 && prevV.lt(v)) bad = bad || n + ' under ' + l + ': ' + r.psi.slice(0, 200); if (c === 0 && prevV.lt(v)) same++; }
+    prev = r.tree; prevV = v; count++;
+  };
+  // the same stretch the score page walks from 90 up: the level's log10 in small steps, then one more ω^
+  for (const l of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 311, 9e6]) { prev = null; for (let u = 1; u < 10; u += 0.0397) step(Math.pow(10, u), l); step(10, l + 1); step(10.01, l + 1); }
+  check('F ' + count + ' readings never go down', !bad, bad);
+  check('F and no two numbers share one', same === 0, same + ' shared');
 }
 console.log('GATE | PASS=' + pass + ' FAIL=' + fail + ' => exit code ' + (fail ? 1 : 0));
 process.exitCode = fail ? 1 : 0;
