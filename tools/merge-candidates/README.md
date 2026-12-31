@@ -14,22 +14,11 @@ node tools/merge-candidates/test-letter-string-parse.cjs   # 36 checks
 
 ## Candidates
 
-- **SGH engine with several-argument Veblen** (`sgh.tmp.js` on top of `sgh-engine.tmp.js`,
-  `sgh-veblen.tmp.js`, `sgh-inverse.tmp.js`; details and derivations in `SGH.md`, values in
-  `SGH-TABLE.md`). Adds the slow-growing hierarchy g_α(b) at any base b ≥ 2 for Cantor normal form
-  plus Veblen φ with any number of arguments and ordinal positions (`phi(1@w)`), up to the large
-  Veblen ordinal, and the inverse (largest α with g_α(b) ≤ x) for every value up to MetaNum's
-  ceiling. Overlaps with `metanum-ordinals.js`: its `formatHierarchy(x, { hierarchy: 'sgh' })` only
-  relabels the top operator's level (10↑↑5.5 gives `g_{3}(6)`; the engine reads ε-level values exactly,
-  for example 10↑↑10 = g_{ε₀}(10)), and `hereditaryOrdinal` covers integers below ε₀ only. Should
-  live in a new module (`metanum-sgh.js`) attached by `index.js`, or inside `metanum-ordinals.js`
-  as `MetaNum.sgh(ord, b)` / `MetaNum.sghRead(x, b)`. Accuracy: below Γ₀ every stored digit is read
-  and two independent implementations agree (`sgh-literal.tmp.js` is the test oracle, not for
-  merging); Γ₀ to level ω^19 the top row's level and count are exact; above that MetaNum stores a
-  marker and `g` returns it flagged `marker: true` (a lower bound), and the inverse names the level
-  (kind `level`). Limits: the engine works on the core array representation, so the front end converts
-  with `toCore()` / `MetaNum.fromCore()` (it uses `MetaNum.Core`); about 1,600 lines without the oracle; the layer
-  names depend on what MetaNum's operators above ω^ω return (see SGH.md).
+- **SGH engine with several-argument Veblen**: merged on 2026-12-31 as `metanum-sgh.js` and `sgh/` (`MetaNum.sgh`, and the
+  notation `sgh`), with its documents in `docs/sgh.md` and `docs/sgh-table.md`. Its tests, the test oracle `sgh-literal.tmp.js`
+  and `make-sgh-table.cjs` are still here. Accuracy: below Γ₀ every stored digit is read and two independent implementations
+  agree; Γ₀ to level ω^19 the top row's level and count are exact; above that MetaNum stores a marker and `g` returns it
+  flagged `marker: true` (a lower bound), and the inverse names the level (kind `level`).
 - **Hardy reading at a fixed argument**: merged on 2026-12-30 as `metanum-hardy.js` (`MetaNum.readHardy`, and the
   notations `hh` and `fgh`).
 - **Reader for format()'s letter strings** (`letter-string-parse.tmp.js`). Adds `parseLetterString`,

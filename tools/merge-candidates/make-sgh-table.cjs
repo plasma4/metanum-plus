@@ -1,9 +1,9 @@
-// node tools/merge-candidates/make-sgh-table.cjs > tools/merge-candidates/SGH-TABLE.md
+// node tools/merge-candidates/make-sgh-table.cjs > docs/sgh-table.md
 // The reference list: ordinal, value, what MetaNum prints, and the fast-growing-hierarchy level.
 const path = require('path');
 const M = require('../../index.js').Core; global.MetaNum = M; // the engine works on the core representation
 const { format } = require('../../format-metanum.js');
-const I = require('./sgh-inverse.tmp.js')(M), V = I.veblen;
+const I = require('../../sgh/inverse.js')(M), V = I.veblen;
 const inv = I.forBase(10), e = inv.veblen, X = M(10);
 const version = 'MetaNum+ ' + require('../../package.json').version;
 

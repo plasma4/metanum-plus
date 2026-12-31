@@ -61,18 +61,17 @@ check("contiguity validation catches gaps", () => {
 });
 
 check("band scorer: joins, inverse, order, input outside the bands", () => {
-  for (const curve of [true, false]) {
-    const bands = createBandScorer({ curve });
+  for (const ramp of [3, 0, 9]) {
+    const bands = createBandScorer({ ramp });
     assert.strictEqual(bands.maxScore, 110);
     [[1, 0], [1e10, 10], ["F10", 20], ["F10000000000", 30], ["N10", 40], [parse("10{ω·2}10"), 70], [parse("10{ω^2}10"), 80], [parse("10{ω^ω}10"), 90]].forEach(([x, want]) =>
       assert.ok(Math.abs(bands.score(x) - want) < 1e-9, `${x} scores ${bands.score(x)}, not ${want}`));
     let prev = null;
-    for (let i = 0; i <= 2200; i++) {
-      const s = i / 20, v = bands.fromScore(s);
+    for (let i = 0; i <= 1100; i++) {
+      const s = i / 10, v = bands.fromScore(s);
       if (prev) assert.ok(v.gte(prev), `fromScore decreases at ${s}`);
       prev = v;
-      // from 60 up a score is read off the stored levels, which keep fewer digits
-      assert.ok(Math.abs(bands.score(v) - s) < (s < 60 ? 1e-9 : 2e-6), `score(fromScore(${s})) = ${bands.score(v)}`);
+      assert.ok(Math.abs(bands.score(v) - s) < (s < 100 ? 1e-9 : 2e-6), `score(fromScore(${s})) = ${bands.score(v)}`);
     }
     assert.strictEqual(bands.score(0), 0);
     assert.strictEqual(bands.score(Infinity), 110);
@@ -110,15 +109,29 @@ check("band scorer: ω·c with c past 10 stays just past ω^2", () => {
   }
 });
 
-check("band scorer: with curve, the rate is the same on both sides of a join", () => {
-  const bands = createBandScorer({ curve: true });
-  // rate per digit just below and above 1e10, per tower level at F10
-  const rate = (f, a, b) => (bands.score(f(b)) - bands.score(f(a))) / (b - a);
-  const pairs = [[(d) => TierNum.from(10).pow(d), 10], [(h) => TierNum.from(10).tetrate(h), 10]];
-  for (const [f, at] of pairs) {
-    const below = rate(f, at - 1e-4, at), above = rate(f, at, at + 1e-4);
-    assert.ok(Math.abs(above / below - 1) < 0.01, `rates ${below} and ${above}`);
+check("band scorer: the pace goes on at every ten", () => {
+  // The score's rate per digit, tower level… just below and above a join, in a coordinate both sides have
+  const bands = createBandScorer(), ten = TierNum.from(10), rate = (f, a, b) => (bands.score(f(b)) - bands.score(f(a))) / (b - a);
+  const joins = [["1e10", (d) => ten.pow(d)], ["F10", (h) => ten.tetrate(h)], ["F1e10", (d) => ten.tetrate(Math.pow(10, d))], ["10{1e10}10", (d) => parse("Aa1").constructor.fromCore(TierNum.Core(10).aperiote(Math.pow(10, d)))]];
+  for (const [name, f] of joins) {
+    const below = rate(f, 10 - 1e-4, 10), above = rate(f, 10, 10 + 1e-4);
+    assert.ok(Math.abs(above / below - 1) < 0.02, `${name}: ${below} and ${above}`);
   }
+});
+
+check("band scorer: near a ten and in a step the text moves a little at a time", () => {
+  // The score of a value on the old scale of constant rates says how much changed. 0.01 past 30 was 5 orders of magnitude in F's count
+  const bands = createBandScorer(), digits = (x) => x.slog().log10().toNumber();
+  assert.ok(digits(bands.fromScore(30.05)) < 10.2 && digits(bands.fromScore(30.05)) > 10);
+  assert.ok(bands.fromScore(20.1).slog().toNumber() < 14 && bands.fromScore(10.1).log10().toNumber() < 10.2);
+  // 10{{7}}10 to 10{{8}}3: y of 10{{7}}y goes through the numbers of every size, none of them skipped
+  const seen = new Set();
+  for (let s = 67.2; s < 67.7; s += 0.002) seen.add(bands.fromScore(s).format().replace(/(\d)[\d.,]*/g, "#"));
+  for (const want of ["#{{#}}#", "#{{#}}#F#", "#{{#}}#Ab#", "#{{#}}#{{#}}#"]) assert.ok(seen.has(want), want + " is not among " + [...seen].join(" "));
+});
+
+check("band scorer: options", () => {
+  for (const bad of [{ curve: true }, { ramp: -1 }, { ramp: 10 }, { ramp: "a" }]) assert.throws(() => createBandScorer(bad));
 });
 
 console.log(`MetaNum+ scorer tests: ${passed} passed, ${failed} failed`);

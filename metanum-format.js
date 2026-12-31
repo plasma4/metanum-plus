@@ -27,6 +27,8 @@
   var Codec = MetaNum;
   var Parse = MetaNum.Parse;
 
+  var Words = typeof module !== "undefined" && module.exports ? require("./metanum-words.js") : globalScope.MetaNumWords;
+
   // Letter-notation engine (format-metanum.js). Node and bundles get it through
   // require; with plain <script> tags its `format` / `FORMAT_OPTIONS` are globals.
   var Letter = null;
@@ -43,9 +45,16 @@
   }
 
   // ascii: true. "10{w^2*6.309}10", "2.858eps8", "f_{3} o f_{1}^5(12.219)" and "1.000F100^-1", which parse() reads in every formatter
-  var ASCII = { "ω": "w", "·": "*", "ε": "eps", "⁻¹": "^-1", "∘": " o ", "…": "...", "↑": "^" };
-  function toAscii(text) { return text.replace(/⁻¹|[ω·ε∘…↑]/g, function (sign) { return ASCII[sign]; }); }
+  var ASCII = { "φ": "phi", "ψ": "psi", "Ω": "W", "ζ": "z", "η": "eta", "Γ": "G", "ω": "w", "·": "*", "ε": "eps", "⁻¹": "^-1", "∘": " o ", "…": "...", "↑": "^" };
+  function toAscii(text) {
+    if (text.indexOf("g_{") >= 0) return text.replace(/⁻¹|…|[φψΩζηΓω·ε]/g, function (sign) { return sign === "ε" ? "e" : ASCII[sign]; });
+    return text.replace(/⁻¹|[ω·ε∘…↑]/g, function (sign) { return ASCII[sign]; });
+  }
   function fromAscii(text) {
+    if (/^-?(?:1\/)?g_\{/.test(text)) {
+      var LETTERS = { phi: "φ", psi: "ψ", W: "Ω", z: "ζ", eta: "η", G: "Γ", w: "ω", "*": "·", "...": "…", e: "ε" };
+      return text.replace(/phi|psi|eta|\.\.\.|[Wzwe*G]/g, function (sign) { return LETTERS[sign]; });
+    }
     if (text.indexOf("eps") >= 0) text = text.replace(/eps(?=[\d.eE])/, "ε");
     if (/^-?(?:1\/)?(?:\d[\d,]*(?:\.\d+)?)?w\d/.test(text)) return text.replace(/w/, "ω");
     if (!/^-?(?:1\/)?(?:[Hf]_\{|10\{)/.test(text)) return text;
@@ -144,14 +153,22 @@
       throw new Error("[MetaNumFormat] precision must be a number in [0, 100], not " + precision);
     }
     var smallCutoff;
-    var suffixes = (Array.isArray(cfg.suffixes) ? cfg.suffixes : DEFAULT_SUFFIXES).map(function (name) {
+    // "standard" and "hyper" (one or two characters each, as in hyper-number) go up to a centillion, 10^303
+    if (typeof cfg.suffixes === "string") choice(cfg, "suffixes", ["standard", "hyper"]);
+    var ownNames = Array.isArray(cfg.suffixes);
+    var suffixes = (ownNames ? cfg.suffixes : cfg.suffixes === "standard" ? Words.STANDARD : cfg.suffixes === "hyper" ? Words.HYPER : DEFAULT_SUFFIXES).map(function (name) {
       return name === undefined || name === null || !String(name).trim() ? "" : String(name);
     });
-    var suffixCutoff = cfg.suffixCutoff !== undefined ? cfg.suffixCutoff : 1000;
-    var sciCutoffExp = cfg.sciCutoffExp !== undefined ? cfg.sciCutoffExp : suffixes.length * 3;
-    var eChainCutoff = cfg.eChainCutoff !== undefined ? cfg.eChainCutoff : 4; // E, EE, EEE -> F4
+    // 1,234 and 999,999 in full, then 1.2346M. A list of your own starts at its first name.
+    var suffixCutoff = cfg.suffixCutoff !== undefined ? cfg.suffixCutoff : ownNames ? 1000 : 1e6;
+    // notation "words": 1.2346 million, up to 999.99 millinillion; from there on e, and further on the letters
+    var words = cfg.notation === "words";
+    var sciCutoffExp = cfg.sciCutoffExp !== undefined ? cfg.sciCutoffExp : words ? 3006 : suffixes.length * 3;
+    // The name of 1000^i, or ""
+    function nameOf(i) { return !words ? suffixes[i] || "" : i < 1 || i > 3e15 ? "" : i === 1 ? " thousand" : " " + Words.illion(i - 1); }
+    var eChainCutoff = cfg.eChainCutoff !== undefined ? cfg.eChainCutoff : 4; // so many e's at most: eee9.999e9, and then 1.000F5
     var psiVariant = choice(cfg, "psiVariant", ["prefixed", "lazy", "rle"], "prefixed");
-    var notation = choice(cfg, "notation", ["auto", "suffix", "scientific", "psi", "hypere", "beaf", "arrow", "letter", "full", "hh", "fgh"], "auto");
+    var notation = choice(cfg, "notation", ["auto", "suffix", "words", "scientific", "psi", "hypere", "beaf", "arrow", "letter", "full", "hh", "fgh", "sgh"], "auto");
     var fullPrecision = cfg.fullPrecision === true || notation === "full";
     var rounding = choice(cfg, "rounding", ["floor", "round", "ceil"], "round");
     var significantDigits = cfg.significantDigits > 0 ? cfg.significantDigits : 0;
@@ -169,32 +186,73 @@
     var exponentLetter = choice(cfg, "exponentLetter", ["e", "E"], "e");
     // How "one divided by X" is written: "1/X", "X⁻¹", or by a function of the text of X
     var inverse = inverseRule(cfg.reciprocal), inverseAround = inverse.around;
-    // Notations "hh" and "fgh" (metanum-hardy.js): how much is written as functions, and whether constants have a fraction
-    var hierarchy = notation === "hh" || notation === "fgh" ? {
-      hierarchy: notation,
-      form: choice(cfg, "hierarchyForm", ["ordinal", "functions", "one"], notation === "hh" ? "ordinal" : "functions"),
-      fraction: cfg.hierarchyFraction !== false,
-      places: cfg.decimals && cfg.decimals.plain !== undefined ? cfg.decimals.plain : precision,
-      number: function (value) { return hierarchyNumber.format(value); }
-    } : null, hierarchyNumber = null;
-    if (hierarchy) {
-      if (!MetaNum._hierarchy) throw new Error("notation: \"" + notation + "\" needs metanum-hardy.js");
+    // Notations "hh", "fgh" (metanum-hardy.js) and "sgh" (metanum-sgh.js): how much is written as functions, whether
+    // constants have a fraction, and in `ordinals` how long an ordinal gets
+    var hierarchy = null, hierarchyNumber = null;
+    if (notation === "hh" || notation === "fgh" || notation === "sgh") {
+      var sgh = notation === "sgh", form = choice(cfg, "hierarchyForm", sgh ? ["ordinal", "psi", "one"] : ["ordinal", "functions", "one"], notation === "fgh" ? "functions" : "ordinal");
+      var fraction = cfg.hierarchyFraction !== false, detail = cfg.ordinals === undefined ? {} : cfg.ordinals;
+      if (detail === null || typeof detail !== "object") throw new Error("[MetaNumFormat] ordinals must be an object, like { terms: 4 }");
+      checkKeys("ordinals", detail, sgh ? ["terms", "depth", "powers", "decimals", "more"] : ["terms", "powers", "decimals", "more", "tower"]);
+      ["terms", "depth", "powers", "tower"].forEach(function (key) {
+        if (detail[key] !== undefined && typeof detail[key] !== "boolean" && !(detail[key] >= 1)) throw new Error("[MetaNumFormat] ordinals." + key + " must be a number from 1 up, not " + detail[key]);
+      });
+      if (detail.decimals !== undefined && !(detail.decimals >= 0 && detail.decimals <= 15)) throw new Error("[MetaNumFormat] ordinals.decimals must be a number from 0 to 15, not " + detail.decimals);
+      if (detail.more !== undefined && typeof detail.more !== "boolean" && !/^\D+$/.test(detail.more)) throw new Error("[MetaNumFormat] ordinals.more must be true, false or a text without digits, like \"...\"");
+      var repeats = detail.powers === false ? Infinity : detail.powers === true || detail.powers === undefined ? sgh ? 4 : 2 : Math.max(2, detail.powers);
+      var plainPlaces = cfg.decimals && typeof cfg.decimals.plain === "number" ? cfg.decimals.plain : precision;
+      hierarchy = {
+        hierarchy: notation, form: form, fraction: fraction,
+        places: !fraction ? 0 : detail.decimals !== undefined ? detail.decimals : sgh && cfg.precision === undefined && plainPlaces === precision ? undefined : plainPlaces,
+        terms: detail.terms, depth: detail.depth, tower: detail.tower === false ? Infinity : detail.tower === true ? undefined : detail.tower,
+        more: detail.more === undefined || detail.more === true ? "…" : detail.more || "", powers: repeats,
+        number: function (value) { return hierarchyNumber.format(value); },
+        height: function (h) { // of ω↑↑h: cut, with fewer decimals where it is long
+          if (h >= 1e9) return countText(h);
+          var places = fraction ? hierarchy.places : 0, size = String(Math.floor(h)).length;
+          if (gradual) places = gradual(size, places, "epsilon");
+          var unit = Math.pow(10, places), cut = Math.floor(h * unit + Math.max(1e-4, h * unit * 1e-14)) / unit;
+          return grouped(Number.isInteger(cut) ? String(cut) : cut.toFixed(places));
+        }
+      };
+      if (!(sgh ? MetaNum._slowGrowing : MetaNum._hierarchy)) throw new Error("notation: \"" + notation + "\" needs metanum-" + (sgh ? "sgh" : "hardy") + ".js");
       // an argument as a plain number up to a million, then with e and the letters
-      hierarchyNumber = createFormatter(Object.assign({}, cfg, { notation: "scientific", suffixCutoff: 1e6, transform: undefined },
-        hierarchy.fraction ? null : { decimals: Object.assign({}, cfg.decimals, { plain: 0 }), rounding: "floor" }));
+      hierarchyNumber = createFormatter(Object.assign({}, cfg, { notation: "scientific", suffixCutoff: 1e6, transform: undefined, ordinals: undefined, hierarchyForm: undefined },
+        fraction ? null : { decimals: Object.assign({}, cfg.decimals, { plain: 0 }), rounding: "floor" }));
     }
     var useCommas = cfg.useCommas !== false;
     // Decimals by kind of number; `precision` is the one for all of them.
     var kinds = cfg.decimals || {};
-    function kind(name, fallback) { return kinds[name] !== undefined ? kinds[name] : fallback; }
-    var plainDecimals = kind("plain", precision), suffixDecimals = kind("suffix", precision), sciDecimals = kind("scientific", precision);
-    var letterDecimals = kind("letters", precision), nameDecimals = kind("names", letterDecimals), epsilonDecimals = kind("epsilon", letterDecimals);
+    // A list or a function gives them by length: [4, 3, 2] is 1.2345M, 12.345M, 123.45M. The length is the number of digits
+    // before the point for "plain" and "suffix", and of the exponent or count for the others. The last entry goes on.
+    var byLength = {}, listed = false;
+    function kind(name, fallback) {
+      var value = kinds[name] !== undefined ? kinds[name] : fallback, list = Array.isArray(value);
+      if (list ? !value.length || !value.every(isPlaces) : typeof value !== "function" && !isPlaces(value)) {
+        throw new Error("[MetaNumFormat] decimals." + name + " must be a number from 0 to 100, a list of them or a function of the number of digits");
+      }
+      if (!list && typeof value !== "function") return value;
+      listed = true;
+      byLength[name] = list ? function (digits) { return value[Math.min(digits, value.length) - 1]; }
+        : function (digits) { var n = value(digits); if (!isPlaces(n)) throw new Error("[MetaNumFormat] decimals." + name + "(" + digits + ") must be a number from 0 to 100, not " + n); return n; };
+      if (list) return Math.max.apply(null, value);
+      for (var most = 0, d = 1; d <= (name === "suffix" ? 3 : 9); d++) most = Math.max(most, byLength[name](d));
+      return most;
+    }
+    function isPlaces(n) { return typeof n === "number" && n >= 0 && n <= 100; }
+    function own(name) { return kinds[name] !== undefined ? kinds[name] : precision; }
+    var plainDecimals = kind("plain", precision), suffixDecimals = kind("suffix", cfg.precision === undefined ? [4, 3, 2] : precision), sciDecimals = kind("scientific", precision);
+    var letterDecimals = kind("letters", precision), nameDecimals = kind("names", own("letters")), epsilonDecimals = kind("epsilon", own("letters"));
     checkKeys("decimals", kinds, ["plain", "suffix"].concat(REGIONS));
     var gradual = gradualRule(cfg.gradualDecimals);
-    var gradualPlain = gradual && !(cfg.gradualDecimals && cfg.gradualDecimals.plain === false) ? gradual : null;
-    var gradualEpsilon = gradual && !(cfg.gradualDecimals && cfg.gradualDecimals.epsilon === false) ? gradual : null;
+    if (byLength.plain || byLength.scientific || byLength.letters || byLength.names || byLength.epsilon) {
+      var usual = gradual || function (digits, decimals) { return decimals; };
+      gradual = function (digits, decimals, name) { return (byLength[name || "scientific"] || function () { return usual(digits, decimals, name); })(digits); };
+    }
+    var gradualPlain = byLength.plain ? gradual : gradual && !(cfg.gradualDecimals && cfg.gradualDecimals.plain === false) ? gradual : null;
+    var gradualEpsilon = byLength.epsilon ? gradual : gradual && !(cfg.gradualDecimals && cfg.gradualDecimals.epsilon === false) ? gradual : null;
     // The same rule for the letters: 3.162F9,999 and then 3.16F10,000
-    var gradualLetters = gradual && !(cfg.gradualDecimals && cfg.gradualDecimals.letters === false) ? gradual : null;
+    var gradualLetters = byLength.letters || byLength.names ? gradual : gradual && !(cfg.gradualDecimals && cfg.gradualDecimals.letters === false) ? gradual : null;
     // Which kinds of number keep a mantissa: "3.162F5" with one, "F5.500" without
     var withMantissa = mantissaRule(cfg.mantissa);
     smallCutoff = plainDecimals >= 1 ? Math.pow(10, -plainDecimals) : 1e-3;
@@ -206,16 +264,17 @@
       try { return write(); } finally { direction = before; }
     }
 
-    // num >= 0 as text. A number from the fraction of an exponent `from` carries that one's error.
-    function trimFixed(num, prec, from) {
+    // num >= 0 as text. A number from the fraction of an exponent `from` carries that one's error: of a double where the
+    // exponent is the stored number itself, `stored`, and more where it comes out of a tower.
+    function trimFixed(num, prec, from, stored) {
       if (direction === "round" && !significantDigits) return num.toFixed(prec);
       var eng = letterEngine();
-      return eng ? eng.roundDecimals(num, prec, direction, significantDigits, from ? Math.min(3e-6, 3e-11 + 1e-12 * from) : 3e-14) : num.toFixed(prec);
+      return eng ? eng.roundDecimals(num, prec, direction, significantDigits, from ? Math.min(3e-6, 3e-11 + (stored ? 2e-15 : 1e-12) * from) : 3e-14) : num.toFixed(prec);
     }
     // mantissa and exponent as text, with the carry that rounding can cause:
     // 9.9996 and 5 at 3 digits are "1.000" and 6, not "10.000" and 5.
     function roundMantissa(mant, exp, prec) {
-      var text = trimFixed(mant, mantissaPlaces(prec, exp), Math.abs(exp));
+      var text = trimFixed(mant, mantissaPlaces(prec, exp), Math.abs(exp), true);
       return (mant >= 9.4 || direction === "ceil") && Number(text) >= 10 ? { mant: trimFixed(1, mantissaPlaces(prec, exp + 1)), exp: exp + 1 } : { mant: text, exp: exp };
     }
     // By default one decimal fewer per digit of the exponent past the fourth: 1.568e9,999, 1.57e10,000, 1.6e100,000.
@@ -250,7 +309,7 @@
       letterOpts.multiLetterDigits = nameDecimals;
     }
     if (cfg.useCommas !== undefined) letterOpts.useCommas = useCommas;
-    if (cfg.gradualDecimals !== undefined) {
+    if (cfg.gradualDecimals !== undefined || listed && gradual) {
       letterOpts.gradualDecimals = gradual || function (digits, decimals) { return decimals; };
       letterOpts.gradualPlain = gradualPlain !== null;
       letterOpts.gradualEpsilon = gradualEpsilon !== null;
@@ -260,7 +319,7 @@
       for (var lk in cfg.letter) if (Object.prototype.hasOwnProperty.call(cfg.letter, lk)) letterOpts[lk] = cfg.letter[lk];
     }
     function letterFormat(core) {
-      var one = oneLevel ? oneLetter(core) : null;
+      var one = oneLevel ? oneLetter(core) : towerText(core);
       if (one !== null) return one;
       var text = engineText(core);
       if (!withMantissa) return text;
@@ -281,15 +340,26 @@
     // oneLevel: true. The value as Γ(x) with one letter Γ, or null where it has one already or stands past the names
     function oneLetter(core) {
       if (core.sign !== 1 || core.layer > 0) return null;
+      var tower = towerText(core);
+      if (tower !== null) return tower;
       var pair = twoLevels ? twoLetters(core) : null;
       if (pair !== null) return pair;
       var eng = letterEngine(), top = finiteTop(core), at = top ? null : eng && eng.leadingLevel ? eng.leadingLevel(core) : null;
-      if (top && top.level > 2 && top.level <= 10 && top.height <= 1e9) return tailText(letterForLevel(top.level), top.height, "");
-      var height = top && top.level > 10 ? finiteLevel(core) : 0; // 10{11.5}10 is Aa at 11.5
-      if (height > 10 && height <= 1e9) return tailText("Aa", nearWhole(height), "");
+      if (top && top.level > 2 && top.level <= 10 && top.height < 1e9 && !(top.level === 10 && top.height > 10 && nesting === 2)) return tailText(letterForLevel(top.level), top.height, "");
+      var height = top && top.level >= 10 ? finiteLevel(core) : 0; // 10{11.5}10 is Aa at 11.5
+      if (height > 10 && height < 1e9) return tailText("Aa", nearWhole(height), "");
       if (layers !== "symbols" && layers !== "epsilon") return null; // the other styles have one Ab there already
       if (at === null || at.level.length !== 2 || at.level[1] !== 1 || at.level[0] !== 1 || at.x > 10) return null;
       return tailText("Ab", nearWhole(at.x), "");
+    }
+    // From F(eChainCutoff + 1) on a tower is written by its height: ee1.000e10 is F4 and eee1.000e10 is 1.000F5. (By how it is
+    // stored it changed at 10^10^10^10^9.007e15, in the middle of nothing.)
+    function towerText(core) {
+      if (core.sign !== 1 || core.layer > 0 || core.array.length > 1) return null;
+      var row = core.array[0];
+      if (!(row[1] > 0) || row.length > 2 && row.slice(2).some(Boolean)) return null;
+      var top = finiteTop(core);
+      return top && top.level === 2 && top.height >= eChainCutoff + 1 - 1e-12 && top.height < 1e9 ? tailText("F", nearWhole(top.height), "") : null;
     }
     // nesting: 2. From Γ(10) to Γ(Γ(10)), which are 2 and 3 for the next letter: Γ and the text of what it is applied to.
     // Null elsewhere, and where the usual text has Γ already, 1.000H4,674. Null too where it would be an array in an array:
@@ -302,7 +372,7 @@
         if (inner) return null;
         var k = top.length - 1;
         while (k > 0 && !top[k]) k--;
-        if (k < 2 || k > 10 || top[k] !== 1) return null;
+        if (k < 2 || k > 9 || top[k] !== 1) return null; // (from N10 on it is Aa: 2.077Aa10)
         at = finiteTop(core);
         if (!at || at.level !== k + 1 || at.height > 3 - 1e-9) return null;
         return letterForLevel(k) + innerText([top.slice(0, k)]);
@@ -367,13 +437,28 @@
         if (Math.abs(x - near) < error) x = near;
         var text = trimFixed(x, places(x));
         if (String(Math.floor(Number(text))).length > String(Math.floor(x)).length) text = trimFixed(Number(text), places(Number(text)));
+        if (Number(text) >= 1e9 && region !== "scientific") return letter + minus + countBehind(Number(text));
         return letter + minus + grouped(text);
       }
       var whole = Math.floor(x), limit = letter.length > 1 && letter.slice(-1) === "a", f = x - whole;
       var alpha = trimFixed(limit ? 2 * Math.pow(5, f) : Math.pow(10, f), places(whole), whole);
-      if (Number(alpha) >= 10) { whole++; alpha = trimFixed(limit ? 2 : 1, places(whole)); }
+      if (Number(alpha) >= 10) {
+        whole++;
+        if (whole >= 1e9) return letter + countBehind(whole);
+        alpha = trimFixed(limit ? 2 : 1, places(whole));
+      }
       return alpha + letter + grouped(whole);
     }
+    // A count from 10^9 on, in every notation: F1.500e9, G1.500e9, 10{3}1.500e9
+    function countText(h) { return tailText("e", Math.log10(h), ""); }
+    // Behind a letter, without a mantissa: "FE9.280", since "Fe" is the name after "Fd"
+    // The number inside 10{ω}…: no suffix there either
+    function countInside(inner) {
+      var h = inner.toNumber();
+      return h >= 1000 && h < 1e300 ? countOf(h, letterDecimals) : formatPositive(inner);
+    }
+    function countBehind(h) { return countText(h).replace(/^e/, "E"); }
+    function countOf(h, decimals, kind) { return h >= 1e9 ? countText(h) : grouped(argument(h, decimals, kind)); }
     // 10^x for x >= 1000 or so, and below 1: "e12,345.20", "e-12.500"
     function exponentText(x) {
       return x < 0 ? turned(function () { return tailText("e", -x, "-"); }) : tailText("e", x, "");
@@ -395,10 +480,12 @@
     // The exponent of each suffix for parse(): as written, and in lower case where only one suffix has that
     // spelling ("m" and "M" can both be suffixes, and then only the exact one counts).
     var suffixMap = Object.create(null), looseMap = Object.create(null);
+    var checking = false; // while the suffixes themselves are looked at, "10 million" is only a number if they say so
     function readSuffixes() {
+      checking = true;
       var names = suffixes.map(function (suffix) { return suffix.trim(); });
       function refuse(name, why) { throw new Error("suffixes: " + JSON.stringify(name) + " " + why); }
-      if (cfg.suffixes) names.forEach(function (name, i) {
+      if (ownNames) names.forEach(function (name, i) {
         if (i === 0 || !name) return;
         if (names.indexOf(name, 1) !== i) refuse(name, "is there twice, so 1.5" + name + " would be two numbers");
         // "e5" would turn 1.5 thousand into the text of 150,000 ("1.5e5"), and "Ab3" or "0" are no better
@@ -410,6 +497,7 @@
         suffixMap[name] = i * 3;
         looseMap[low] = looseMap[low] === undefined ? i * 3 : null;
       });
+      checking = false;
     }
     // "1.235M", "2.5 million", "3千" by this formatter's suffixes; null for other text
     function readSuffixed(text) {
@@ -417,6 +505,11 @@
       if (!m) return null;
       var name = m[2].trim(), exp = suffixMap[name];
       if (exp === undefined) exp = looseMap[name.toLowerCase()];
+      if ((exp === undefined || exp === null) && !checking) {
+        // The names everybody knows. Short ones only without a list of your own, where "m" may be a thousand
+        exp = Words.longExponent(name);
+        if (exp === null && !ownNames) exp = Words.shortExponent(name);
+      }
       return exp === undefined || exp === null ? null : MetaNum.fromMantissaExponent(Number(m[1]), exp);
     }
 
@@ -429,8 +522,8 @@
       if (val < suffixCutoff) {
         if (Number.isInteger(val)) return grouped(val);
         // 999.999, 1,234.57, 12,345.7, 123,457
-        var fixed = trimFixed(val, gradualPlain && val >= 1000 ? gradualPlain(String(Math.floor(val)).length, plainDecimals, "plain") : plainDecimals);
-        if (gradualPlain && val >= 999 && Number(fixed) >= 1000 && Math.floor(Number(fixed)) > Math.floor(val)) fixed = trimFixed(Number(fixed), gradualPlain(String(Math.floor(Number(fixed))).length, plainDecimals, "plain"));
+        var fixed = trimFixed(val, gradualPlain && (val >= 1000 || byLength.plain) ? gradualPlain(String(Math.floor(val)).length, plainDecimals, "plain") : plainDecimals);
+        if (gradualPlain && (val >= 999 || byLength.plain) && String(Math.floor(Number(fixed))).length > String(Math.floor(val)).length && Number(fixed) >= (byLength.plain ? 1 : 1000) && Math.floor(Number(fixed)) > Math.floor(val)) fixed = trimFixed(Number(fixed), gradualPlain(String(Math.floor(Number(fixed))).length, plainDecimals, "plain"));
         if (val < suffixCutoff - 1 && direction !== "ceil" || Number(fixed) < suffixCutoff) return grouped(fixed);
         val = suffixCutoff; // 999.9999 rounds up to the first suffix
       }
@@ -443,23 +536,30 @@
       return r.mant + "e" + grouped(r.exp);
     }
 
+    // 1.2345, 12.345 and 123.45, or by decimals.suffix. 9.99996 is 10.000 and not 10.0000
+    function suffixMantissa(x, from) {
+      var rule = byLength.suffix, size = String(Math.floor(x)).length;
+      var text = trimFixed(x, rule ? rule(size) : suffixDecimals, from), after = String(Math.floor(Number(text))).length;
+      return rule && after > size && after <= 3 ? trimFixed(Number(text), rule(after)) : text;
+    }
     // "1.235M" for the plain value val with exponent exp, or for 10^exp when val is null;
     // null where no suffix applies. A mantissa that rounds to 1000 takes the next suffix.
     function formatSuffix(exp, val) {
-      if ((notation !== "auto" && notation !== "suffix") || !(exp < sciCutoffExp)) return null;
+      if ((notation !== "auto" && notation !== "suffix" && !words) || !(exp < sciCutoffExp)) return null;
       var idx = Math.floor(exp / 3);
-      if (idx < 1 || !suffixes[idx]) return null; // "" is a power of 1000 without a name
+      if (idx < 1 || !nameOf(idx)) return null; // "" is a power of 1000 without a name
       var scaled = val === null ? Math.pow(10, exp - idx * 3) : val / Math.pow(10, idx * 3);
-      var text = trimFixed(scaled, suffixDecimals, val === null ? exp : 0);
-      if (scaled < 999 && direction !== "ceil" || Number(text) < 1000) return text + suffixes[idx];
-      if (suffixes[idx + 1] && (idx + 1) * 3 < sciCutoffExp) return trimFixed(1, suffixDecimals) + suffixes[idx + 1];
+      var text = suffixMantissa(scaled, val === null ? exp : 0);
+      if (scaled < 999 && direction !== "ceil" || Number(text) < 1000) return text + nameOf(idx);
+      if (nameOf(idx + 1) && (idx + 1) * 3 < sciCutoffExp) return suffixMantissa(1, 0) + nameOf(idx + 1);
       return withMantissa && !withMantissa("e") ? exponentText((idx + 1) * 3) : trimFixed(1, sciDecimals) + "e" + (idx + 1) * 3;
     }
 
     function formatELevel(eVal) {
       if (notation === "beaf") {
-        if (eVal < 0) return inverse("{10, " + turned(function () { return argument(-eVal, sciDecimals, "scientific"); }) + "}");
-        return "{10, " + argument(eVal, sciDecimals, "scientific") + "}";
+        var entry = function (x) { return x >= 1e9 ? countText(x) : argument(x, sciDecimals, "scientific"); };
+        if (eVal < 0) return inverse("{10, " + turned(function () { return entry(-eVal); }) + "}");
+        return "{10, " + entry(eVal) + "}";
       }
       if (withMantissa && Math.abs(eVal) < 1e9 && (eVal < 0 || notation !== "hypere" && notation !== "arrow") && !withMantissa("e")) {
         var named = eVal < 0 ? null : formatSuffix(eVal, null);
@@ -480,15 +580,15 @@
       }
       var suffixed = formatSuffix(eVal, null);
       if (suffixed !== null) return suffixed;
-      if (notation === "hypere") return "E" + grouped(argument(eVal, sciDecimals, "scientific"));
-      if (notation === "arrow") return "10{1}" + grouped(argument(eVal, sciDecimals, "scientific"));
+      if (notation === "hypere") return "E" + countOf(eVal, sciDecimals, "scientific");
+      if (notation === "arrow") return "10{1}" + countOf(eVal, sciDecimals, "scientific");
       if (eVal < 1e9) {
         var eFloor = Math.floor(eVal);
         var r = roundMantissa(Math.pow(10, eVal - eFloor), eFloor, sciDecimals);
-        if (r.exp >= 1e9) return "e" + formatPlain(r.exp);
+        if (r.exp >= 1e9) return "e" + countText(r.exp);
         return r.mant + "e" + grouped(r.exp);
       }
-      return "e" + formatPlain(eVal);
+      return "e" + countText(eVal);
     }
 
     function formatTowerTier0(eLayer, mag) {
@@ -502,21 +602,21 @@
       var towerH = eLayer + magSlog0;
       if (notation === "hypere") {
         // E a#b is E applied b times to a, so E1#h = 10^^h (E10#h is 10^^(h+1)).
-        if (eLayer <= 3) return "E" + grouped(argument(mag, letterDecimals)) + "#" + eLayer;
-        return "E1#" + grouped(argument(towerH, letterDecimals));
+        if (eLayer <= 3) return "E" + countOf(mag, letterDecimals) + "#" + eLayer;
+        return "E1#" + countOf(towerH, letterDecimals);
       }
       if (notation === "beaf") {
         return beafText([2], heightText(towerH));
       }
       if (notation === "arrow") {
-        return "10{2}" + grouped(argument(towerH, letterDecimals));
+        return "10{2}" + countOf(towerH, letterDecimals);
       }
       // From 10^9 on an exponent is written by its own exponent, as after one "e"
-      while (mag >= 1e9) { mag = Math.log10(mag); eLayer++; }
+      while (mag >= 1e9 && !(eLayer === eChainCutoff - 1 && mag < 1e10)) { mag = Math.log10(mag); eLayer++; }
       if (eLayer < eChainCutoff) {
         // e.g. eLayer=2 -> "ee500", eLayer=3 -> "eee500"
         var prefix = psiVariant === "rle" ? formatRepeat("e", eLayer) : "e".repeat(eLayer);
-        return prefix + grouped(argument(mag, letterDecimals));
+        return prefix + (mag >= 1e9 && /[A-Z]$/.test(prefix) ? countBehind(mag) : countOf(mag, letterDecimals));
       }
       // Tetration / F-level: height = eLayer + slog10(mag)
       var magSlog = 0;
@@ -527,12 +627,12 @@
       }
       var height = eLayer + magSlog;
       if (psiVariant === "lazy") {
-        return "F" + grouped(argument(height, letterDecimals));
+        return "F" + (height >= 1e9 ? countBehind(height) : countOf(height, letterDecimals));
       }
       if (psiVariant === "rle") {
         return formatRepeat("e", eLayer) + grouped(argument(mag, letterDecimals));
       }
-      if (height >= 1e9) return "F" + formatPlain(height);
+      if (height >= 1e9) return "F" + countBehind(height);
       // 'prefixed': mantissa * F(intHeight) where mantissa = 10^frac, or F(height) with mantissa: false
       return tailText("F", height, "");
     }
@@ -548,6 +648,7 @@
       return CoreMetaNum._arrowCoordinate(core);
     }
     function heightText(h, decimals) {
+      if (h >= 1e9) return countText(h);
       return Number.isInteger(h) ? String(h) : argument(h, decimals === undefined ? letterDecimals : decimals);
     }
     // The argument x of 10{front}…10{level}x: 10{{2}}4 is exactly that, and what is only close to it is 10{{2}}4.000
@@ -640,7 +741,7 @@
         var levels = levelsOf(core, 2);
         if (levels === null) return letterFormat(core);
         var name = function (c) { return "10{" + (c.length === 1 ? c[0] : "ω" + (c[1] > 1 ? "·" + c[1] : "") + (c[0] ? "+" + c[0] : "")) + "}"; };
-        return levels.front.map(name).join("") + (levels.level ? name(levels.level) + grouped(levelArgument(core, levels.front, levels.level, levels.x)) : formatPositive(levels.inner));
+        return levels.front.map(name).join("") + (levels.level ? name(levels.level) + grouped(levelArgument(core, levels.front, levels.level, levels.x)) : countInside(levels.inner));
       }
       var alpha = Math.max(1, at.index), towers = at.layer;
       while (alpha >= 10) { alpha = Math.log10(alpha); towers++; }
@@ -656,7 +757,7 @@
     // The letter engine calls it for the levels it has no one name for.
     function braceLevel(core, digits, letterDigits) {
       if (letterDigits !== undefined) {
-        if (!oneLevel) return null;
+        if (!oneLevel) return towerText(core);
         var both = [letterDecimals, nameDecimals];
         letterDecimals = letterDigits;
         nameDecimals = digits;
@@ -745,11 +846,11 @@
           var ht = heightText(ft.height);
           if (notation === "beaf") return beafText([ft.level], ht);
           ht = grouped(ht);
-          if (notation === "arrow") return "10{" + grouped(ft.level) + "}" + ht;
+          if (notation === "arrow") return "10{" + (ft.level >= 1e9 ? countText(ft.level) : grouped(ft.level)) + "}" + ht;
           // Hyper-E: 10{L}h = E1#1#…#h with L-1 hyperions (10^^^h = E1#1#h).
           // Past 8 levels the run of ones is longer than the arrow form.
           if (ft.level <= 8) return "E1" + "#1".repeat(ft.level - 2) + "#" + ht;
-          return "10{" + grouped(ft.level) + "}" + ht;
+          return "10{" + (ft.level >= 1e9 ? countText(ft.level) : grouped(ft.level)) + "}" + ht;
         }
         // Past linear arrays (ω^ω), and in Hyper-E and arrows past ω, there is no spelling: use the
         // other notation rather than a made-up one.
@@ -808,7 +909,7 @@
     }
     function formatPositive(m) {
       if (hierarchy) {
-        var small = m.tier !== 0 && m.inner.sign === 2, reading = MetaNum._hierarchy.write(small ? m.rec() : m, hierarchy);
+        var small = m.tier !== 0 && m.inner.sign === 2, reading = (notation === "sgh" ? MetaNum._slowGrowing : MetaNum._hierarchy).write(small ? m.rec() : m, hierarchy);
         if (reading !== null) return small ? inverse(reading) : reading;
       }
       if (m.tier === 0) {
@@ -903,9 +1004,81 @@
     }
 
     // ── Disambiguated Parser ──────────────────────────────────────────────
+    // What people type and no notation writes: "2 million", "G1B", "1.5 × 10^6", "10⁶", "10↑↑5", "(10^^)^3 5", "50%".
+    // Null for other text. Asked only for text that is nothing else.
+    function readHuman(s, parseOpts) {
+      var m, value, i, inner = function (text) { return parse(text, parseOpts); };
+      if (!s || s.length > 5000) return null;
+      if (s[0] === "+" || s[0] === "-") {
+        if (/^[+-]\s*[+-]/.test(s)) return null;
+        value = inner(s.slice(1).trim());
+        return s[0] === "-" ? value.neg() : value;
+      }
+      if (/^(?:inf|infinity|∞)$/i.test(s)) return MetaNum.POSITIVE_INFINITY;
+      if (/^googol$/i.test(s)) return MetaNum.TEN.pow(100);
+      if (/^googolplex$/i.test(s)) return MetaNum.TEN.pow(MetaNum.TEN.pow(100));
+      if (/[⁰¹²³⁴⁵⁶⁷⁸⁹]/.test(s)) return inner(s.replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]+/g, function (run) { return "^" + run.replace(/./g, function (c) { return "⁰¹²³⁴⁵⁶⁷⁸⁹".indexOf(c); }); }));
+      var parts = Words.readWords(s); // ("1e6 million" is 10^12)
+      if (parts !== null) return parts.reduce(function (sum, part) { return sum.add(MetaNum.fromMantissaExponent(part[0], part[1])); }, MetaNum.ZERO);
+      // 1_000_000, 1 000 000, 1'000'000
+      if (/^\d{1,3}(?:[_ '’\u00a0\u202f]\d{3})+(?!\d)/.test(s)) return inner(s.replace(/(\d)[_ '’\u00a0\u202f](?=\d{3}(?!\d))/g, "$1"));
+      // ExpantaNum's (10^^)^3 5 is 10^^10^^10^^5. Without the 5 it is 10^^10^^10
+      if ((m = /^\(\s*10\s*(\^+|\{\s*\d+\s*\})\s*\)\s*\^\s*(\d+)\s*(.*)$/.exec(s))) {
+        var level = m[1][0] === "^" ? m[1].length : Number(m[1].replace(/\D/g, "")), count = Number(m[2]);
+        value = m[3] ? inner(m[3].replace(/^[*·×]\s*/, "")) : MetaNum.ONE;
+        if (!(level >= 1 && count <= 9e15) || value.isNaN()) return MetaNum.NaN;
+        // (by the rule of the letters 10{k+1}(n + f) is 10{k} n times on 10^f)
+        if (value.gte(1) && value.lte(10)) return MetaNum.TEN.arrow(level + 1)(count + Math.log10(value.toNumber()));
+        for (i = 0; i < count; i++) {
+          var next = MetaNum.TEN.arrow(level)(value);
+          if (next.eq(value)) break;
+          value = next;
+          if (i > 2000) return MetaNum.TEN.arrow(level + 1)(MetaNum.from(count - i).add(heightAt(value, level + 1)));
+        }
+        return value;
+      }
+      if (s[0] === "(" && s[s.length - 1] === ")") {
+        for (var depth = 0, at = 0; at < s.length; at++) if (s[at] === "(") depth++; else if (s[at] === ")" && --depth === 0) break;
+        if (at === s.length - 1) return inner(s.slice(1, -1).trim());
+      }
+      if ((m = /^(.*\d)\s*%$/.exec(s))) return inner(m[1]).div(100);
+      if ((m = /^(\d+(?:\.\d+)?)\s*!$/.exec(s))) return MetaNum.from(m[1]).fact();
+      if ((m = /^(\d+)\s*(?:->|→)\s*(\d+)(?:\s*(?:->|→)\s*(\d+))?$/.exec(s))) return MetaNum.from(m[1]).arrow(Number(m[3] || 1))(MetaNum.from(m[2]));
+      // 10^^^5 with any number of arrows, 10^{3}5 and 10↑^3 5 (three arrows)
+      if ((m = /^(\d+(?:\.\d+)?)\s*\^\s*(?:\{\s*(\d+)\s*\}|\^(\d+)\s)\s*(\S.*)$/.exec(s))) return MetaNum.from(m[1]).arrow(Number(m[2] || m[3]))(inner(m[4]));
+      if ((m = /^(\d+(?:\.\d+)?)\s*(\^+)\s*([^\s^].*)$/.exec(s)) && !/^\d+(?:\.\d+)?$/.test(m[3])) {
+        value = inner(m[3]);
+        return value.isNaN() ? null : m[2].length === 1 ? MetaNum.from(m[1]).pow(value) : MetaNum.from(m[1]).arrow(m[2].length)(value);
+      }
+      // 1.5 × 10^6, 1.5x10^6, 2*3
+      if ((m = /^(\d[\d.]*(?:e\d+)?)\s*[×x*·]\s*(\(?\d.*)$/i.exec(s))) return MetaNum.from(m[1]).mul(inner(m[2]));
+      // a named number behind something: G1B, 1e1K, 10^^1M, 10{{2}}1.5 million
+      if ((m = /^(.*(?:[A-Za-zε^(]|\}))\s*(\d[\d,]*(?:\.\d+)?\s*[A-Za-z]+)$/.exec(s))) {
+        value = readSuffixed(m[2].replace(/,/g, ""));
+        if (value !== null && value.lt(9e15)) return inner(m[1] + String(value.toNumber()));
+        var letter = /^([A-Z][a-z]*)$/.exec(m[1]);
+        if (value !== null && letter) return letter[1] === "E" ? MetaNum.TEN.pow(value) : letter[1].length === 1 ? ARROW_LETTERS.indexOf(letter[1]) < 0 ? null : MetaNum.TEN.arrow(ARROW_LETTERS.indexOf(letter[1]) + 1)(value) : applyLevel(coefficients(letter[1]), value);
+      }
+      return null;
+    }
+    function heightAt(value, level) {
+      var top = finiteTop(value.toCore());
+      return top && top.level === level ? top.height : 1;
+    }
+
     function parse(str, parseOpts) {
       if (typeof str !== "string") return MetaNum.from(str);
-      var s = fromAscii(str.trim());
+      var text = str.trim().replace(/^[−–]/, "-"), auto = !checking && !(parseOpts && parseOpts.mode && parseOpts.mode !== "auto");
+      if (auto && text.indexOf("↑") >= 0 && !/[HfgωψΩ]/.test(text)) text = text.replace(/↑/g, "^");
+      // 1.234,5: a comma that groups nothing is not skipped over
+      if (auto && /^[-+]?\d[\d.,]*$/.test(text) && /,/.test(text) && !/^[-+]?\d{1,3}(?:,\d{3})*(?:\.\d+)?$/.test(text) && !/^[-+]?\d+(?:\.\d+)?$/.test(text.replace(/,(?=\d{3}(?!\d))/g, ""))) return MetaNum.NaN;
+      var value = parseText(text, parseOpts);
+      if (!auto || !value.isNaN() || text === "NaN" || !text) return value;
+      var human = readHuman(text, parseOpts);
+      return human === null ? value : human;
+    }
+    function parseText(str, parseOpts) {
+      var s = fromAscii(str);
       var mode = (parseOpts && parseOpts.mode) || "auto";
 
       if (s === "NaN") return MetaNum.NaN;
@@ -918,6 +1091,10 @@
         var named = MetaNum._hierarchy.read(s.replace(/^-/, ""), function (inner) { return parse(inner, parseOpts); });
         return named === null ? MetaNum.NaN : s[0] === "-" ? named.neg() : named;
       }
+      if (MetaNum._slowGrowing && /^-?g_\{/.test(s) && !(Parse && Parse.splitReciprocal(s).reciprocal)) {
+        var slow = MetaNum._slowGrowing.read(s.replace(/^-/, ""));
+        return slow === null ? MetaNum.NaN : s[0] === "-" ? slow.neg() : slow;
+      }
 
       // 1. Lossless canonical strings
       if (mode === "canonical" || s.indexOf("M0:") === 0 || s.indexOf("M1:") === 0) {
@@ -926,6 +1103,12 @@
 
       // Digit grouping, except where a comma separates (arrays)
       if (!/^-?(?:1\s*\/\s*\(?)?[{[]/.test(s) && !/\{\d+(?:\.\d+)?,\s?[\d{]/.test(s.replace(/10\{+\d{1,3}(?:,\d{3})+\}+/g, ""))) s = s.replace(/(\d),(?=\d{3}(?!\d))/g, "$1");
+
+      // An operator from 10^9 on: "10{4.572e9}3.211", and "10{e9.660}3.211" without a mantissa
+      s = s.replace(/^(-?(?:1\/)?10\{)([\d.]*)[eE](\d+(?:\.\d+)?)\}/, function (all, front, m, e) {
+        var level = (m ? Number(m) : 1) * Math.pow(10, Number(e));
+        return level < 1e21 ? front + level.toFixed(0) + "}" : all;
+      });
 
       // 1a. This formatter's suffixes ("1.235M", "2.50Qa"). No other notation can write the same text:
       // readSuffixes() refuses a suffix that would.
@@ -976,7 +1159,9 @@
       // 3. Hyper-E mode (e.g. "E100#2", "E1#7.123", "E1#1#5", "E1#(E100)").
       // The core reads every form: E a#b is E applied b times to a, a run of
       // ones selects the arrow level, and a real last argument is a height.
-      if (mode === "hypere" || (mode === "auto" && /^-?E+[\d.]+#/.test(s))) {
+      if (mode === "hypere" || (mode === "auto" && /^-?E+[\d.]+(?:e\d+)?#/.test(s))) {
+        s = s.replace(/(\d+(?:\.\d+)?)e(\d{1,2})(?=#|$)/g, function (count) { return String(Number(count)); }) // E1#1.500e9
+          .replace(/#e(\d{1,2}(?:\.\d+)?)$/, function (all, e) { return "#" + Math.round(Math.pow(10, Number(e))); }); // E1#e9.176
         return MetaNum.fromHyperE(s);
       }
 

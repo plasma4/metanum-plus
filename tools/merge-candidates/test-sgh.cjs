@@ -1,10 +1,10 @@
-// node tools/merge-candidates/test-sgh.cjs [path/to/metanum.js] — tests for sgh-engine.tmp.js against sgh-literal.tmp.js
+// node tools/merge-candidates/test-sgh.cjs [path/to/metanum.js] — tests for sgh/engine.js against sgh-literal.tmp.js
 const path = require('path');
 const fs = require('fs');
 // Default: MetaNum.Core (metanum.js) as loaded by the package entry point. The engine works on the plain
-// array representation; sgh.tmp.js is the MetaNum+ front end (tested in test-sgh-plus.cjs).
+// array representation; metanum-sgh.js is the MetaNum+ front end (tested in test-sgh-plus.cjs).
 const M = process.argv[2] ? require(path.resolve(process.argv[2])) : require('../../index.js').Core; global.MetaNum = M;
-const S = require('./sgh-engine.tmp.js')(M);
+const S = require('../../sgh/engine.js')(M);
 let pass = 0, fail = 0;
 const J = (x) => { const s = JSON.stringify(x.array) + (x.layer ? ' L' + x.layer : ''); return s.length > 100 ? s.slice(0, 97) + '…' : s; };
 function check(label, ok, detail) { if (ok) pass++; else { fail++; console.log('FAIL | ' + label + (detail ? ' | ' + detail : '')); } }

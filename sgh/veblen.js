@@ -1,8 +1,8 @@
-// sgh-veblen.tmp.js — the slow-growing hierarchy past Γ₀: Veblen functions of several arguments.
-// See SGH.md in this folder. Builds on sgh-engine.tmp.js (which stays the exact engine below Γ₀).
+// sgh/veblen.js — the slow-growing hierarchy past Γ₀: Veblen functions of several arguments.
+// See docs/sgh.md. Builds on sgh/engine.js (which stays the exact engine below Γ₀).
 //
 // Ordinals: Cantor normal form plus φ(a_k, …, a_1, a_0, η) with any number of arguments, each an
-// ordinal of the notation. φ(a, η) is the two-argument function of sgh-engine.tmp.js, φ(1, 0, η) = Γ_η,
+// ordinal of the notation. φ(a, η) is the two-argument function of sgh/engine.js, φ(1, 0, η) = Γ_η,
 // φ(1, 0, 0, 0) is the Ackermann ordinal. With ordinal positions (rule 5) it runs past the small Veblen
 // ordinal φ(1@ω) and ends below the large one.
 //
@@ -11,7 +11,7 @@
 //   φ(a_k, …, a_1, a_0, η)   ↔   the count of the operator 10{β},   β = ω^k·g(a_k) + … + ω·g(a_1) + g(a_0)
 //
 // and MetaNum stores exactly that: a row [count, a0, a1, …, ak] is "apply 10{a0 + a1·ω + …} count times".
-// The rules (they follow from the standard fundamental sequences; SGH.md has the derivations):
+// The rules (they follow from the standard fundamental sequences; docs/sgh.md has the derivations):
 //  1. A successor level β = γ+1 (a0 ≥ 1): one step of η is b−1 more applications of 10{β};
 //     base(β) = g(φ(β; 0)) is b applications of 10{β} on base(γ).
 //  2. A limit level β (a0 = 0, lowest non-zero digit at position j): one step of η is b more applications
@@ -26,20 +26,20 @@
 //     φ(1@φ(1@…)) is the large Veblen ordinal, where this notation ends. At base b a position P is the
 //     digit ω^(g(P)−1) of the level, because φ(1@ω)[b] = φ(1@b). MetaNum stores levels below ω^19
 //     exactly; above that the evaluator returns MetaNum's marker for the level and says so.
-// Everything is "exact at the precision a MetaNum stores", as in sgh-engine.tmp.js.
+// Everything is "exact at the precision a MetaNum stores", as in sgh/engine.js.
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory;
   else root.makeSGHVeblen = factory;
 })(typeof self !== 'undefined' ? self : this, function makeSGHVeblen(M, engineFactory) {
   'use strict';
-  const makeEngine = engineFactory || (typeof makeSGHEngine === 'function' ? makeSGHEngine : require('./sgh-engine.tmp.js'));
+  const makeEngine = engineFactory || (typeof module === 'object' && module.exports ? require('./engine.js') : makeSGHEngine);
   const E = makeEngine(M);
   const TWO53 = 9007199254740992;
 
   // ───────────────────────── ordinal notation ─────────────────────────
   // An ordinal is an array of terms in decreasing order. A term is { lam, hi, arg, c }:
   //   φ(hi[n-1], …, hi[0], lam, arg) · c        (hi is absent or empty for the two-argument function)
-  // so a term without `hi` is exactly a term of sgh-engine.tmp.js. lam = [] and no hi means ω^arg.
+  // so a term without `hi` is exactly a term of sgh/engine.js. lam = [] and no hi means ω^arg.
   const ZERO = Object.freeze([]);
   const nat = (n) => (n <= 0 ? ZERO : [{ lam: ZERO, arg: ZERO, c: n }]);
   const isZero = (a) => a.length === 0;
@@ -218,7 +218,7 @@
     return out;
   }
   const isSucc = (a) => a.length > 0 && isOneTerm(a[a.length - 1]);
-  // does the ordinal use only the two-argument function (so sgh-engine.tmp.js can take it as it is)?
+  // does the ordinal use only the two-argument function (so sgh/engine.js can take it as it is)?
   function isBinary(a) {
     for (const t of a) { if (hasHi(t) || hasTf(t)) return false; if (!isBinary(t.lam) || !isBinary(t.arg)) return false; }
     return true;
@@ -403,7 +403,7 @@
         for (let q = p; q < s.length; q++) {
           if (s[q] === '(') d++;
           else if (s[q] === ')') { if (--d === 0) break; }
-          else if (d === 1 && (s[q] === ',' || s[q] === '@')) throw new Error('a position such as (1,0) is the large Veblen ordinal or more; this notation stops below it (sgh-inverse.tmp.js names those levels)');
+          else if (d === 1 && (s[q] === ',' || s[q] === '@')) throw new Error('a position such as (1,0) is the large Veblen ordinal or more; this notation stops below it (sgh/inverse.js names those levels)');
         }
       }
       return sum();
@@ -551,7 +551,7 @@
     else { a[a.length - 1][0] -= n; if (a[a.length - 1][0] <= 0) a.pop(); }
     return mk(a);
   }
-  // MetaNum keeps at most maxRows rows; see sgh-engine.tmp.js. `floorOf` is the lowest level that is stored.
+  // MetaNum keeps at most maxRows rows; see sgh/engine.js. `floorOf` is the lowest level that is stored.
   function floorOf(v) {
     const a = v.toJSON().array;
     if (a.length < ROWS) return null;

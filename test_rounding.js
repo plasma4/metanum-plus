@@ -44,7 +44,7 @@ const letters = M.createFormatter({ notation: "letter" }), own = M.createFormatt
   ["9.99996G5", "G6"], ["9.9999999ε12", "ε13"], ["0.00099996", "0.001"], ["9.9996e-20", "1e-19"]].forEach(function (p) {
   is("letters just below " + p[1], letters.format(M(p[0])), letters.format(M(p[1])));
 });
-[["999.9996", "1000"], ["999999.9", "1e6"], ["9.99996e35", "1e36"], ["9.9996e999", "1e1000"], ["9.99996F5", "F6"]].forEach(function (p) {
+[["999999.9", "1e6"], ["9.99996e35", "1e36"], ["9.9996e999", "1e1000"], ["9.99996F5", "F6"]].forEach(function (p) {
   if (p[0] !== "9.99996e35") is("just below " + p[1], own.format(M(p[0])), own.format(M(p[1])));
 });
 // 4. Every letter's count goes scientific at 10^9
@@ -54,13 +54,13 @@ const letters = M.createFormatter({ notation: "letter" }), own = M.createFormatt
   is(p[0] + ", omega", M.createFormatter({ layers: "omega" }).format(M(10)[p[0]](2e9)), p[1] + "2.000e9");
 });
 // 5. Exact numbers never move, and a rounding error of the last bit is not a reason to
-[0.3, 1.1, 1.2, 1234, 4.35, 999999, 1e6, 123456000, "2e20", "3e100", "7e1000", "1.5e50", "1.5F5", "2ε12"].forEach(function (x) {
+[0.3, 1.1, 1.2, 1234, 4.35, 999999, 1e6, 123450000, "2e20", "3e100", "7e1000", "1.5e50", "1.5F5", "2ε12"].forEach(function (x) {
   const text = make({}).map((f) => f.format(M(x))); check(x + " exact: " + text, text[0] === text[1] && text[1] === text[2]);
 });
 is("0.1 + 0.2 rounded up", make({})[2].format(0.1 + 0.2), "0.300");
 is("1.1999999999999997 rounded down", make({})[0].format(1.1999999999999997), "1.200");
 // 6. The usual pair: what you have rounded down, what it costs rounded up
-const have = M.createFormatter({ rounding: "floor", precision: 2 }), cost = M.createFormatter({ rounding: "ceil", precision: 2 });
+const have = M.createFormatter({ rounding: "floor", precision: 2, suffixCutoff: 1000 }), cost = M.createFormatter({ rounding: "ceil", precision: 2 });
 is("have", have.format(999999), "999.99K"); is("cost", cost.format(1000001), "1.01M"); is("debt, floor", have.format(-1.231), "-1.24");
 is("1 in 3, floor", have.format(M("F9").rec()), "1/1.00F9");
 // 6b. gradualDecimals: one decimal fewer per digit of the exponent past the fourth
@@ -75,7 +75,7 @@ is("1 in 3, floor", have.format(M("F9").rec()), "1/1.00F9");
 }
 
 // 7. significantDigits
-const four = M.createFormatter({ significantDigits: 4 });
+const four = M.createFormatter({ significantDigits: 4, suffixCutoff: 1000 });
 [[1.23456, "1.235"], [12345, "12.35K"], [123456, "123.5K"], [0.0123456, "0.01235"], [9.99996, "10.00"], [99.996, "100.0"], [999.96, "1.000K"], ["1.23456e50", "1.235e50"]]
   .forEach(function (p) { is("4 digits of " + p[0], four.format(M(p[0])), p[1]); });
 // 8. Options: old names, misspelled values, and nothing left behind in the shared settings

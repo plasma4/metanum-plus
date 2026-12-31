@@ -292,57 +292,150 @@
       func: function (x) { var at = ordinalPosition(x.toCore()); return at === null ? NaN : at.index / 10; } },
     { label: "ordinal level up to w^w", from: 2, to: 10, near: true, func: indexDigits, inverse: function (c) { return atLevel(Math.pow(10, c)); } },
     { label: "height of the ordinal tower", from: 2, to: 10, near: true, func: towerOf, inverse: fromTower },
-    { label: "digits of that height", from: 1, to: Math.log10(TOP), func: function (x) { return Math.log10(towerOf(x)); },
+    { label: "digits of that height", from: 1, to: Math.log10(TOP), near: true, func: function (x) { return Math.log10(towerOf(x)); },
       inverse: function (c) { return fromTower(Math.min(Math.pow(10, c), TOP + 1)); } }
   ];
-  // Growth of band i's coordinate per unit of band i-1's, just above their join
-  var JOIN = [null,
-    1 / (10 * Math.LN10 * Math.LN10),
-    1 / (10 * Math.LN10),
-    1 / (10 * Math.LN10) / (2 * Math.LN10) / ((2 + Math.log10(2)) * LN5),
-    1 / (10 * Math.LN10)];
+  // ── Pace ───────────────────────────────────────────────────────────────────
+  // How fast the coordinates move per point of score. Each band counts something coarser than the one before, so at a
+  // constant rate the pace would jump by a factor of 9 to 70 at every ten. Instead a band starts at the pace the last one
+  // ended with and speeds up exponentially over `ramp` points, which looks like steady acceleration.
+
+  // u in [0, 1] -> [0, total], increasing: the rate goes from r0 to the middle rate over the first w0 and from there to
+  // r1 over the last w1, exponentially. (r0, r1 in units of total per whole u.)
+  function pace(total, r0, r1, w0, w1) {
+    function part(w, r, m) { var g = Math.log(m / r); return w === 0 ? 0 : Math.abs(g) < 1e-9 ? w * m : w * (m - r) / g; }
+    var lo = 0, hi = total / Math.max(1e-9, 1 - w0 - w1);
+    for (var n = 0; n < 200; n++) { var m = (lo + hi) / 2; if (part(w0, r0, m) + part(w1, r1, m) + m * (1 - w0 - w1) < total) lo = m; else hi = m; }
+    var mid = (lo + hi) / 2, first = part(w0, r0, mid), last = part(w1, r1, mid);
+    function along(w, r, x) { var g = Math.log(mid / r); return Math.abs(g) < 1e-9 ? x * mid : r * w / g * Math.expm1(g * x / w); }
+    function back(w, r, y) { var g = Math.log(mid / r); return Math.abs(g) < 1e-9 ? y / mid : w / g * Math.log1p(y * g / (r * w)); }
+    return {
+      rate: mid,
+      at: function (u) { return u <= 0 ? 0 : u >= 1 ? total : u < w0 ? along(w0, r0, u) : u > 1 - w1 ? total - along(w1, r1, 1 - u) : first + (u - w0) * mid; },
+      rateAt: function (u) { return u < w0 ? r0 * Math.pow(mid / r0, u / w0) : u > 1 - w1 ? r1 * Math.pow(mid / r1, (1 - u) / w1) : mid; },
+      inverse: function (y) { return y <= 0 ? 0 : y >= total ? 1 : y < first ? back(w0, r0, y) : y > total - last ? 1 - back(w1, r1, total - y) : w0 + (y - first) / mid; }
+    };
+  }
+
+  // Levels one after the other. 10{k+1}h runs from h = 2, which is 10{k}10, to 10. Up to h = 3 it is 10{k}y with y from
+  // 10 to 10{k}10: every smaller number once more. By the level alone those would go by in 1/10,000 of a point, so y has
+  // the first STEP_IN of a step, on this same scale, and h from 3 to 10 has the rest.
+  var STEP_IN = 0.4, LOG3 = Math.log(10 / 3);
+  function applyWhole(k, y) { // 10{k}y, the digits of k being the level with ω read as 10
+    if (k < 10) return TierNum.from(10).arrow(k)(y);
+    var plain = toTier(y).lt(1e9) ? toTier(y).toNumber() : 0, n = Math.floor(plain), f = plain - n, low = k % 10;
+    // A fraction by the rule of the letters, 10{{1}}10.5 = 3.162Ab10: the operator itself is constant just past a whole y
+    if (f > 0) return MetaNum.fromCore(new MetaNum.Core((low ? Math.pow(10, f) : 2 * Math.pow(5, f)).toFixed(14) + String.fromCharCode(64 + Math.floor(k / 10), 97 + low) + n));
+    return MetaNum.fromCore(MetaNum.Core._hyperopFromOrdinal(MetaNum.Core.TEN, toTier(y).toCore(), [low, Math.floor(k / 10)]));
+  }
 
   /**
-   * createBandScorer({ curve: false })
-   * score(x): number from 0 to 110. fromScore(s): MetaNum. Straight bands by default:
-   * the rate is constant in each band's coordinate. curve: true bends the first five
-   * bands so that the rates agree on both sides of a join (see docs/scorer.md).
+   * createBandScorer({ ramp: 3 })
+   * score(x): number from 0 to 110. fromScore(s): MetaNum. ramp: over how many points a band speeds up from the pace of
+   * the band before to its own, 0 to 9. 0: a constant rate in each band, with a jump in pace at every ten.
    */
   function createBandScorer(options) {
-    var curve = !!(options && options.curve);
+    var ramp = options && options.ramp !== undefined ? options.ramp : 3;
+    if (options && options.curve !== undefined) throw new Error("[MetaNum+ Scorer] curve was replaced by ramp: { ramp: 3 } is the default, { ramp: 0 } the straight bands");
+    if (!(ramp >= 0 && ramp <= 9)) throw new Error("[MetaNum+ Scorer] ramp must be a number from 0 to 9, not " + ramp);
+    var smooth = ramp > 0;
     var bands = BANDS.map(function (b) {
       return { label: b.label, max: b.max === undefined || b.max === null ? null : toTier(b.max), from: b.from, to: b.to,
-        func: b.func || null, near: !!b.near, inverse: b.inverse, start: 1, end: 1 };
+        func: b.func || null, near: !!b.near, inverse: b.inverse, pace: null };
     });
-    var self = { bands: bands, minScore: 0, maxScore: 10 * bands.length, score: score, fromScore: fromScore };
-    // start and end: the rate at each end of a band relative to its average. A cubic
-    // with both in [0, 3] never decreases, so the slower side of a join sets the rate.
-    for (var i = 1; curve && i < JOIN.length; i++) {
-      var ratio = JOIN[i] * (bands[i - 1].to - bands[i - 1].from) / (bands[i].to - bands[i].from);
-      bands[i - 1].end = Math.min(1, 3 * ratio);
-      bands[i].start = bands[i - 1].end / ratio;
+    var self = { bands: bands, minScore: 0, maxScore: 10 * bands.length, ramp: ramp, score: score, fromScore: fromScore };
+
+    // the start of a band, given the rate of its coordinate (per band) that goes on from the band before
+    function begin(i, rate) {
+      var b = bands[i], total = b.to - b.from;
+      b.pace = smooth && rate < total ? pace(total, rate, 1, ramp / 10, 0) : pace(total, 1, 1, 0, 0);
     }
-    function ease(b, u) { return u * (b.start + u * (3 - 2 * b.start - b.end + u * (b.start + b.end - 2))); }
-    function valueAt(b, u) { return toTier(b.inverse(b.from + (b.to - b.from) * u, self)); }
-    // the largest u in [0, 1] that f does not call too high
-    function search(f) {
-      var lo = 0, hi = 1;
-      for (var n = 0; n < 54; n++) { var mid = (lo + hi) / 2; if (f(mid)) lo = mid; else hi = mid; }
+    function valueAt(b, u) { return toTier(b.inverse(b.from + b.pace.at(u), self)); }
+    // the largest u in [lo, hi] that f does not call too high
+    function search(f, lo, hi) {
+      for (var n = 0; n < 60; n++) { var mid = (lo + hi) / 2; if (mid === lo || mid === hi) break; if (f(mid)) lo = mid; else hi = mid; }
       return lo;
     }
-    function closer(b, u, t) {
-      if (!(u >= 0 && u < 1)) return u;
-      var lo = Math.max(0, u - 0.005), hi = Math.min(1, u + 0.005);
-      if (valueAt(b, lo).gt(t) || valueAt(b, hi).lte(t)) return u;
-      while (hi - lo > 1e-7) { var mid = (lo + hi) / 2; if (valueAt(b, mid).lte(t)) lo = mid; else hi = mid; }
-      return lo;
+    // the same from an estimate: the interval grows until it holds the answer
+    function searchFrom(f, guess, step) {
+      var lo = Math.max(0, guess - step), hi = Math.min(1, guess + step);
+      for (var by = step; lo > 0 && !f(lo); by *= 4) { hi = lo; lo = Math.max(0, lo - by); }
+      for (by = step; hi < 1 && f(hi); by *= 4) { lo = hi; hi = Math.min(1, hi + by); }
+      return search(f, lo, hi);
     }
+
+    var steps = {}; // the pace of y in the step from level k, from score 1 (y = 10) to the score of 10{k}10
+    function stepIn(k) {
+      if (!steps[k]) {
+        var end = 20, before = bands[1].pace.rate / 10;                           // 10{2}10 is F10
+        if (k > 2) {
+          var i = k < 10 ? 3 : k < 20 ? 6 : 7, b = bands[i], wide = i === 7 ? 10 : 1, u = b.pace.inverse(k / wide - b.from);
+          end = 10 * (i + u);
+          before = b.pace.rateAt(u) / 10 * wide;
+        }
+        var r0 = STEP_IN * LOG3 / Math.LN10 / (1 - STEP_IN);                      // as h of the step before, near 10
+        var r1 = STEP_IN * 3 * LOG3 / (1 - STEP_IN) / (LOG3 / Math.LN10 / (1 - STEP_IN) * before); // as h of this one, from 3
+        steps[k] = pace(end - 1, Math.min(r0, (end - 1) / 2), Math.min(Math.max(r1, r0), 2 * end), 0.35, 0.35);
+      }
+      return steps[k];
+    }
+    // The level position c = k + f as a value and the level coordinate L(x) as a position
+    function fromPosition(c) {
+      var k = Math.floor(c + 1e-13), f = Math.max(0, c - k);
+      if (f < STEP_IN && k > 1) return applyWhole(k, f < 1e-13 ? 10 : fromScore(1 + stepIn(k).at(f / STEP_IN)));
+      var h = 3 * Math.exp(LOG3 * (f - STEP_IN) / (1 - STEP_IN)), level = k + Math.log(h / 2) / LN5;
+      return k < 10 ? fromLevel(level) : k % 10 < 9 ? applyWhole(k + 1, h) : atLevel(level);
+    }
+    function toPosition(level) {
+      var k = Math.floor(level), h = 2 * Math.pow(5, level - k);
+      return k + (h < 3 ? STEP_IN / 2 : STEP_IN + (1 - STEP_IN) * Math.log(h / 3) / LOG3);
+    }
+    var STACKED = 40; // up to 10{ω·4}10 a step shows its argument, 10{{{5}}}1.000F7; the arrays after that show h only
+
+    // 0 to 20: digits, then the height of a tower, 1 / (10 ln² 10) for one more digit at 1e10. 20 to 30: digits of that
+    begin(0, Infinity);
+    begin(1, bands[0].pace.rate / (10 * Math.LN10 * Math.LN10));
+    begin(2, bands[1].pace.rate / (10 * Math.LN10));
+    // 30 to 40: at F1e10 = 10{2}y the digits of y go on
+    if (smooth) {
+      bands[3].inverse = fromPosition;
+      bands[3].func = function (x) { return toPosition(levelOf(x)); };
+      bands[3].near = true;
+      bands[3].from = 2 + STEP_IN * stepIn(2).inverse(9);
+      begin(3, STEP_IN * bands[2].pace.rate / stepIn(2).rateAt(stepIn(2).inverse(9)));
+    } else begin(3, 1);
+    // 40 to 50: digits of the level. (`climb`: the levels per step position where a step ends)
+    var climb = LOG3 / LN5 / (1 - STEP_IN);
+    begin(4, bands[3].pace.rate * climb / (10 * Math.LN10));
     bands[4].max = valueAt(bands[4], 1);
+
+    // 50 to 60: x = Aa^n(y), y from score 10 to 50. y = 10{L}10 with L from 10 to 1e10 is all the same argument one letter
+    // up, so that end goes by fast, and the beginning of the next step, which is the same movement, slows down again
+    var nest = smooth ? pace(40, 220, 170, 0.15, 0.15) : null;
+    if (smooth) bands[5].inverse = function (c) {
+      var n = Math.floor(c), y = fromScore(10 + nest.at(c - n)).toCore();
+      while (n-- > 0) y = aa(y);
+      return y;
+    };
     // band 5 ends where band 6 starts, at 10{w+1}10
-    bands[5].max = valueAt(bands[6], 0);
-    bands[5].from = 0; bands[5].to = 16;
-    var joined = 16 * search(function (u) { return u === 0 || 16 * u < 1 || valueAt(bands[5], u).lte(bands[5].max); });
+    bands[5].max = toTier(atLevel(11));
+    bands[5].from = 0; bands[5].to = 16; bands[5].pace = pace(16, 1, 1, 0, 0);
+    var joined = 16 * search(function (u) { return u === 0 || 16 * u < 1 || valueAt(bands[5], u).lte(bands[5].max); }, 0, 1);
     bands[5].from = 1; bands[5].to = joined;
+    begin(5, smooth ? bands[4].pace.rate / 220 : 1);
+    // 60 to 80: one level after the other. At the end of band 5 its h counts how often Aa is applied; from 10{ω+1}10 on
+    // y is that h
+    if (smooth) {
+      bands[6].inverse = fromPosition;
+      bands[6].func = function (x) { var at = ordinalPosition(x.toCore()); return at === null ? NaN : toPosition(at.index); };
+      begin(6, bands[5].pace.rate * nest.rateAt(joined % 1) / 10 * bands[3].pace.rate * climb / (100 * Math.LN10 * Math.LN10) / (LOG3 / Math.LN10 / (1 - STEP_IN)));
+      bands[7].inverse = function (c) { return 10 * c < STACKED ? fromPosition(10 * c) : atLevel(10 * c); };
+      bands[7].func = function (x) { var at = ordinalPosition(x.toCore()); return at === null ? NaN : (at.index < STACKED ? toPosition(at.index) : at.index) / 10; };
+    } else begin(6, 1);
+    begin(7, bands[6].pace.rate / 10);
+    begin(8, bands[7].pace.rate / (10 * Math.LN10));                     // log10 of the level, at 100
+    begin(9, bands[8].pace.rate / (10 * Math.LN10 * Math.LN10));         // the tower of ω, from 2
+    begin(10, bands[9].pace.rate / (10 * Math.LN10));                    // its digits
     for (var j = 6; j < bands.length; j++) bands[j].max = valueAt(bands[j], 1);
 
     function score(x) {
@@ -352,19 +445,19 @@
       for (var i = 0; i < bands.length; i++) {
         var b = bands[i];
         if (t.gt(b.max)) continue;
-        var u = b.func ? (b.func(t) - b.from) / (b.to - b.from)
-          : t.gte(b.max) ? 1 : search(function (v) { return valueAt(b, v).lte(t); });
-        // the level read off a stored value can be 0.03 off: look around it for the one that gives the value
-        if (b.near) u = closer(b, u, t);
-        return 10 * (i + ease(b, u >= 1 ? 1 : u > 0 ? u : 0));
+        if (t.eq(b.max)) return 10 * (i + 1);
+        var fits = function (v) { return valueAt(b, v).lte(t); };
+        var u = b.func ? b.pace.inverse(b.func(t) - b.from) : search(fits, 0, 1);
+        // the level read off a stored value can be 0.03 off, and does not say where in a step the value is
+        if (b.near) u = searchFrom(fits, u >= 0 && u <= 1 ? u : 0.5, 0.002);
+        return 10 * (i + (u >= 1 ? 1 : u > 0 ? u : 0));
       }
       return self.maxScore;
     }
     function fromScore(s) {
       if (!(s >= 0 && s <= self.maxScore)) return TierNum.NaN;
-      var i = Math.min(Math.floor(s / 10), bands.length - 1), b = bands[i], want = s / 10 - i;
-      if (want >= 1) return b.max;
-      return valueAt(b, b.start === 1 && b.end === 1 ? want : search(function (u) { return ease(b, u) <= want; }));
+      var i = Math.min(Math.floor(s / 10), bands.length - 1), b = bands[i], u = s / 10 - i;
+      return u >= 1 ? b.max : valueAt(b, u);
     }
     return self;
   }

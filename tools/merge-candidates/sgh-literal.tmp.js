@@ -1,5 +1,5 @@
 // sgh-literal.tmp.js — the first SGH engine: the literal recurrences, level by level, up to 19 arrows.
-// Kept as an independent reference: test-sgh.cjs checks the closed forms of sgh-engine.tmp.js against it.
+// Kept as an independent reference: test-sgh.cjs checks the closed forms of sgh/engine.js against it.
 //
 //   g_0(b) = 0,   g_{α+1}(b) = g_α(b) + 1,   g_λ(b) = g_{λ[b]}(b)
 //

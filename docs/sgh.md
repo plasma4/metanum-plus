@@ -11,21 +11,21 @@ to λ). At base 10 the result is "write the ordinal, then read every ω as 10".
 
 | File | What it does | Range |
 | --- | --- | --- |
-| `sgh.tmp.js` | MetaNum+ front end: takes and returns MetaNum+ values, one cached evaluator per base | everything below |
-| `sgh-engine.tmp.js` | ordinal → value and value → ordinal, two-argument Veblen φ(λ, η) | below Γ₀ |
-| `sgh-veblen.tmp.js` | ordinal → value for φ with any number of arguments, and with ordinal positions (`φ(1@ω)`) | below the large Veblen ordinal; exact while MetaNum can store the value |
-| `sgh-inverse.tmp.js` | value → ordinal for any MetaNum value | up to MetaNum's ceiling |
+| `metanum-sgh.js` | MetaNum+ front end: takes and returns MetaNum+ values, one cached evaluator per base | everything below |
+| `sgh/engine.js` | ordinal → value and value → ordinal, two-argument Veblen φ(λ, η) | below Γ₀ |
+| `sgh/veblen.js` | ordinal → value for φ with any number of arguments, and with ordinal positions (`φ(1@ω)`) | below the large Veblen ordinal; exact while MetaNum can store the value |
+| `sgh/inverse.js` | value → ordinal for any MetaNum value | up to MetaNum's ceiling |
 | `sgh-literal.tmp.js` | the first engine: the recurrences evaluated step by step | up to 19 arrows; a test oracle, not for merging |
-| `SGH-TABLE.md` | 179 rows of ordinal, stored value, MetaNum print, FGH level | made by `make-sgh-table.cjs` |
+| `docs/sgh-table.md` | 179 rows of ordinal, stored value, MetaNum print, FGH level | made by `make-sgh-table.cjs` |
 
 The engine files are factories that take a MetaNum constructor with the plain array representation
 (`MetaNum.Core`, i.e. `metanum.js`). They build arrays directly. MetaNum+ tier-0 values have no
-`array`, so `sgh.tmp.js` converts at the boundary (`toCore()` in, `MetaNum.fromCore()` out). In a
+`array`, so `metanum-sgh.js` converts at the boundary (`toCore()` in, `MetaNum.fromCore()` out). In a
 browser the globals are `makeSGH`, `makeSGHEngine`, `makeSGHVeblen`, `makeSGHInverse`.
 
 ```js
 const MetaNum = require('../../index.js');
-const SGH = require('./sgh.tmp.js')(MetaNum);
+const SGH = require('./metanum-sgh.js')(MetaNum);
 
 // ordinal → value
 SGH.g('z_0').value;                     // 10↑↑↑12 (base 10 is the default)
@@ -95,7 +95,7 @@ under it; from 10{ω^ω}10 on MetaNum stores no difference.)
   stores levels only, and the result is the marker of the first term's level, `{ marker: true }`: a lower bound, with the
   next level as the upper one. `(W^)^312 w` is Ω^ 312 times in front of ω.
 - ψ(Ω^(Ω^p·a + …)·(1+η)) = φ(a@(1+p), …, η) as long as no larger fixed point lies below. Past one, Z = ψ(A), it is
-  ψ(A + Ω^…·δ) with η = Z + δ. `psiArgument` and `fromPsi` in `sgh-veblen.tmp.js` go both ways.
+  ψ(A + Ω^…·δ) with η = Z + δ. `psiArgument` and `fromPsi` in `sgh/veblen.js` go both ways.
 
 No agreed "#" extension of the Veblen function was found (two user blogs use # or @@ for different things), so none is
 implemented.
@@ -146,7 +146,7 @@ time: 12 comes from "b applications on top of the previous base, which already h
 5. **A level beyond 2⁵³** (λ ≥ ε₀ at base 10) is MetaNum's ω row:
    g(φ(λ, η)) = max(10{ω}(g(λ)), g(η)). Nesting λ = φ(φ(…), 0) raises that row's count; b+1
    nestings is Γ₀[b].
-6. **Several arguments** (`sgh-veblen.tmp.js`), with the level β now a list of digits:
+6. **Several arguments** (`sgh/veblen.js`), with the level β now a list of digits:
    - successor level (a0 ≥ 1): one step of η is b−1 more applications; base(β) is b applications on
      base(β−1).
    - limit level (a0 = 0): one step of η is b more applications; base(β) is b applications on
@@ -158,7 +158,7 @@ time: 12 comes from "b applications on top of the previous base, which already h
    - a position P that is an ordinal is the digit index g(P) − 1, because φ(1@ω)[b] = φ(1@b). So at
      base 10, φ(1@ω) is level ω^9 and φ(1@(ω+1)) is level ω^10. A position beyond 2⁵³ rounds up the
      same way a digit does: g(φ(1@P)) = 10{ω^ω}(g(P)).
-7. **The inverse** (`sgh-inverse.tmp.js`) runs the same rules backwards from the top row: read the level
+7. **The inverse** (`sgh/inverse.js`) runs the same rules backwards from the top row: read the level
    and count, turn them into φ(level; η), then read what is below as η.
 
 ## What "accurate" means in each region
@@ -215,7 +215,7 @@ layer and how `format()` prints one. MetaNum's own functions do not all agree wi
 
 ### What is checked, and how
 
-- **Below Γ₀:** two independent implementations (`sgh-engine.tmp.js`, `sgh-literal.tmp.js`) agree.
+- **Below Γ₀:** two independent implementations (`sgh/engine.js`, `sgh-literal.tmp.js`) agree.
 - **Γ₀ to the LVO:** each closed form is checked against the fundamental sequence it comes from,
   evaluated as a term: g(φ(1@ω)) = g(φ(1@b)), g(φ(1@ω, 1)) = g(φ(1@b, SVO+1)),
   g(φ(2@ω)) = g(φ(1@ω, 1@b)), g(φ(1@(ω+1))) = x ↦ φ(x@ω) nested b+1 times, at bases 10, 3 and 2. The
@@ -224,7 +224,7 @@ layer and how `format()` prints one. MetaNum's own functions do not all agree wi
   `iterate(10+k)`. There is no second implementation here.
 - **Layers:** from ω^ω^10 up to 9 million layers, a larger number never gets a smaller reading, and no two of the about
   3,000 numbers tried share one.
-- **FGH levels:** `SGH-TABLE.md` puts Γ₀ at f_(ω+1), SVO at f_(ω^ω), LVO at f_(ω^ω+1). The Googology Wiki's
+- **FGH levels:** `docs/sgh-table.md` puts Γ₀ at f_(ω+1), SVO at f_(ω^ω), LVO at f_(ω^ω+1). The Googology Wiki's
   slow-growing hierarchy page lists the same four landmarks in array notation ({n,n,1,2},
   {n,n,1,1,2}, {n,n+2 (1) 2}, {n,n,2 (1) 2}). The table's last sections give the argument and where
   the f_(ω^ω^ω) figure for the LVO comes from (mixing ψ with Weiermann's ϑ).
@@ -235,10 +235,10 @@ layer and how `format()` prints one. MetaNum's own functions do not all agree wi
 ## Tests
 
 ```bash
-node tools/merge-candidates/test-sgh.cjs          # 1,453 checks: sgh-engine.tmp.js against sgh-literal.tmp.js, ladders, readings at bases 2, 3, 10
+node tools/merge-candidates/test-sgh.cjs          # 1,453 checks: sgh/engine.js against sgh-literal.tmp.js, ladders, readings at bases 2, 3, 10
 node tools/merge-candidates/test-sgh-high.cjs     # 1,746 checks: several-argument and @ notation, a 68-ordinal ladder, fundamental sequences, operator landmarks, layer names
-node tools/merge-candidates/test-sgh-plus.cjs     # sgh.tmp.js on MetaNum+ values
-node tools/merge-candidates/make-sgh-table.cjs > tools/merge-candidates/SGH-TABLE.md
+node tools/merge-candidates/test-sgh-plus.cjs     # metanum-sgh.js on MetaNum+ values
+node tools/merge-candidates/make-sgh-table.cjs > docs/sgh-table.md
 ```
 
 The first two take a path to another `metanum.js` build as an optional argument; by default they use

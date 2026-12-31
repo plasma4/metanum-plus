@@ -1,5 +1,5 @@
-// sgh-engine.tmp.js — slow-growing hierarchy (SGH) engine for every ordinal below Γ₀, on MetaNum.
-// See SGH.md in this folder.
+// sgh/engine.js — slow-growing hierarchy (SGH) engine for every ordinal below Γ₀, on MetaNum.
+// See docs/sgh.md.
 //
 //   g_0(b) = 0,   g_{α+1}(b) = g_α(b) + 1,   g_λ(b) = g_{λ[b]}(b)
 //
@@ -15,7 +15,7 @@
 //   φ(λ, 0)[n]     = φ(λ[n], 0),   φ(λ, η+1)[n] = φ(λ[n], φ(λ,η)+1)        (λ limit)
 //   (α + t)[n] = α + t[n]  for the last term t
 //
-// What the evaluator rests on (each follows from the definition; SGH.md has the derivations):
+// What the evaluator rests on (each follows from the definition; docs/sgh.md has the derivations):
 //  1. g is additive over Cantor-normal-form sums.
 //  2. g(φ(λ, η)) = S_L^N(start): L = g(λ) is the "level", S_L the map for one successor step of η,
 //     start = g(Z) for the largest fixed point Z ≤ η of φ(λ,·), or base(L) = g(φ(λ,0)) if there is

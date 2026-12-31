@@ -35,39 +35,63 @@ bands.fromScore(110);         // the largest layer
 - **Why ω·2 has a band although ω+1 to ω² looks small.** With ω read as 10 the levels ω+1, ω·2 and ω² are 11, 20 and 100, close together next to
   1e10 for ω^ω. But differences between levels say little: each step from ω+n to ω+n+1 is a whole new operation. What the bands go by is what is
   counted to 10: ω+n (adding), ω·n (multiplying), ω^n (powers), ω^^n (towers). Without the split one band would first add and then multiply.
-- Above 60 the coordinate is the level itself, read with ω = 10 (`ω·3 + 4.5` is 34.5, `ω²` is 100), so one
-  ordinary number indexes every ordinal level and fractions move the value. Until 2026-12-30 it went through
-  `hardy(n)`, which reads whole digits: levels up to ω^ω moved in whole-number steps.
-- In the 50s each nesting starts with the values below `10{1e10}10`, which the score 0–50 already covers. They get
-  3% of each step; without that the text ran through every notation again at 50, 51.3, 52.6 and so on.
-- Values up to 1 score 0. From 50 up `score()` searches, about 10 ms; below that it takes microseconds.
-- **Straight by default.** `{ curve: true }` makes the rate equal on both sides of the first four joins, but the
-  average rates differ by factors of 23 to 400, so each band then starts at three times its average rate and
-  ends at 0.9 to 12 percent of it. F1e6 scores 29.1 of 30 that way and 25.6 with straight bands. To a player
-  that reads as a pulse in every band; the straight version is steady with a change of pace at each ten.
+- From 60 to 100 the coordinate is the level itself, read with ω = 10 (`ω·3 + 4.5` is 34.5, `ω²` is 100), so one
+  ordinary number indexes every ordinal level and fractions move the value.
+- In the 50s each nesting starts with the values below `10{1e10}10`, which the score 0–50 already covers. The end of a step,
+  y = `10{L}10` with L from 10 to 1e10, is all the same argument one letter up, so it goes by quickly.
+- Values up to 1 score 0. From 30 up `score()` searches, 1 to 5 ms; below that it takes microseconds. `fromScore()` takes 0.01 to 0.1 ms.
+
+### The pace at every ten, and in every step
+
+Each band counts something coarser than the one before. With a constant rate per band (`{ ramp: 0 }`, the only way until
+2026-12-31) the numbers suddenly grow faster at every ten:
+
+| Score | 10 | 20 | 30 | 40 | 70 | 80 | 90 | 100 |
+|---|---|---|---|---|---|---|---|---|
+| Pace after / before | 42 | 26 | 345 | 26 | 9 | 23 | 53 | 43 |
+
+(The derivative of a coordinate that both sides have, such as the digits of the count at 30. At 50 and 60 the argument starts
+at 10 again and goes through every smaller size, so the jump was larger still.)
+
+- **The ramp.** A band starts at exactly the pace the band before ended with, and speeds up exponentially to its own over `ramp`
+  points (3 by default, up to 9). Exponential means that the pace doubles again and again after the same time, which looks
+  steady. The rest of the band makes up for the slow start: its pace is 22 to 32% above the average. F1e10 is at 30, `1.2e10`
+  at 30.05 and `5e10` at 30.3; before, 30.014 was `F7.6e39` and 30.1 was `1.28F4`.
+- **Why not slow down before the ten as well?** `{ curve: true }` did (until 2026-12-31). The slower side of a join then sets the
+  pace for both, so each band started at three times its average and ended at 0.9 to 12% of it: a pulse in every band.
+- **The steps inside 30–40 and 60–72.5.** `10{{8}}10` is where `10{{9}}h` begins, at h = 2. From there to `10{{9}}3`, which is
+  `10{{8}}10{{8}}10`, the number is `10{{8}}y` with y from 10 to `10{{8}}10`: *every smaller number once more*. MetaNum's rule for a fraction,
+  `Γ(n + f) = Γ₋₁ⁿ(10^f)`, goes down through every level below, and each of them multiplies the slope at f = 0 by another ln 10 or more. So with h as the
+  coordinate y ran from 10 to `Ab3` in 1/100,000 of a level (67.777778 to 67.77814), and slowly from there. That is right for the numbers and
+  looks like a jump. Now y has the first 40% of a step, on this same scale, with a pace that goes on from the step before and into the rest of this one, where h goes from 3 to 10.
+- From `10{ω·4}10` up the text has no y in it, so the level's own fraction is the coordinate again.
+
+To let a text glide to a new score, as `tools/score-demo` does, close the distance by the same share per time:
+
+```js
+shown += (goal - shown) * (1 - Math.exp(-dt / 140)); // dt: milliseconds since the last frame
+element.textContent = bands.fromScore(shown).format();
+```
+
 - The same scale is the fuzzer's value generator: a random score is a random value, and all sizes are equally
   likely. About 80% of the values from scores 0 to 50 have a fraction in their first entry, and 96% above.
   See [fuzzing.md](fuzzing.md).
 
 ## How precise it is
 
-The score is one double. Largest `|score(fromScore(s)) - s|` over 600 scores per band (2026-12-30):
+The score is one double. Largest `|score(fromScore(s)) - s|` over 400 to 750 scores per stretch (2026-12-31):
 
 | Score | Error | How `score(x)` gets there |
 |---|---|---|
-| 0–50 | 7e-15 | a formula |
-| 50–60 | 7e-15 | search for the score that gives x, about 1 ms |
-| 60–100 | 1e-6 | a formula, then a search around it: the level read off a stored value can be 0.03 off |
-| 100–110 | 1.5e-6 | a formula |
-
-Until 2026-12-30 the band 90–100 had no search, and was up to 0.002 off just past 90, 91.25, 92.5 and so on.
+| 0–30, 40–50 | 1e-14 | a formula |
+| 50–60 | 4e-14 | search for the score that gives x |
+| 30–40, 60–110 | 4e-14 | an estimate from the stored level, then a search around it |
 
 **Promotion boundary** is our name for the point where a stored part passes 2^53 = 9.007e15 and MetaNum keeps its logarithm instead. The number of
 digits then falls to about 14 (from 16) and starts to shrink again: a mantissa has 14.4 digits at e16, 9.9 at e1,000,000, 3.9 at e1e12 and none at e9e15.
-Scores of these boundaries: 10.1003 (the number), 11.3503 (its exponent), then every 1.25 up to 20; 30.0058 (F), 31.1994 (G), 32.4365 (H) and every 1.25
-or so up to 40; 50.0041 (`Aa`), 60.0389 (`Ab`), 61.1274 (`Ac`), 70.0033 (ω·2).
+The styles that write out every level (`nesting: Infinity`) still change there. The default does not: it goes by round numbers, F from F5 on.
 The *text* loses decimals much earlier and on purpose, at 10,000, 100,000 and 1,000,000 in the exponent or count (`gradualDecimals`), so that it never
-shows a digit that is not stored. That is a **decimal step**: 10.76, 10.88 and 10.98, the same three 1.25 later, 23.34, 24.45 and 25.56 for F.
+shows a digit that is not stored. That is a **decimal step**.
 
 ## What "continuity" means here
 
@@ -106,5 +130,6 @@ of [roadmap.md](roadmap.md).
   `node test_display.js 50 60 0.001` checks a finer stretch and `--list` prints the texts.
 - `test_scorer.js` (gate): no decrease and no tie from 0 to 110, and `score(fromScore(s))` close to `s`.
 - `npm run fuzz:scorer` (exploratory): ladders of values. It still reports flat stretches where MetaNum itself stores
-  neighbouring heights as one value (`epsilonate` with a fraction) and where a band covers a ladder in one step
-  (Ab10 to Ab30 all score 60.000).
+  neighbouring heights as one value (`epsilonate` with a fraction), jumps where a band covers a ladder in a few steps
+  (`10^^h` from h = 2: the slow start gives the first 0.245 of a height 2.2 points), and where two values differ by less than a double
+  can show (`10{ω+1}11` and `10{ω+1}11.24` both read `10{{1}}11.000`).

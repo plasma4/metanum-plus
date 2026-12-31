@@ -1,13 +1,13 @@
-// node tools/merge-candidates/test-sgh-plus.cjs — sgh.tmp.js (the MetaNum+ front end) on MetaNum+ values
+// node tools/merge-candidates/test-sgh-plus.cjs — metanum-sgh.js (the MetaNum+ front end) on MetaNum+ values
 'use strict';
 const MetaNum = require('../../index.js');
-const SGH = require('./sgh.tmp.js')(MetaNum);
+const SGH = require('../../metanum-sgh.js');
 let pass = 0, fail = 0;
 function check(label, ok, detail) { if (ok) pass++; else { fail++; console.log('FAIL | ' + label + (detail ? ' | ' + detail : '')); } }
 const T = (x) => new MetaNum(10).tetr(x);
 const A = (k, x) => new MetaNum(10).arrow(k)(x);
 
-// forward: values come back as MetaNum+ and match the closed forms in SGH.md
+// forward: values come back as MetaNum+ and match the closed forms in docs/sgh.md
 for (const [o, b, want] of [['w', 10, new MetaNum(10)], ['w^w', 10, new MetaNum(1e10)], ['w^w', 3, new MetaNum(27)], ['e_0', 10, T(10)], ['e_1', 10, T(19)],
   ['e_w', 10, T(100)], ['z_0', 10, A(3, 12)], ['e_0', 3, new MetaNum(3).tetr(3)]]) {
   const r = SGH.g(o, b);

@@ -7,7 +7,25 @@
 "use strict";
 var MetaNum = (() => {
   var __defProp = Object.defineProperty;
+  var __defProps = Object.defineProperties;
+  var __getOwnPropDescs = Object.getOwnPropertyDescriptors;
   var __getOwnPropNames = Object.getOwnPropertyNames;
+  var __getOwnPropSymbols = Object.getOwnPropertySymbols;
+  var __hasOwnProp = Object.prototype.hasOwnProperty;
+  var __propIsEnum = Object.prototype.propertyIsEnumerable;
+  var __defNormalProp = (obj, key, value) => key in obj ? __defProp(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
+  var __spreadValues = (a, b) => {
+    for (var prop in b || (b = {}))
+      if (__hasOwnProp.call(b, prop))
+        __defNormalProp(a, prop, b[prop]);
+    if (__getOwnPropSymbols)
+      for (var prop of __getOwnPropSymbols(b)) {
+        if (__propIsEnum.call(b, prop))
+          __defNormalProp(a, prop, b[prop]);
+      }
+    return a;
+  };
+  var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
   var __name = (target, value) => __defProp(target, "name", { value, configurable: true });
   var __require = /* @__PURE__ */ ((x) => typeof require !== "undefined" ? require : typeof Proxy !== "undefined" ? new Proxy(x, {
     get: (a, b) => (typeof require !== "undefined" ? require : a)[b]
@@ -13790,6 +13808,7 @@ var MetaNum = (() => {
             label: "digits of that height",
             from: 1,
             to: Math.log10(TOP),
+            near: true,
             func: /* @__PURE__ */ __name(function(x) {
               return Math.log10(towerOf(x));
             }, "func"),
@@ -13798,15 +13817,56 @@ var MetaNum = (() => {
             }, "inverse")
           }
         ];
-        var JOIN = [
-          null,
-          1 / (10 * Math.LN10 * Math.LN10),
-          1 / (10 * Math.LN10),
-          1 / (10 * Math.LN10) / (2 * Math.LN10) / ((2 + Math.log10(2)) * LN5),
-          1 / (10 * Math.LN10)
-        ];
+        function pace(total, r0, r1, w0, w1) {
+          function part(w, r, m2) {
+            var g = Math.log(m2 / r);
+            return w === 0 ? 0 : Math.abs(g) < 1e-9 ? w * m2 : w * (m2 - r) / g;
+          }
+          __name(part, "part");
+          var lo = 0, hi = total / Math.max(1e-9, 1 - w0 - w1);
+          for (var n = 0; n < 200; n++) {
+            var m = (lo + hi) / 2;
+            if (part(w0, r0, m) + part(w1, r1, m) + m * (1 - w0 - w1) < total) lo = m;
+            else hi = m;
+          }
+          var mid = (lo + hi) / 2, first = part(w0, r0, mid), last = part(w1, r1, mid);
+          function along(w, r, x) {
+            var g = Math.log(mid / r);
+            return Math.abs(g) < 1e-9 ? x * mid : r * w / g * Math.expm1(g * x / w);
+          }
+          __name(along, "along");
+          function back(w, r, y) {
+            var g = Math.log(mid / r);
+            return Math.abs(g) < 1e-9 ? y / mid : w / g * Math.log1p(y * g / (r * w));
+          }
+          __name(back, "back");
+          return {
+            rate: mid,
+            at: /* @__PURE__ */ __name(function(u) {
+              return u <= 0 ? 0 : u >= 1 ? total : u < w0 ? along(w0, r0, u) : u > 1 - w1 ? total - along(w1, r1, 1 - u) : first + (u - w0) * mid;
+            }, "at"),
+            rateAt: /* @__PURE__ */ __name(function(u) {
+              return u < w0 ? r0 * Math.pow(mid / r0, u / w0) : u > 1 - w1 ? r1 * Math.pow(mid / r1, (1 - u) / w1) : mid;
+            }, "rateAt"),
+            inverse: /* @__PURE__ */ __name(function(y) {
+              return y <= 0 ? 0 : y >= total ? 1 : y < first ? back(w0, r0, y) : y > total - last ? 1 - back(w1, r1, total - y) : w0 + (y - first) / mid;
+            }, "inverse")
+          };
+        }
+        __name(pace, "pace");
+        var STEP_IN = 0.4, LOG3 = Math.log(10 / 3);
+        function applyWhole(k, y) {
+          if (k < 10) return TierNum.from(10).arrow(k)(y);
+          var plain = toTier(y).lt(1e9) ? toTier(y).toNumber() : 0, n = Math.floor(plain), f = plain - n, low = k % 10;
+          if (f > 0) return MetaNum.fromCore(new MetaNum.Core((low ? Math.pow(10, f) : 2 * Math.pow(5, f)).toFixed(14) + String.fromCharCode(64 + Math.floor(k / 10), 97 + low) + n));
+          return MetaNum.fromCore(MetaNum.Core._hyperopFromOrdinal(MetaNum.Core.TEN, toTier(y).toCore(), [low, Math.floor(k / 10)]));
+        }
+        __name(applyWhole, "applyWhole");
         function createBandScorer(options) {
-          var curve = !!(options && options.curve);
+          var ramp = options && options.ramp !== void 0 ? options.ramp : 3;
+          if (options && options.curve !== void 0) throw new Error("[MetaNum+ Scorer] curve was replaced by ramp: { ramp: 3 } is the default, { ramp: 0 } the straight bands");
+          if (!(ramp >= 0 && ramp <= 9)) throw new Error("[MetaNum+ Scorer] ramp must be a number from 0 to 9, not " + ramp);
+          var smooth = ramp > 0;
           var bands = BANDS.map(function(b) {
             return {
               label: b.label,
@@ -13816,79 +13876,144 @@ var MetaNum = (() => {
               func: b.func || null,
               near: !!b.near,
               inverse: b.inverse,
-              start: 1,
-              end: 1
+              pace: null
             };
           });
-          var self2 = { bands, minScore: 0, maxScore: 10 * bands.length, score, fromScore };
-          for (var i = 1; curve && i < JOIN.length; i++) {
-            var ratio = JOIN[i] * (bands[i - 1].to - bands[i - 1].from) / (bands[i].to - bands[i].from);
-            bands[i - 1].end = Math.min(1, 3 * ratio);
-            bands[i].start = bands[i - 1].end / ratio;
+          var self2 = { bands, minScore: 0, maxScore: 10 * bands.length, ramp, score, fromScore };
+          function begin(i, rate) {
+            var b = bands[i], total = b.to - b.from;
+            b.pace = smooth && rate < total ? pace(total, rate, 1, ramp / 10, 0) : pace(total, 1, 1, 0, 0);
           }
-          function ease(b, u) {
-            return u * (b.start + u * (3 - 2 * b.start - b.end + u * (b.start + b.end - 2)));
-          }
-          __name(ease, "ease");
+          __name(begin, "begin");
           function valueAt(b, u) {
-            return toTier(b.inverse(b.from + (b.to - b.from) * u, self2));
+            return toTier(b.inverse(b.from + b.pace.at(u), self2));
           }
           __name(valueAt, "valueAt");
-          function search(f) {
-            var lo = 0, hi = 1;
-            for (var n = 0; n < 54; n++) {
+          function search(f, lo, hi) {
+            for (var n = 0; n < 60; n++) {
               var mid = (lo + hi) / 2;
+              if (mid === lo || mid === hi) break;
               if (f(mid)) lo = mid;
               else hi = mid;
             }
             return lo;
           }
           __name(search, "search");
-          function closer(b, u, t) {
-            if (!(u >= 0 && u < 1)) return u;
-            var lo = Math.max(0, u - 5e-3), hi = Math.min(1, u + 5e-3);
-            if (valueAt(b, lo).gt(t) || valueAt(b, hi).lte(t)) return u;
-            while (hi - lo > 1e-7) {
-              var mid = (lo + hi) / 2;
-              if (valueAt(b, mid).lte(t)) lo = mid;
-              else hi = mid;
+          function searchFrom(f, guess, step) {
+            var lo = Math.max(0, guess - step), hi = Math.min(1, guess + step);
+            for (var by = step; lo > 0 && !f(lo); by *= 4) {
+              hi = lo;
+              lo = Math.max(0, lo - by);
             }
-            return lo;
+            for (by = step; hi < 1 && f(hi); by *= 4) {
+              lo = hi;
+              hi = Math.min(1, hi + by);
+            }
+            return search(f, lo, hi);
           }
-          __name(closer, "closer");
+          __name(searchFrom, "searchFrom");
+          var steps = {};
+          function stepIn(k) {
+            if (!steps[k]) {
+              var end = 20, before = bands[1].pace.rate / 10;
+              if (k > 2) {
+                var i = k < 10 ? 3 : k < 20 ? 6 : 7, b = bands[i], wide = i === 7 ? 10 : 1, u = b.pace.inverse(k / wide - b.from);
+                end = 10 * (i + u);
+                before = b.pace.rateAt(u) / 10 * wide;
+              }
+              var r0 = STEP_IN * LOG3 / Math.LN10 / (1 - STEP_IN);
+              var r1 = STEP_IN * 3 * LOG3 / (1 - STEP_IN) / (LOG3 / Math.LN10 / (1 - STEP_IN) * before);
+              steps[k] = pace(end - 1, Math.min(r0, (end - 1) / 2), Math.min(Math.max(r1, r0), 2 * end), 0.35, 0.35);
+            }
+            return steps[k];
+          }
+          __name(stepIn, "stepIn");
+          function fromPosition(c) {
+            var k = Math.floor(c + 1e-13), f = Math.max(0, c - k);
+            if (f < STEP_IN && k > 1) return applyWhole(k, f < 1e-13 ? 10 : fromScore(1 + stepIn(k).at(f / STEP_IN)));
+            var h = 3 * Math.exp(LOG3 * (f - STEP_IN) / (1 - STEP_IN)), level = k + Math.log(h / 2) / LN5;
+            return k < 10 ? fromLevel(level) : k % 10 < 9 ? applyWhole(k + 1, h) : atLevel(level);
+          }
+          __name(fromPosition, "fromPosition");
+          function toPosition(level) {
+            var k = Math.floor(level), h = 2 * Math.pow(5, level - k);
+            return k + (h < 3 ? STEP_IN / 2 : STEP_IN + (1 - STEP_IN) * Math.log(h / 3) / LOG3);
+          }
+          __name(toPosition, "toPosition");
+          var STACKED = 40;
+          begin(0, Infinity);
+          begin(1, bands[0].pace.rate / (10 * Math.LN10 * Math.LN10));
+          begin(2, bands[1].pace.rate / (10 * Math.LN10));
+          if (smooth) {
+            bands[3].inverse = fromPosition;
+            bands[3].func = function(x) {
+              return toPosition(levelOf(x));
+            };
+            bands[3].near = true;
+            bands[3].from = 2 + STEP_IN * stepIn(2).inverse(9);
+            begin(3, STEP_IN * bands[2].pace.rate / stepIn(2).rateAt(stepIn(2).inverse(9)));
+          } else begin(3, 1);
+          var climb = LOG3 / LN5 / (1 - STEP_IN);
+          begin(4, bands[3].pace.rate * climb / (10 * Math.LN10));
           bands[4].max = valueAt(bands[4], 1);
-          bands[5].max = valueAt(bands[6], 0);
+          var nest = smooth ? pace(40, 220, 170, 0.15, 0.15) : null;
+          if (smooth) bands[5].inverse = function(c) {
+            var n = Math.floor(c), y = fromScore(10 + nest.at(c - n)).toCore();
+            while (n-- > 0) y = aa(y);
+            return y;
+          };
+          bands[5].max = toTier(atLevel(11));
           bands[5].from = 0;
           bands[5].to = 16;
+          bands[5].pace = pace(16, 1, 1, 0, 0);
           var joined = 16 * search(function(u) {
             return u === 0 || 16 * u < 1 || valueAt(bands[5], u).lte(bands[5].max);
-          });
+          }, 0, 1);
           bands[5].from = 1;
           bands[5].to = joined;
+          begin(5, smooth ? bands[4].pace.rate / 220 : 1);
+          if (smooth) {
+            bands[6].inverse = fromPosition;
+            bands[6].func = function(x) {
+              var at = ordinalPosition2(x.toCore());
+              return at === null ? NaN : toPosition(at.index);
+            };
+            begin(6, bands[5].pace.rate * nest.rateAt(joined % 1) / 10 * bands[3].pace.rate * climb / (100 * Math.LN10 * Math.LN10) / (LOG3 / Math.LN10 / (1 - STEP_IN)));
+            bands[7].inverse = function(c) {
+              return 10 * c < STACKED ? fromPosition(10 * c) : atLevel(10 * c);
+            };
+            bands[7].func = function(x) {
+              var at = ordinalPosition2(x.toCore());
+              return at === null ? NaN : (at.index < STACKED ? toPosition(at.index) : at.index) / 10;
+            };
+          } else begin(6, 1);
+          begin(7, bands[6].pace.rate / 10);
+          begin(8, bands[7].pace.rate / (10 * Math.LN10));
+          begin(9, bands[8].pace.rate / (10 * Math.LN10 * Math.LN10));
+          begin(10, bands[9].pace.rate / (10 * Math.LN10));
           for (var j = 6; j < bands.length; j++) bands[j].max = valueAt(bands[j], 1);
           function score(x) {
             var t = toTier(x);
             if (t.isNaN()) return NaN;
             if (t.lte(1)) return 0;
-            for (var i2 = 0; i2 < bands.length; i2++) {
-              var b = bands[i2];
+            for (var i = 0; i < bands.length; i++) {
+              var b = bands[i];
               if (t.gt(b.max)) continue;
-              var u = b.func ? (b.func(t) - b.from) / (b.to - b.from) : t.gte(b.max) ? 1 : search(function(v) {
+              if (t.eq(b.max)) return 10 * (i + 1);
+              var fits = /* @__PURE__ */ __name(function(v) {
                 return valueAt(b, v).lte(t);
-              });
-              if (b.near) u = closer(b, u, t);
-              return 10 * (i2 + ease(b, u >= 1 ? 1 : u > 0 ? u : 0));
+              }, "fits");
+              var u = b.func ? b.pace.inverse(b.func(t) - b.from) : search(fits, 0, 1);
+              if (b.near) u = searchFrom(fits, u >= 0 && u <= 1 ? u : 0.5, 2e-3);
+              return 10 * (i + (u >= 1 ? 1 : u > 0 ? u : 0));
             }
             return self2.maxScore;
           }
           __name(score, "score");
           function fromScore(s) {
             if (!(s >= 0 && s <= self2.maxScore)) return TierNum.NaN;
-            var i2 = Math.min(Math.floor(s / 10), bands.length - 1), b = bands[i2], want = s / 10 - i2;
-            if (want >= 1) return b.max;
-            return valueAt(b, b.start === 1 && b.end === 1 ? want : search(function(u) {
-              return ease(b, u) <= want;
-            }));
+            var i = Math.min(Math.floor(s / 10), bands.length - 1), b = bands[i], u = s / 10 - i;
+            return u >= 1 ? b.max : valueAt(b, u);
           }
           __name(fromScore, "fromScore");
           return self2;
@@ -13910,6 +14035,164 @@ var MetaNum = (() => {
     }
   });
 
+  // metanum-words.js
+  var require_metanum_words = __commonJS({
+    "metanum-words.js"(exports, module) {
+      (function(root, factory) {
+        var node = typeof module === "object" && module.exports, api = factory();
+        if (node) module.exports = api;
+        else root.MetaNumWords = api;
+      })(typeof globalThis !== "undefined" ? globalThis : typeof self !== "undefined" ? self : exports, function() {
+        "use strict";
+        var SMALL = ["n", "m", "b", "tr", "quadr", "quint", "sext", "sept", "oct", "non"];
+        var UNITS = ["", "un", "duo", "tre", "quattuor", "quin", "se", "septe", "octo", "nove"];
+        var TENS = [["", ""], ["deci", "N"], ["viginti", "MS"], ["triginta", "NS"], ["quadraginta", "NS"], ["quinquaginta", "NS"], ["sexaginta", "N"], ["septuaginta", "N"], ["octoginta", "MX"], ["nonaginta", ""]];
+        var HUNDREDS = [["", ""], ["centi", "NX"], ["ducenti", "N"], ["trecenti", "NS"], ["quadringenti", "NS"], ["quingenti", "NS"], ["sescenti", "N"], ["septingenti", "N"], ["octingenti", "MX"], ["nongenti", ""]];
+        function group(n) {
+          if (n < 10) return SMALL[n];
+          var u = n % 10, t = Math.floor(n / 10) % 10, h = Math.floor(n / 100), marks = (t ? TENS[t] : HUNDREDS[h])[1], unit = UNITS[u];
+          if (n === 16) unit = "sex";
+          else if (n === 19) unit = "novem";
+          else if (u === 3 && /[SX]/.test(marks)) unit = "tres";
+          else if (u === 6) unit += /S/.test(marks) ? "s" : /X/.test(marks) ? "x" : "";
+          else if (u === 7 || u === 9) unit += /M/.test(marks) ? "m" : /N/.test(marks) ? "n" : "";
+          return (unit + TENS[t][0] + HUNDREDS[h][0]).replace(/[ai]$/, "");
+        }
+        __name(group, "group");
+        function illion(n) {
+          var text = "";
+          for (; n >= 1; n = Math.floor(n / 1e3)) text = group(n % 1e3) + "illi" + text;
+          return text + "on";
+        }
+        __name(illion, "illion");
+        var READ_UNITS = [[""], ["un"], ["duo", "do"], ["tre", "tres"], ["quattuor", "quatuor"], ["quin", "quinqua", "quinque"], ["se", "ses", "sex"], ["septe", "septem", "septen"], ["octo"], ["nove", "novem", "noven"]];
+        var groups = null;
+        function readGroups() {
+          groups = /* @__PURE__ */ Object.create(null);
+          SMALL.forEach(function(name, n2) {
+            groups[name] = n2;
+          });
+          for (var n = 10; n < 1e3; n++) READ_UNITS[n % 10].forEach(function(unit) {
+            groups[(unit + TENS[Math.floor(n / 10) % 10][0] + HUNDREDS[Math.floor(n / 100)][0]).replace(/[ai]$/, "")] = n;
+          });
+        }
+        __name(readGroups, "readGroups");
+        function readIllion(name) {
+          if (!/^(?:[a-z]+?illi)+ons?$/.test(name)) return 0;
+          if (groups === null) readGroups();
+          var n = 0, part = /([a-z]+?)illi/g, m;
+          while (m = part.exec(name)) {
+            if (groups[m[1]] === void 0) return 0;
+            n = n * 1e3 + groups[m[1]];
+          }
+          return n <= 3e15 ? n : 0;
+        }
+        __name(readIllion, "readIllion");
+        var U = ["", "U", "D", "T", "Qa", "Qi", "Sx", "Sp", "Oc", "No"], T = ["", "Dc", "Vg", "Tg", "Qag", "Qig", "Sxg", "Spg", "Ocg", "Nog"];
+        var STANDARD = ["", "K", "M", "B", "T", "Qa", "Qi", "Sx", "Sp", "Oc", "No"], i;
+        for (i = 10; i < 100; i++) STANDARD.push(U[i % 10] + T[Math.floor(i / 10)]);
+        STANDARD.push("Ce");
+        var HYPER = "|K|M|B|T|q|Q|s|S|O|N|D|Ud|Dd|Td|qd|Qd|sd|Sd|Od|Nd|V|Uv|Dv|Tv|qv|Qv|sv|Sv|Ov|Nv|t|Ut|Dt|Tt|qt|Qt|st|St|Ot|Nt|qr|Uq|Dq|Tq|qq|Qq|sq|Sq|Oq|Nq|Qu|UQ|DQ|TQ|qQ|QQ|sQ|SQ|OQ|NQ|Sg|Us|Ds|Ts|qs|Qs|ss|Ss|Os|Ns|Sp|US|DS|TS|qS|QS|sS|SS|OS|NS|Og|Uo|Do|To|qo|Qo|so|So|Oo|No|Na|Un|Dn|Tn|qn|Qn|sn|Sn|On|Nn|C".split("|");
+        var exact = /* @__PURE__ */ Object.create(null), loose = /* @__PURE__ */ Object.create(null);
+        function put(names) {
+          names.forEach(function(name, i2) {
+            if (name && exact[name] === void 0) exact[name] = 3 * i2;
+          });
+        }
+        __name(put, "put");
+        function relax(names) {
+          var seen = /* @__PURE__ */ Object.create(null);
+          names.forEach(function(name, i2) {
+            var low2 = name.toLowerCase();
+            if (name && exact[name] === 3 * i2 && loose[low2] === void 0) seen[low2] = seen[low2] === void 0 ? 3 * i2 : null;
+          });
+          for (var low in seen) loose[low] = seen[low];
+        }
+        __name(relax, "relax");
+        put(STANDARD);
+        put(HYPER);
+        [["Qd", 15], ["Qt", 18], ["O", 27], ["N", 30], ["De", 33], ["mil", 6], ["mill", 6], ["mio", 6], ["bil", 9], ["bn", 9], ["bln", 9], ["tn", 12], ["tril", 12], ["quad", 15], ["quint", 18]].forEach(function(p) {
+          if (exact[p[0]] === void 0) exact[p[0]] = p[1];
+          if (p[0].length > 1 && p[0] === p[0].toLowerCase()) loose[p[0]] = p[1];
+        });
+        relax(STANDARD);
+        relax(["", "", "", "", "", "", "", "", "", "O", "N", "D"]);
+        delete exact.t;
+        function shortExponent(name) {
+          if (exact[name] !== void 0) return exact[name];
+          var e = loose[name.toLowerCase()];
+          return e === void 0 || e === null ? null : e;
+        }
+        __name(shortExponent, "shortExponent");
+        function longExponent(name) {
+          name = name.toLowerCase();
+          if (name === "thousand" || name === "thousands") return 3;
+          var n = readIllion(name);
+          return n ? 3 * n + 3 : null;
+        }
+        __name(longExponent, "longExponent");
+        function exponentOf(name) {
+          var e = longExponent(name);
+          return e === null ? shortExponent(name) : e;
+        }
+        __name(exponentOf, "exponentOf");
+        var ONES = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(" ");
+        var TIES = "twenty thirty forty fifty sixty seventy eighty ninety".split(" ");
+        function readWords(text) {
+          var words = text.toLowerCase().replace(/(\d)(?=[a-z]{3})/g, "$1 ").split(/[\s-]+/), out = [], now = null, last = Infinity, step = 0;
+          if (text.length > 2e3) return null;
+          for (var i2 = 0; i2 < words.length; i2++) {
+            var w = words[i2], e;
+            if (w === "and" && i2 > 0 && i2 < words.length - 1) continue;
+            if (/^\d+(?:\.\d+)?(?:e\d+)?$/.test(w)) {
+              if (now !== null) return null;
+              now = Number(w);
+              step = 1;
+              continue;
+            }
+            if ((w === "a" || w === "an") && i2 === 0 && words.length > 1) {
+              now = 1;
+              step = 1;
+              continue;
+            }
+            if (ONES.indexOf(w) >= 0) {
+              e = ONES.indexOf(w);
+              if (now !== null && !(step === 100 || step === 10 && e > 0 && e < 10)) return null;
+              now = (now || 0) + e;
+              step = 1;
+              continue;
+            }
+            if (TIES.indexOf(w) >= 0) {
+              if (now !== null && step !== 100) return null;
+              now = (now || 0) + 10 * (TIES.indexOf(w) + 2);
+              step = 10;
+              continue;
+            }
+            if (w === "hundred") {
+              if (now === null || step === 100 || now >= 100) return null;
+              now *= 100;
+              step = 100;
+              continue;
+            }
+            e = longExponent(w);
+            if (e === null || now === null || e >= last) return null;
+            out.push([now, e]);
+            last = e;
+            now = null;
+            step = 0;
+          }
+          if (now !== null) {
+            if (out.length && now >= Math.pow(10, last)) return null;
+            out.push([now, 0]);
+          }
+          return out.length ? out : null;
+        }
+        __name(readWords, "readWords");
+        return { illion, readIllion, exponentOf, longExponent, shortExponent, readWords, STANDARD, HYPER };
+      });
+    }
+  });
+
   // metanum-format.js
   var require_metanum_format = __commonJS({
     "metanum-format.js"(exports, module) {
@@ -13918,6 +14201,7 @@ var MetaNum = (() => {
         var MetaNum = typeof module !== "undefined" && module.exports ? require_metanum_plus() : globalScope.MetaNum;
         var Codec = MetaNum;
         var Parse = MetaNum.Parse;
+        var Words = typeof module !== "undefined" && module.exports ? require_metanum_words() : globalScope.MetaNumWords;
         var Letter = null;
         if (typeof module !== "undefined" && module.exports) {
           try {
@@ -13934,14 +14218,23 @@ var MetaNum = (() => {
           return Letter;
         }
         __name(letterEngine, "letterEngine");
-        var ASCII = { "\u03C9": "w", "\xB7": "*", "\u03B5": "eps", "\u207B\xB9": "^-1", "\u2218": " o ", "\u2026": "...", "\u2191": "^" };
+        var ASCII = { "\u03C6": "phi", "\u03C8": "psi", "\u03A9": "W", "\u03B6": "z", "\u03B7": "eta", "\u0393": "G", "\u03C9": "w", "\xB7": "*", "\u03B5": "eps", "\u207B\xB9": "^-1", "\u2218": " o ", "\u2026": "...", "\u2191": "^" };
         function toAscii(text) {
+          if (text.indexOf("g_{") >= 0) return text.replace(/⁻¹|…|[φψΩζηΓω·ε]/g, function(sign) {
+            return sign === "\u03B5" ? "e" : ASCII[sign];
+          });
           return text.replace(/⁻¹|[ω·ε∘…↑]/g, function(sign) {
             return ASCII[sign];
           });
         }
         __name(toAscii, "toAscii");
         function fromAscii(text) {
+          if (/^-?(?:1\/)?g_\{/.test(text)) {
+            var LETTERS = { phi: "\u03C6", psi: "\u03C8", W: "\u03A9", z: "\u03B6", eta: "\u03B7", G: "\u0393", w: "\u03C9", "*": "\xB7", "...": "\u2026", e: "\u03B5" };
+            return text.replace(/phi|psi|eta|\.\.\.|[Wzwe*G]/g, function(sign) {
+              return LETTERS[sign];
+            });
+          }
           if (text.indexOf("eps") >= 0) text = text.replace(/eps(?=[\d.eE])/, "\u03B5");
           if (/^-?(?:1\/)?(?:\d[\d,]*(?:\.\d+)?)?w\d/.test(text)) return text.replace(/w/, "\u03C9");
           if (!/^-?(?:1\/)?(?:[Hf]_\{|10\{)/.test(text)) return text;
@@ -14052,14 +14345,21 @@ var MetaNum = (() => {
             throw new Error("[MetaNumFormat] precision must be a number in [0, 100], not " + precision);
           }
           var smallCutoff;
-          var suffixes = (Array.isArray(cfg.suffixes) ? cfg.suffixes : DEFAULT_SUFFIXES).map(function(name) {
+          if (typeof cfg.suffixes === "string") choice(cfg, "suffixes", ["standard", "hyper"]);
+          var ownNames = Array.isArray(cfg.suffixes);
+          var suffixes = (ownNames ? cfg.suffixes : cfg.suffixes === "standard" ? Words.STANDARD : cfg.suffixes === "hyper" ? Words.HYPER : DEFAULT_SUFFIXES).map(function(name) {
             return name === void 0 || name === null || !String(name).trim() ? "" : String(name);
           });
-          var suffixCutoff = cfg.suffixCutoff !== void 0 ? cfg.suffixCutoff : 1e3;
-          var sciCutoffExp = cfg.sciCutoffExp !== void 0 ? cfg.sciCutoffExp : suffixes.length * 3;
+          var suffixCutoff = cfg.suffixCutoff !== void 0 ? cfg.suffixCutoff : ownNames ? 1e3 : 1e6;
+          var words = cfg.notation === "words";
+          var sciCutoffExp = cfg.sciCutoffExp !== void 0 ? cfg.sciCutoffExp : words ? 3006 : suffixes.length * 3;
+          function nameOf(i) {
+            return !words ? suffixes[i] || "" : i < 1 || i > 3e15 ? "" : i === 1 ? " thousand" : " " + Words.illion(i - 1);
+          }
+          __name(nameOf, "nameOf");
           var eChainCutoff = cfg.eChainCutoff !== void 0 ? cfg.eChainCutoff : 4;
           var psiVariant = choice(cfg, "psiVariant", ["prefixed", "lazy", "rle"], "prefixed");
-          var notation = choice(cfg, "notation", ["auto", "suffix", "scientific", "psi", "hypere", "beaf", "arrow", "letter", "full", "hh", "fgh"], "auto");
+          var notation = choice(cfg, "notation", ["auto", "suffix", "words", "scientific", "psi", "hypere", "beaf", "arrow", "letter", "full", "hh", "fgh", "sgh"], "auto");
           var fullPrecision = cfg.fullPrecision === true || notation === "full";
           var rounding = choice(cfg, "rounding", ["floor", "round", "ceil"], "round");
           var significantDigits = cfg.significantDigits > 0 ? cfg.significantDigits : 0;
@@ -14070,37 +14370,95 @@ var MetaNum = (() => {
           var oneLevel = nesting <= 2, twoLevels = nesting === 2;
           var exponentLetter = choice(cfg, "exponentLetter", ["e", "E"], "e");
           var inverse = inverseRule(cfg.reciprocal), inverseAround = inverse.around;
-          var hierarchy = notation === "hh" || notation === "fgh" ? {
-            hierarchy: notation,
-            form: choice(cfg, "hierarchyForm", ["ordinal", "functions", "one"], notation === "hh" ? "ordinal" : "functions"),
-            fraction: cfg.hierarchyFraction !== false,
-            places: cfg.decimals && cfg.decimals.plain !== void 0 ? cfg.decimals.plain : precision,
-            number: /* @__PURE__ */ __name(function(value) {
-              return hierarchyNumber.format(value);
-            }, "number")
-          } : null, hierarchyNumber = null;
-          if (hierarchy) {
-            if (!MetaNum._hierarchy) throw new Error('notation: "' + notation + '" needs metanum-hardy.js');
+          var hierarchy = null, hierarchyNumber = null;
+          if (notation === "hh" || notation === "fgh" || notation === "sgh") {
+            var sgh = notation === "sgh", form = choice(cfg, "hierarchyForm", sgh ? ["ordinal", "psi", "one"] : ["ordinal", "functions", "one"], notation === "fgh" ? "functions" : "ordinal");
+            var fraction = cfg.hierarchyFraction !== false, detail = cfg.ordinals === void 0 ? {} : cfg.ordinals;
+            if (detail === null || typeof detail !== "object") throw new Error("[MetaNumFormat] ordinals must be an object, like { terms: 4 }");
+            checkKeys("ordinals", detail, sgh ? ["terms", "depth", "powers", "decimals", "more"] : ["terms", "powers", "decimals", "more", "tower"]);
+            ["terms", "depth", "powers", "tower"].forEach(function(key) {
+              if (detail[key] !== void 0 && typeof detail[key] !== "boolean" && !(detail[key] >= 1)) throw new Error("[MetaNumFormat] ordinals." + key + " must be a number from 1 up, not " + detail[key]);
+            });
+            if (detail.decimals !== void 0 && !(detail.decimals >= 0 && detail.decimals <= 15)) throw new Error("[MetaNumFormat] ordinals.decimals must be a number from 0 to 15, not " + detail.decimals);
+            if (detail.more !== void 0 && typeof detail.more !== "boolean" && !/^\D+$/.test(detail.more)) throw new Error('[MetaNumFormat] ordinals.more must be true, false or a text without digits, like "..."');
+            var repeats = detail.powers === false ? Infinity : detail.powers === true || detail.powers === void 0 ? sgh ? 4 : 2 : Math.max(2, detail.powers);
+            var plainPlaces = cfg.decimals && typeof cfg.decimals.plain === "number" ? cfg.decimals.plain : precision;
+            hierarchy = {
+              hierarchy: notation,
+              form,
+              fraction,
+              places: !fraction ? 0 : detail.decimals !== void 0 ? detail.decimals : sgh && cfg.precision === void 0 && plainPlaces === precision ? void 0 : plainPlaces,
+              terms: detail.terms,
+              depth: detail.depth,
+              tower: detail.tower === false ? Infinity : detail.tower === true ? void 0 : detail.tower,
+              more: detail.more === void 0 || detail.more === true ? "\u2026" : detail.more || "",
+              powers: repeats,
+              number: /* @__PURE__ */ __name(function(value) {
+                return hierarchyNumber.format(value);
+              }, "number"),
+              height: /* @__PURE__ */ __name(function(h) {
+                if (h >= 1e9) return countText(h);
+                var places = fraction ? hierarchy.places : 0, size = String(Math.floor(h)).length;
+                if (gradual) places = gradual(size, places, "epsilon");
+                var unit = Math.pow(10, places), cut = Math.floor(h * unit + Math.max(1e-4, h * unit * 1e-14)) / unit;
+                return grouped(Number.isInteger(cut) ? String(cut) : cut.toFixed(places));
+              }, "height")
+            };
+            if (!(sgh ? MetaNum._slowGrowing : MetaNum._hierarchy)) throw new Error('notation: "' + notation + '" needs metanum-' + (sgh ? "sgh" : "hardy") + ".js");
             hierarchyNumber = createFormatter(Object.assign(
               {},
               cfg,
-              { notation: "scientific", suffixCutoff: 1e6, transform: void 0 },
-              hierarchy.fraction ? null : { decimals: Object.assign({}, cfg.decimals, { plain: 0 }), rounding: "floor" }
+              { notation: "scientific", suffixCutoff: 1e6, transform: void 0, ordinals: void 0, hierarchyForm: void 0 },
+              fraction ? null : { decimals: Object.assign({}, cfg.decimals, { plain: 0 }), rounding: "floor" }
             ));
           }
           var useCommas = cfg.useCommas !== false;
           var kinds = cfg.decimals || {};
+          var byLength = {}, listed = false;
           function kind(name, fallback) {
-            return kinds[name] !== void 0 ? kinds[name] : fallback;
+            var value = kinds[name] !== void 0 ? kinds[name] : fallback, list = Array.isArray(value);
+            if (list ? !value.length || !value.every(isPlaces) : typeof value !== "function" && !isPlaces(value)) {
+              throw new Error("[MetaNumFormat] decimals." + name + " must be a number from 0 to 100, a list of them or a function of the number of digits");
+            }
+            if (!list && typeof value !== "function") return value;
+            listed = true;
+            byLength[name] = list ? function(digits) {
+              return value[Math.min(digits, value.length) - 1];
+            } : function(digits) {
+              var n = value(digits);
+              if (!isPlaces(n)) throw new Error("[MetaNumFormat] decimals." + name + "(" + digits + ") must be a number from 0 to 100, not " + n);
+              return n;
+            };
+            if (list) return Math.max.apply(null, value);
+            for (var most = 0, d = 1; d <= (name === "suffix" ? 3 : 9); d++) most = Math.max(most, byLength[name](d));
+            return most;
           }
           __name(kind, "kind");
-          var plainDecimals = kind("plain", precision), suffixDecimals = kind("suffix", precision), sciDecimals = kind("scientific", precision);
-          var letterDecimals = kind("letters", precision), nameDecimals = kind("names", letterDecimals), epsilonDecimals = kind("epsilon", letterDecimals);
+          function isPlaces(n) {
+            return typeof n === "number" && n >= 0 && n <= 100;
+          }
+          __name(isPlaces, "isPlaces");
+          function own(name) {
+            return kinds[name] !== void 0 ? kinds[name] : precision;
+          }
+          __name(own, "own");
+          var plainDecimals = kind("plain", precision), suffixDecimals = kind("suffix", cfg.precision === void 0 ? [4, 3, 2] : precision), sciDecimals = kind("scientific", precision);
+          var letterDecimals = kind("letters", precision), nameDecimals = kind("names", own("letters")), epsilonDecimals = kind("epsilon", own("letters"));
           checkKeys("decimals", kinds, ["plain", "suffix"].concat(REGIONS));
           var gradual = gradualRule(cfg.gradualDecimals);
-          var gradualPlain = gradual && !(cfg.gradualDecimals && cfg.gradualDecimals.plain === false) ? gradual : null;
-          var gradualEpsilon = gradual && !(cfg.gradualDecimals && cfg.gradualDecimals.epsilon === false) ? gradual : null;
-          var gradualLetters = gradual && !(cfg.gradualDecimals && cfg.gradualDecimals.letters === false) ? gradual : null;
+          if (byLength.plain || byLength.scientific || byLength.letters || byLength.names || byLength.epsilon) {
+            var usual = gradual || function(digits, decimals) {
+              return decimals;
+            };
+            gradual = /* @__PURE__ */ __name(function(digits, decimals, name) {
+              return (byLength[name || "scientific"] || function() {
+                return usual(digits, decimals, name);
+              })(digits);
+            }, "gradual");
+          }
+          var gradualPlain = byLength.plain ? gradual : gradual && !(cfg.gradualDecimals && cfg.gradualDecimals.plain === false) ? gradual : null;
+          var gradualEpsilon = byLength.epsilon ? gradual : gradual && !(cfg.gradualDecimals && cfg.gradualDecimals.epsilon === false) ? gradual : null;
+          var gradualLetters = byLength.letters || byLength.names ? gradual : gradual && !(cfg.gradualDecimals && cfg.gradualDecimals.letters === false) ? gradual : null;
           var withMantissa = mantissaRule(cfg.mantissa);
           smallCutoff = plainDecimals >= 1 ? Math.pow(10, -plainDecimals) : 1e-3;
           var direction = rounding;
@@ -14114,14 +14472,14 @@ var MetaNum = (() => {
             }
           }
           __name(turned, "turned");
-          function trimFixed(num, prec, from) {
+          function trimFixed(num, prec, from, stored) {
             if (direction === "round" && !significantDigits) return num.toFixed(prec);
             var eng = letterEngine();
-            return eng ? eng.roundDecimals(num, prec, direction, significantDigits, from ? Math.min(3e-6, 3e-11 + 1e-12 * from) : 3e-14) : num.toFixed(prec);
+            return eng ? eng.roundDecimals(num, prec, direction, significantDigits, from ? Math.min(3e-6, 3e-11 + (stored ? 2e-15 : 1e-12) * from) : 3e-14) : num.toFixed(prec);
           }
           __name(trimFixed, "trimFixed");
           function roundMantissa(mant, exp, prec) {
-            var text = trimFixed(mant, mantissaPlaces(prec, exp), Math.abs(exp));
+            var text = trimFixed(mant, mantissaPlaces(prec, exp), Math.abs(exp), true);
             return (mant >= 9.4 || direction === "ceil") && Number(text) >= 10 ? { mant: trimFixed(1, mantissaPlaces(prec, exp + 1)), exp: exp + 1 } : { mant: text, exp };
           }
           __name(roundMantissa, "roundMantissa");
@@ -14152,7 +14510,7 @@ var MetaNum = (() => {
             letterOpts.multiLetterDigits = nameDecimals;
           }
           if (cfg.useCommas !== void 0) letterOpts.useCommas = useCommas;
-          if (cfg.gradualDecimals !== void 0) {
+          if (cfg.gradualDecimals !== void 0 || listed && gradual) {
             letterOpts.gradualDecimals = gradual || function(digits, decimals) {
               return decimals;
             };
@@ -14164,7 +14522,7 @@ var MetaNum = (() => {
             for (var lk in cfg.letter) if (Object.prototype.hasOwnProperty.call(cfg.letter, lk)) letterOpts[lk] = cfg.letter[lk];
           }
           function letterFormat(core) {
-            var one = oneLevel ? oneLetter(core) : null;
+            var one = oneLevel ? oneLetter(core) : towerText(core);
             if (one !== null) return one;
             var text = engineText(core);
             if (!withMantissa) return text;
@@ -14190,24 +14548,34 @@ var MetaNum = (() => {
           __name(letterFormat, "letterFormat");
           function oneLetter(core) {
             if (core.sign !== 1 || core.layer > 0) return null;
+            var tower = towerText(core);
+            if (tower !== null) return tower;
             var pair = twoLevels ? twoLetters(core) : null;
             if (pair !== null) return pair;
             var eng = letterEngine(), top = finiteTop(core), at = top ? null : eng && eng.leadingLevel ? eng.leadingLevel(core) : null;
-            if (top && top.level > 2 && top.level <= 10 && top.height <= 1e9) return tailText(letterForLevel(top.level), top.height, "");
-            var height = top && top.level > 10 ? finiteLevel(core) : 0;
-            if (height > 10 && height <= 1e9) return tailText("Aa", nearWhole(height), "");
+            if (top && top.level > 2 && top.level <= 10 && top.height < 1e9 && !(top.level === 10 && top.height > 10 && nesting === 2)) return tailText(letterForLevel(top.level), top.height, "");
+            var height = top && top.level >= 10 ? finiteLevel(core) : 0;
+            if (height > 10 && height < 1e9) return tailText("Aa", nearWhole(height), "");
             if (layers !== "symbols" && layers !== "epsilon") return null;
             if (at === null || at.level.length !== 2 || at.level[1] !== 1 || at.level[0] !== 1 || at.x > 10) return null;
             return tailText("Ab", nearWhole(at.x), "");
           }
           __name(oneLetter, "oneLetter");
+          function towerText(core) {
+            if (core.sign !== 1 || core.layer > 0 || core.array.length > 1) return null;
+            var row = core.array[0];
+            if (!(row[1] > 0) || row.length > 2 && row.slice(2).some(Boolean)) return null;
+            var top = finiteTop(core);
+            return top && top.level === 2 && top.height >= eChainCutoff + 1 - 1e-12 && top.height < 1e9 ? tailText("F", nearWhole(top.height), "") : null;
+          }
+          __name(towerText, "towerText");
           function twoLetters(core, inner) {
             var rows = core.array, top = rows[rows.length - 1], at, below, rest;
             if (rows.length === 1) {
               if (inner) return null;
               var k = top.length - 1;
               while (k > 0 && !top[k]) k--;
-              if (k < 2 || k > 10 || top[k] !== 1) return null;
+              if (k < 2 || k > 9 || top[k] !== 1) return null;
               at = finiteTop(core);
               if (!at || at.level !== k + 1 || at.height > 3 - 1e-9) return null;
               return letterForLevel(k) + innerText([top.slice(0, k)]);
@@ -14297,17 +14665,36 @@ var MetaNum = (() => {
               if (Math.abs(x - near) < error) x = near;
               var text = trimFixed(x, places(x));
               if (String(Math.floor(Number(text))).length > String(Math.floor(x)).length) text = trimFixed(Number(text), places(Number(text)));
+              if (Number(text) >= 1e9 && region !== "scientific") return letter + minus + countBehind(Number(text));
               return letter + minus + grouped(text);
             }
             var whole = Math.floor(x), limit = letter.length > 1 && letter.slice(-1) === "a", f = x - whole;
             var alpha = trimFixed(limit ? 2 * Math.pow(5, f) : Math.pow(10, f), places(whole), whole);
             if (Number(alpha) >= 10) {
               whole++;
+              if (whole >= 1e9) return letter + countBehind(whole);
               alpha = trimFixed(limit ? 2 : 1, places(whole));
             }
             return alpha + letter + grouped(whole);
           }
           __name(tailText, "tailText");
+          function countText(h) {
+            return tailText("e", Math.log10(h), "");
+          }
+          __name(countText, "countText");
+          function countInside(inner) {
+            var h = inner.toNumber();
+            return h >= 1e3 && h < 1e300 ? countOf(h, letterDecimals) : formatPositive(inner);
+          }
+          __name(countInside, "countInside");
+          function countBehind(h) {
+            return countText(h).replace(/^e/, "E");
+          }
+          __name(countBehind, "countBehind");
+          function countOf(h, decimals, kind2) {
+            return h >= 1e9 ? countText(h) : grouped(argument(h, decimals, kind2));
+          }
+          __name(countOf, "countOf");
           function exponentText(x) {
             return x < 0 ? turned(function() {
               return tailText("e", -x, "-");
@@ -14331,7 +14718,9 @@ var MetaNum = (() => {
           }
           __name(engineText, "engineText");
           var suffixMap = /* @__PURE__ */ Object.create(null), looseMap = /* @__PURE__ */ Object.create(null);
+          var checking = false;
           function readSuffixes() {
+            checking = true;
             var names = suffixes.map(function(suffix) {
               return suffix.trim();
             });
@@ -14339,7 +14728,7 @@ var MetaNum = (() => {
               throw new Error("suffixes: " + JSON.stringify(name) + " " + why);
             }
             __name(refuse, "refuse");
-            if (cfg.suffixes) names.forEach(function(name, i) {
+            if (ownNames) names.forEach(function(name, i) {
               if (i === 0 || !name) return;
               if (names.indexOf(name, 1) !== i) refuse(name, "is there twice, so 1.5" + name + " would be two numbers");
               if (/^\d/.test(name) || !parse("10" + suffixes[i]).isNaN()) refuse(name, "after a number is the text of another number");
@@ -14350,6 +14739,7 @@ var MetaNum = (() => {
               suffixMap[name] = i * 3;
               looseMap[low] = looseMap[low] === void 0 ? i * 3 : null;
             });
+            checking = false;
           }
           __name(readSuffixes, "readSuffixes");
           function readSuffixed(text) {
@@ -14357,6 +14747,10 @@ var MetaNum = (() => {
             if (!m) return null;
             var name = m[2].trim(), exp = suffixMap[name];
             if (exp === void 0) exp = looseMap[name.toLowerCase()];
+            if ((exp === void 0 || exp === null) && !checking) {
+              exp = Words.longExponent(name);
+              if (exp === null && !ownNames) exp = Words.shortExponent(name);
+            }
             return exp === void 0 || exp === null ? null : MetaNum.fromMantissaExponent(Number(m[1]), exp);
           }
           __name(readSuffixed, "readSuffixed");
@@ -14366,8 +14760,8 @@ var MetaNum = (() => {
             if (notation === "beaf") return "{" + (Number.isInteger(val) ? String(val) : trimFixed(val, plainDecimals)) + "}";
             if (val < suffixCutoff) {
               if (Number.isInteger(val)) return grouped(val);
-              var fixed = trimFixed(val, gradualPlain && val >= 1e3 ? gradualPlain(String(Math.floor(val)).length, plainDecimals, "plain") : plainDecimals);
-              if (gradualPlain && val >= 999 && Number(fixed) >= 1e3 && Math.floor(Number(fixed)) > Math.floor(val)) fixed = trimFixed(Number(fixed), gradualPlain(String(Math.floor(Number(fixed))).length, plainDecimals, "plain"));
+              var fixed = trimFixed(val, gradualPlain && (val >= 1e3 || byLength.plain) ? gradualPlain(String(Math.floor(val)).length, plainDecimals, "plain") : plainDecimals);
+              if (gradualPlain && (val >= 999 || byLength.plain) && String(Math.floor(Number(fixed))).length > String(Math.floor(val)).length && Number(fixed) >= (byLength.plain ? 1 : 1e3) && Math.floor(Number(fixed)) > Math.floor(val)) fixed = trimFixed(Number(fixed), gradualPlain(String(Math.floor(Number(fixed))).length, plainDecimals, "plain"));
               if (val < suffixCutoff - 1 && direction !== "ceil" || Number(fixed) < suffixCutoff) return grouped(fixed);
               val = suffixCutoff;
             }
@@ -14380,23 +14774,32 @@ var MetaNum = (() => {
             return r.mant + "e" + grouped(r.exp);
           }
           __name(formatPlain, "formatPlain");
+          function suffixMantissa(x, from) {
+            var rule = byLength.suffix, size = String(Math.floor(x)).length;
+            var text = trimFixed(x, rule ? rule(size) : suffixDecimals, from), after = String(Math.floor(Number(text))).length;
+            return rule && after > size && after <= 3 ? trimFixed(Number(text), rule(after)) : text;
+          }
+          __name(suffixMantissa, "suffixMantissa");
           function formatSuffix(exp, val) {
-            if (notation !== "auto" && notation !== "suffix" || !(exp < sciCutoffExp)) return null;
+            if (notation !== "auto" && notation !== "suffix" && !words || !(exp < sciCutoffExp)) return null;
             var idx = Math.floor(exp / 3);
-            if (idx < 1 || !suffixes[idx]) return null;
+            if (idx < 1 || !nameOf(idx)) return null;
             var scaled = val === null ? Math.pow(10, exp - idx * 3) : val / Math.pow(10, idx * 3);
-            var text = trimFixed(scaled, suffixDecimals, val === null ? exp : 0);
-            if (scaled < 999 && direction !== "ceil" || Number(text) < 1e3) return text + suffixes[idx];
-            if (suffixes[idx + 1] && (idx + 1) * 3 < sciCutoffExp) return trimFixed(1, suffixDecimals) + suffixes[idx + 1];
+            var text = suffixMantissa(scaled, val === null ? exp : 0);
+            if (scaled < 999 && direction !== "ceil" || Number(text) < 1e3) return text + nameOf(idx);
+            if (nameOf(idx + 1) && (idx + 1) * 3 < sciCutoffExp) return suffixMantissa(1, 0) + nameOf(idx + 1);
             return withMantissa && !withMantissa("e") ? exponentText((idx + 1) * 3) : trimFixed(1, sciDecimals) + "e" + (idx + 1) * 3;
           }
           __name(formatSuffix, "formatSuffix");
           function formatELevel(eVal) {
             if (notation === "beaf") {
+              var entry = /* @__PURE__ */ __name(function(x) {
+                return x >= 1e9 ? countText(x) : argument(x, sciDecimals, "scientific");
+              }, "entry");
               if (eVal < 0) return inverse("{10, " + turned(function() {
-                return argument(-eVal, sciDecimals, "scientific");
+                return entry(-eVal);
               }) + "}");
-              return "{10, " + argument(eVal, sciDecimals, "scientific") + "}";
+              return "{10, " + entry(eVal) + "}";
             }
             if (withMantissa && Math.abs(eVal) < 1e9 && (eVal < 0 || notation !== "hypere" && notation !== "arrow") && !withMantissa("e")) {
               var named = eVal < 0 ? null : formatSuffix(eVal, null);
@@ -14418,15 +14821,15 @@ var MetaNum = (() => {
             }
             var suffixed = formatSuffix(eVal, null);
             if (suffixed !== null) return suffixed;
-            if (notation === "hypere") return "E" + grouped(argument(eVal, sciDecimals, "scientific"));
-            if (notation === "arrow") return "10{1}" + grouped(argument(eVal, sciDecimals, "scientific"));
+            if (notation === "hypere") return "E" + countOf(eVal, sciDecimals, "scientific");
+            if (notation === "arrow") return "10{1}" + countOf(eVal, sciDecimals, "scientific");
             if (eVal < 1e9) {
               var eFloor = Math.floor(eVal);
               var r = roundMantissa(Math.pow(10, eVal - eFloor), eFloor, sciDecimals);
-              if (r.exp >= 1e9) return "e" + formatPlain(r.exp);
+              if (r.exp >= 1e9) return "e" + countText(r.exp);
               return r.mant + "e" + grouped(r.exp);
             }
-            return "e" + formatPlain(eVal);
+            return "e" + countText(eVal);
           }
           __name(formatELevel, "formatELevel");
           function formatTowerTier0(eLayer, mag) {
@@ -14441,22 +14844,22 @@ var MetaNum = (() => {
             }
             var towerH = eLayer + magSlog0;
             if (notation === "hypere") {
-              if (eLayer <= 3) return "E" + grouped(argument(mag, letterDecimals)) + "#" + eLayer;
-              return "E1#" + grouped(argument(towerH, letterDecimals));
+              if (eLayer <= 3) return "E" + countOf(mag, letterDecimals) + "#" + eLayer;
+              return "E1#" + countOf(towerH, letterDecimals);
             }
             if (notation === "beaf") {
               return beafText([2], heightText(towerH));
             }
             if (notation === "arrow") {
-              return "10{2}" + grouped(argument(towerH, letterDecimals));
+              return "10{2}" + countOf(towerH, letterDecimals);
             }
-            while (mag >= 1e9) {
+            while (mag >= 1e9 && !(eLayer === eChainCutoff - 1 && mag < 1e10)) {
               mag = Math.log10(mag);
               eLayer++;
             }
             if (eLayer < eChainCutoff) {
               var prefix = psiVariant === "rle" ? formatRepeat("e", eLayer) : "e".repeat(eLayer);
-              return prefix + grouped(argument(mag, letterDecimals));
+              return prefix + (mag >= 1e9 && /[A-Z]$/.test(prefix) ? countBehind(mag) : countOf(mag, letterDecimals));
             }
             var magSlog = 0;
             if (mag > 1) {
@@ -14469,12 +14872,12 @@ var MetaNum = (() => {
             }
             var height = eLayer + magSlog;
             if (psiVariant === "lazy") {
-              return "F" + grouped(argument(height, letterDecimals));
+              return "F" + (height >= 1e9 ? countBehind(height) : countOf(height, letterDecimals));
             }
             if (psiVariant === "rle") {
               return formatRepeat("e", eLayer) + grouped(argument(mag, letterDecimals));
             }
-            if (height >= 1e9) return "F" + formatPlain(height);
+            if (height >= 1e9) return "F" + countBehind(height);
             return tailText("F", height, "");
           }
           __name(formatTowerTier0, "formatTowerTier0");
@@ -14485,6 +14888,7 @@ var MetaNum = (() => {
           }
           __name(finiteTop, "finiteTop");
           function heightText(h, decimals) {
+            if (h >= 1e9) return countText(h);
             return Number.isInteger(h) ? String(h) : argument(h, decimals === void 0 ? letterDecimals : decimals);
           }
           __name(heightText, "heightText");
@@ -14594,7 +14998,7 @@ var MetaNum = (() => {
               var name = /* @__PURE__ */ __name(function(c2) {
                 return "10{" + (c2.length === 1 ? c2[0] : "\u03C9" + (c2[1] > 1 ? "\xB7" + c2[1] : "") + (c2[0] ? "+" + c2[0] : "")) + "}";
               }, "name");
-              return levels.front.map(name).join("") + (levels.level ? name(levels.level) + grouped(levelArgument(core, levels.front, levels.level, levels.x)) : formatPositive(levels.inner));
+              return levels.front.map(name).join("") + (levels.level ? name(levels.level) + grouped(levelArgument(core, levels.front, levels.level, levels.x)) : countInside(levels.inner));
             }
             var alpha = Math.max(1, at.index), towers = at.layer;
             while (alpha >= 10) {
@@ -14617,7 +15021,7 @@ var MetaNum = (() => {
           __name(ordinalFormat, "ordinalFormat");
           function braceLevel(core, digits, letterDigits) {
             if (letterDigits !== void 0) {
-              if (!oneLevel) return null;
+              if (!oneLevel) return towerText(core);
               var both = [letterDecimals, nameDecimals];
               letterDecimals = letterDigits;
               nameDecimals = digits;
@@ -14728,9 +15132,9 @@ var MetaNum = (() => {
                 var ht = heightText(ft.height);
                 if (notation === "beaf") return beafText([ft.level], ht);
                 ht = grouped(ht);
-                if (notation === "arrow") return "10{" + grouped(ft.level) + "}" + ht;
+                if (notation === "arrow") return "10{" + (ft.level >= 1e9 ? countText(ft.level) : grouped(ft.level)) + "}" + ht;
                 if (ft.level <= 8) return "E1" + "#1".repeat(ft.level - 2) + "#" + ht;
-                return "10{" + grouped(ft.level) + "}" + ht;
+                return "10{" + (ft.level >= 1e9 ? countText(ft.level) : grouped(ft.level)) + "}" + ht;
               }
               var array = notation === "beaf" ? beafFormat(core) : null;
               if (array !== null) return array;
@@ -14788,7 +15192,7 @@ var MetaNum = (() => {
           __name(format2, "format");
           function formatPositive(m) {
             if (hierarchy) {
-              var small = m.tier !== 0 && m.inner.sign === 2, reading = MetaNum._hierarchy.write(small ? m.rec() : m, hierarchy);
+              var small = m.tier !== 0 && m.inner.sign === 2, reading = (notation === "sgh" ? MetaNum._slowGrowing : MetaNum._hierarchy).write(small ? m.rec() : m, hierarchy);
               if (reading !== null) return small ? inverse(reading) : reading;
             }
             if (m.tier === 0) {
@@ -14902,9 +15306,83 @@ var MetaNum = (() => {
             return fits ? applyLevel(level, parse(rest, parseOpts)) : MetaNum.NaN;
           }
           __name(readOrdinalLevel, "readOrdinalLevel");
+          function readHuman(s, parseOpts) {
+            var m, value, i, inner = /* @__PURE__ */ __name(function(text) {
+              return parse(text, parseOpts);
+            }, "inner");
+            if (!s || s.length > 5e3) return null;
+            if (s[0] === "+" || s[0] === "-") {
+              if (/^[+-]\s*[+-]/.test(s)) return null;
+              value = inner(s.slice(1).trim());
+              return s[0] === "-" ? value.neg() : value;
+            }
+            if (/^(?:inf|infinity|∞)$/i.test(s)) return MetaNum.POSITIVE_INFINITY;
+            if (/^googol$/i.test(s)) return MetaNum.TEN.pow(100);
+            if (/^googolplex$/i.test(s)) return MetaNum.TEN.pow(MetaNum.TEN.pow(100));
+            if (/[⁰¹²³⁴⁵⁶⁷⁸⁹]/.test(s)) return inner(s.replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]+/g, function(run) {
+              return "^" + run.replace(/./g, function(c) {
+                return "\u2070\xB9\xB2\xB3\u2074\u2075\u2076\u2077\u2078\u2079".indexOf(c);
+              });
+            }));
+            var parts = Words.readWords(s);
+            if (parts !== null) return parts.reduce(function(sum, part) {
+              return sum.add(MetaNum.fromMantissaExponent(part[0], part[1]));
+            }, MetaNum.ZERO);
+            if (/^\d{1,3}(?:[_ '’\u00a0\u202f]\d{3})+(?!\d)/.test(s)) return inner(s.replace(/(\d)[_ '’\u00a0\u202f](?=\d{3}(?!\d))/g, "$1"));
+            if (m = /^\(\s*10\s*(\^+|\{\s*\d+\s*\})\s*\)\s*\^\s*(\d+)\s*(.*)$/.exec(s)) {
+              var level = m[1][0] === "^" ? m[1].length : Number(m[1].replace(/\D/g, "")), count = Number(m[2]);
+              value = m[3] ? inner(m[3].replace(/^[*·×]\s*/, "")) : MetaNum.ONE;
+              if (!(level >= 1 && count <= 9e15) || value.isNaN()) return MetaNum.NaN;
+              if (value.gte(1) && value.lte(10)) return MetaNum.TEN.arrow(level + 1)(count + Math.log10(value.toNumber()));
+              for (i = 0; i < count; i++) {
+                var next = MetaNum.TEN.arrow(level)(value);
+                if (next.eq(value)) break;
+                value = next;
+                if (i > 2e3) return MetaNum.TEN.arrow(level + 1)(MetaNum.from(count - i).add(heightAt(value, level + 1)));
+              }
+              return value;
+            }
+            if (s[0] === "(" && s[s.length - 1] === ")") {
+              for (var depth = 0, at = 0; at < s.length; at++) if (s[at] === "(") depth++;
+              else if (s[at] === ")" && --depth === 0) break;
+              if (at === s.length - 1) return inner(s.slice(1, -1).trim());
+            }
+            if (m = /^(.*\d)\s*%$/.exec(s)) return inner(m[1]).div(100);
+            if (m = /^(\d+(?:\.\d+)?)\s*!$/.exec(s)) return MetaNum.from(m[1]).fact();
+            if (m = /^(\d+)\s*(?:->|→)\s*(\d+)(?:\s*(?:->|→)\s*(\d+))?$/.exec(s)) return MetaNum.from(m[1]).arrow(Number(m[3] || 1))(MetaNum.from(m[2]));
+            if (m = /^(\d+(?:\.\d+)?)\s*\^\s*(?:\{\s*(\d+)\s*\}|\^(\d+)\s)\s*(\S.*)$/.exec(s)) return MetaNum.from(m[1]).arrow(Number(m[2] || m[3]))(inner(m[4]));
+            if ((m = /^(\d+(?:\.\d+)?)\s*(\^+)\s*([^\s^].*)$/.exec(s)) && !/^\d+(?:\.\d+)?$/.test(m[3])) {
+              value = inner(m[3]);
+              return value.isNaN() ? null : m[2].length === 1 ? MetaNum.from(m[1]).pow(value) : MetaNum.from(m[1]).arrow(m[2].length)(value);
+            }
+            if (m = /^(\d[\d.]*(?:e\d+)?)\s*[×x*·]\s*(\(?\d.*)$/i.exec(s)) return MetaNum.from(m[1]).mul(inner(m[2]));
+            if (m = /^(.*(?:[A-Za-zε^(]|\}))\s*(\d[\d,]*(?:\.\d+)?\s*[A-Za-z]+)$/.exec(s)) {
+              value = readSuffixed(m[2].replace(/,/g, ""));
+              if (value !== null && value.lt(9e15)) return inner(m[1] + String(value.toNumber()));
+              var letter = /^([A-Z][a-z]*)$/.exec(m[1]);
+              if (value !== null && letter) return letter[1] === "E" ? MetaNum.TEN.pow(value) : letter[1].length === 1 ? ARROW_LETTERS.indexOf(letter[1]) < 0 ? null : MetaNum.TEN.arrow(ARROW_LETTERS.indexOf(letter[1]) + 1)(value) : applyLevel(coefficients(letter[1]), value);
+            }
+            return null;
+          }
+          __name(readHuman, "readHuman");
+          function heightAt(value, level) {
+            var top = finiteTop(value.toCore());
+            return top && top.level === level ? top.height : 1;
+          }
+          __name(heightAt, "heightAt");
           function parse(str, parseOpts) {
             if (typeof str !== "string") return MetaNum.from(str);
-            var s = fromAscii(str.trim());
+            var text = str.trim().replace(/^[−–]/, "-"), auto = !checking && !(parseOpts && parseOpts.mode && parseOpts.mode !== "auto");
+            if (auto && text.indexOf("\u2191") >= 0 && !/[HfgωψΩ]/.test(text)) text = text.replace(/↑/g, "^");
+            if (auto && /^[-+]?\d[\d.,]*$/.test(text) && /,/.test(text) && !/^[-+]?\d{1,3}(?:,\d{3})*(?:\.\d+)?$/.test(text) && !/^[-+]?\d+(?:\.\d+)?$/.test(text.replace(/,(?=\d{3}(?!\d))/g, ""))) return MetaNum.NaN;
+            var value = parseText(text, parseOpts);
+            if (!auto || !value.isNaN() || text === "NaN" || !text) return value;
+            var human = readHuman(text, parseOpts);
+            return human === null ? value : human;
+          }
+          __name(parse, "parse");
+          function parseText(str, parseOpts) {
+            var s = fromAscii(str);
             var mode = parseOpts && parseOpts.mode || "auto";
             if (s === "NaN") return MetaNum.NaN;
             if (s === "Infinity") return MetaNum.POSITIVE_INFINITY;
@@ -14916,10 +15394,18 @@ var MetaNum = (() => {
               });
               return named === null ? MetaNum.NaN : s[0] === "-" ? named.neg() : named;
             }
+            if (MetaNum._slowGrowing && /^-?g_\{/.test(s) && !(Parse && Parse.splitReciprocal(s).reciprocal)) {
+              var slow = MetaNum._slowGrowing.read(s.replace(/^-/, ""));
+              return slow === null ? MetaNum.NaN : s[0] === "-" ? slow.neg() : slow;
+            }
             if (mode === "canonical" || s.indexOf("M0:") === 0 || s.indexOf("M1:") === 0) {
               return Codec.fromCanonicalString(s);
             }
             if (!/^-?(?:1\s*\/\s*\(?)?[{[]/.test(s) && !/\{\d+(?:\.\d+)?,\s?[\d{]/.test(s.replace(/10\{+\d{1,3}(?:,\d{3})+\}+/g, ""))) s = s.replace(/(\d),(?=\d{3}(?!\d))/g, "$1");
+            s = s.replace(/^(-?(?:1\/)?10\{)([\d.]*)[eE](\d+(?:\.\d+)?)\}/, function(all, front, m, e) {
+              var level = (m ? Number(m) : 1) * Math.pow(10, Number(e));
+              return level < 1e21 ? front + level.toFixed(0) + "}" : all;
+            });
             if (mode === "auto" || mode === "suffix") {
               var suffixed = readSuffixed(s);
               if (suffixed) return suffixed;
@@ -14956,7 +15442,12 @@ var MetaNum = (() => {
               return minusPower[1] ? power.neg() : power;
             }
             if (mode === "suffix") return orNaN(new MetaNum(s), s);
-            if (mode === "hypere" || mode === "auto" && /^-?E+[\d.]+#/.test(s)) {
+            if (mode === "hypere" || mode === "auto" && /^-?E+[\d.]+(?:e\d+)?#/.test(s)) {
+              s = s.replace(/(\d+(?:\.\d+)?)e(\d{1,2})(?=#|$)/g, function(count2) {
+                return String(Number(count2));
+              }).replace(/#e(\d{1,2}(?:\.\d+)?)$/, function(all, e) {
+                return "#" + Math.round(Math.pow(10, Number(e)));
+              });
               return MetaNum.fromHyperE(s);
             }
             if (mode === "beaf" && /^-?\{/.test(s) || mode === "auto" && (/^-?\{[\d.,\s{}]+\}(?:⁻¹)?$/.test(s) || /^-?\{10,[^":]*\}(?:⁻¹)?$/.test(s))) {
@@ -15033,7 +15524,7 @@ var MetaNum = (() => {
             }
             return orNaN(new MetaNum(s), s);
           }
-          __name(parse, "parse");
+          __name(parseText, "parseText");
           readSuffixes();
           var transform = cfg.transform, plain = exponentLetter === "e" ? format2 : function(x) {
             return exponentStyle(format2(x), "E");
@@ -15574,33 +16065,54 @@ var MetaNum = (() => {
         const termText = /* @__PURE__ */ __name((t) => t.tower ? text(t.tower) : power(t.e) + (t.c === null || t.c === 1 ? "" : "\xB7" + t.c), "termText");
         function valueOf(o) {
           if (o.k === "n") return num(o.v);
-          if (o.k === "tower") return new M(10).tetr(num(o.h));
+          if (o.k === "tower") return towerOf(Number(o.h));
           return o.terms.reduce((sum, t) => sum.add(t.e === null ? t.c : new M(10).pow(valueOf(t.e)).mul(t.c === null ? 1 : t.c)), new M(o.frac || 0));
         }
         __name(valueOf, "valueOf");
+        const repeated = /* @__PURE__ */ __name((f, c, from, join) => c === null || c === 1 ? f : c >= from ? f + "^" + c : Array(c).fill(f).join(join), "repeated");
         function write(x, options) {
-          const reading = readHardy(x);
+          const reading = readHardy(x, options.terms);
           if (reading === null) return null;
-          const hh = options.hierarchy === "hh", s = split(reading.beta);
+          const hh = options.hierarchy === "hh", more = options.more === void 0 ? "\u2026" : options.more;
+          const from = options.powers === void 0 ? 2 : options.powers, tower2 = options.tower === void 0 ? TOWER : options.tower;
+          if (reading.height >= tower2 + 1 - 1e-9 || reading.beta.k === "tower") {
+            const h = reading.height - (hh ? 0 : 1), text2 = "\u03C9\u2191\u2191" + (options.height ? options.height(options.fraction ? h : Math.floor(h + 1e-9)) : heightText(h));
+            return hh ? "H_{" + text2 + "}(10)" : "f_{" + text2 + "}(10)";
+          }
+          const s = split(reading.beta);
+          const same = s.terms.findIndex((t, i) => i > 0 && text(t.e) === text(s.terms[i - 1].e));
+          if (same > 0) {
+            s.terms = s.terms.slice(0, same);
+            s.constant = 0;
+            s.trunc = true;
+          }
+          const cut = /* @__PURE__ */ __name((t) => more === "\u2026" ? t : withMore(t, more), "cut");
           const c = options.fraction ? s.constant : s.constant < 10 ? Math.min(9, Math.floor(s.constant + 1e-7)) : Math.floor(s.constant + 1e-7);
           const places = options.fraction ? options.places : 0;
           if (hh && options.form === "ordinal") {
             const parts = s.terms.map(termText);
             if (c > 0 || !parts.length) parts.push(constantText(c, places));
             if (s.trunc) parts.push("\u2026");
-            return "H_{" + parts.join("+") + "}(10)";
+            return "H_{" + cut(parts.join("+")) + "}(10)";
           }
           let terms2 = s.terms, inner = constantText(10 + c, places);
           if (options.form === "one" && terms2.length > 1) {
             const rest = terms2.slice(1).reduce((sum, t) => sum.add(valueOf({ k: "sum", terms: [t] })), new M(c));
             inner = options.number(M.hardy(rest));
             terms2 = terms2.slice(0, 1);
-          } else if (s.trunc) inner = "\u2026";
+          } else if (s.trunc) inner = more || "10";
           if (!terms2.length) return inner;
-          if (hh) return terms2.map((t) => "H_{" + termText(t) + "}(").join("") + inner + ")".repeat(terms2.length);
-          return terms2.map((t) => "f_{" + (t.tower ? "log " + text(t.tower) : text(t.e)) + "}" + (t.c === null || t.c === 1 ? "" : "^" + t.c)).join("\u2218") + "(" + inner + ")";
+          if (hh) return terms2.map((t) => "H_{" + cut(termText(t)) + "}(").join("") + inner + ")".repeat(terms2.length);
+          return terms2.map((t) => repeated("f_{" + cut(text(t.e)) + "}", t.c, from, "\u2218")).join("\u2218") + "(" + inner + ")";
         }
         __name(write, "write");
+        const withMore = /* @__PURE__ */ __name((t, more) => more ? t.replace(/…/g, more) : t.replace(/\+…/g, "").replace(/\((ω(?:\^ω)*|\d+)\)/g, "$1").replace(/…/g, "0"), "withMore");
+        function heightText(h) {
+          const places = Math.min(3, Math.max(0, 14 - Math.ceil(Math.log10(h + 1))));
+          const cut = Math.floor(h * Math.pow(10, places) + 1e-4) / Math.pow(10, places);
+          return Number.isInteger(cut) ? String(cut) : cut.toFixed(places);
+        }
+        __name(heightText, "heightText");
         function read(s, number) {
           const y = index(s, number);
           return y === null || y.isNaN() ? null : M.hardy(y);
@@ -15626,6 +16138,10 @@ var MetaNum = (() => {
         }
         __name(index, "index");
         function ordinal(s) {
+          const number = /* @__PURE__ */ __name((t) => {
+            const h = Number(t);
+            return h >= 0 && h <= 1e16 ? towerOf(h) : null;
+          }, "number");
           let sum = new M(0), depth = 0, from = 0;
           for (let i = 0; i <= s.length; i++) {
             if (s[i] === "(") depth++;
@@ -15636,8 +16152,10 @@ var MetaNum = (() => {
             if (part === "\u2026") continue;
             let m, value;
             if (/^\d+(?:\.\d+)?$/.test(part)) value = new M(Number(part));
-            else if (m = /^ω↑↑([\d.e+]+|\S*\d)$/.exec(part)) value = new M(10).tetr(m[1]);
-            else {
+            else if (m = /^ω↑↑([\d.,e+]+)$/.exec(part)) {
+              value = number(m[1].replace(/,/g, ""));
+              if (value === null) return null;
+            } else {
               m = /^ω(?:\^(\(.*\)|[^·()]*(?:\(.*\))?))?(?:·(\d+))?$/.exec(part);
               if (!m || m[1] === "") return null;
               const e = m[1] === void 0 ? new M(1) : ordinal(m[1][0] === "(" ? m[1].slice(1, -1) : m[1]);
@@ -15649,13 +16167,16 @@ var MetaNum = (() => {
           return depth === 0 ? sum : null;
         }
         __name(ordinal, "ordinal");
-        let last = null, lastX = null;
-        function readHardy(x) {
+        let last = null, lastX = null, lastCount = 0;
+        function readHardy(x, count) {
           x = num(x);
+          if (!(count >= 1)) count = 6;
           if (x.isNaN() || !x.isFinite() || x.lt(10)) return null;
-          if (last === null || !x.eq(lastX)) {
+          if (last === null || count !== lastCount || !x.eq(lastX)) {
+            TERMS = Math.min(16, Math.floor(count));
             last = find(x);
             lastX = x;
+            lastCount = count;
           }
           return last;
         }
@@ -15663,20 +16184,26 @@ var MetaNum = (() => {
         function find(x) {
           if (x.lt(20)) {
             const y = new M(x.toNumber() - 10), beta2 = N(y.toNumber());
-            return { t: NaN, y, beta: beta2, text: constantText(beta2.v, 6), exact: true, at: x };
+            return { t: NaN, y, beta: beta2, height: 0, text: constantText(beta2.v, 6), exact: true, at: x };
           }
           const beta = terms(x);
           if (beta === null) {
             const found = search(x);
-            return found === null ? null : withText(found, null);
+            if (found === null) return null;
+            found.height = found.y.slog().toNumber();
+            return withText(found, null);
           }
           let full = null;
           const later = /* @__PURE__ */ __name((key) => ({ enumerable: true, get: /* @__PURE__ */ __name(() => (full = full || search(x))[key], "get") }), "later");
-          return Object.defineProperties(withText({}, beta), { t: later("t"), y: later("y"), exact: later("exact"), at: later("at") });
+          return Object.defineProperties(withText({ height: beta.height || 0 }, beta), { t: later("t"), y: later("y"), exact: later("exact"), at: later("at") });
         }
         __name(find, "find");
         function withText(found, beta) {
           found.beta = beta || hereditary(found.y, 10, TERMS);
+          if (found.height >= TOWER + 1 - 1e-9) {
+            found.text = "\u03C9\u2191\u2191" + heightText(found.height);
+            return found;
+          }
           const parts = split(found.beta), whole2 = parts.terms.map(termText);
           if (parts.constant > 0 || !whole2.length) whole2.push(constantText(parts.constant, 6));
           if (parts.trunc) whole2.push("\u2026");
@@ -15684,7 +16211,8 @@ var MetaNum = (() => {
           return found;
         }
         __name(withText, "withText");
-        const TERMS = 6, core = M.Core || M, TEN = new core(10);
+        let TERMS = 6;
+        const TOWER = 4, core = M.Core || M, TEN = new core(10);
         function terms(x) {
           let v = x.toCore ? x.toCore() : x;
           if (v.layer > 1e15) return null;
@@ -15718,7 +16246,7 @@ var MetaNum = (() => {
           if (E >= 1e10 - 1) return null;
           if (E >= 1e6) {
             const f2 = fraction((f3) => core._hardyLeading(E + f3, 1, TEN.clone()), v, 1e-10);
-            return hereditary(tower(f2 < 0.999 ? E + f2 : E, layers + 1), 10, TERMS);
+            return tall(f2 < 0.999 ? E + f2 : E, layers + 1);
           }
           const small = E < 16;
           const all = small && layers > 0 && layers < 5, limit = all ? 16 : TERMS;
@@ -15752,8 +16280,8 @@ var MetaNum = (() => {
             }, v, Math.max(1e-9, 1e-15 * Math.pow(10, E)));
           }
           if (layers > 0) {
-            if (small) return hereditary(tower(Number(digits + "0".repeat(rest)) + f, layers), 10, TERMS);
-            return hereditary(tower(E + Math.log10(Number(digits[0] + "." + digits.slice(1) + (done ? "" : "5"))), layers + 1), 10, TERMS);
+            if (small) return tall(Number(digits + "0".repeat(rest)) + f, layers);
+            return tall(E + Math.log10(Number(digits[0] + "." + digits.slice(1) + (done ? "" : "5"))), layers + 1);
           }
           const list = [];
           for (let k = 0; k < digits.length; k++) if (digits[k] !== "0") list.push({ e: E === k ? null : hereditaryInt(E - k, 10, TERMS), c: Number(digits[k]) });
@@ -15762,6 +16290,19 @@ var MetaNum = (() => {
           return beta;
         }
         __name(terms, "terms");
+        function tall(w, layers) {
+          const beta = hereditary(tower(w, layers), 10, TERMS);
+          beta.height = layers + slog(w);
+          return beta;
+        }
+        __name(tall, "tall");
+        const slog = /* @__PURE__ */ __name((w) => w <= 1 ? 0 : w <= 10 ? Math.log10(w) : 1 + slog(Math.log10(w)), "slog");
+        function towerOf(h) {
+          if (h <= 2) return new M(10).tetr(h);
+          const n = Math.floor(h), f = h - n;
+          return tower(Math.pow(10, Math.pow(10, f)), n - 1);
+        }
+        __name(towerOf, "towerOf");
         const tower = /* @__PURE__ */ __name((w, height) => {
           const y = new core(10);
           y.array = [w < 1e10 ? [w, height] : [Math.log10(w), height + 1]];
@@ -15842,6 +16383,2351 @@ var MetaNum = (() => {
     }
   });
 
+  // sgh/engine.js
+  var require_engine = __commonJS({
+    "sgh/engine.js"(exports, module) {
+      (function(root, factory) {
+        if (typeof module === "object" && module.exports) module.exports = factory;
+        else root.makeSGHEngine = factory;
+      })(typeof self !== "undefined" ? self : exports, /* @__PURE__ */ __name(function makeSGHEngine2(M) {
+        "use strict";
+        const TWO53 = 9007199254740992;
+        const ZERO = Object.freeze([]);
+        const nat = /* @__PURE__ */ __name((n) => n <= 0 ? ZERO : [{ lam: ZERO, arg: ZERO, c: n }], "nat");
+        const isZero = /* @__PURE__ */ __name((a) => a.length === 0, "isZero");
+        const isOneTerm = /* @__PURE__ */ __name((t) => isZero(t.lam) && isZero(t.arg), "isOneTerm");
+        const asOrd = /* @__PURE__ */ __name((t) => [{ lam: t.lam, arg: t.arg, c: 1 }], "asOrd");
+        const isNat = /* @__PURE__ */ __name((a) => a.length === 0 || a.length === 1 && isOneTerm(a[0]), "isNat");
+        const natVal = /* @__PURE__ */ __name((a) => a.length ? a[0].c : 0, "natVal");
+        function cmp(a, b) {
+          const n = Math.min(a.length, b.length);
+          for (let i = 0; i < n; i++) {
+            const c = cmpTerm(a[i], b[i]);
+            if (c) return c;
+            if (a[i].c !== b[i].c) return a[i].c < b[i].c ? -1 : 1;
+          }
+          return a.length === b.length ? 0 : a.length < b.length ? -1 : 1;
+        }
+        __name(cmp, "cmp");
+        function cmpTerm(s, t) {
+          const c = cmp(s.lam, t.lam);
+          if (c === 0) return cmp(s.arg, t.arg);
+          if (c < 0) return cmp(s.arg, asOrd(t));
+          return cmp(asOrd(s), t.arg);
+        }
+        __name(cmpTerm, "cmpTerm");
+        function phiTerm(lam, arg) {
+          if (arg.length === 1 && arg[0].c === 1 && cmp(arg[0].lam, lam) > 0) return arg[0];
+          return { lam, arg, c: 1 };
+        }
+        __name(phiTerm, "phiTerm");
+        const phi = /* @__PURE__ */ __name((lam, arg) => [phiTerm(lam, arg)], "phi");
+        const omegaPow = /* @__PURE__ */ __name((e) => phi(ZERO, e), "omegaPow");
+        const W = omegaPow(nat(1));
+        function add(a, b) {
+          if (!b.length) return a;
+          if (!a.length) return b;
+          const t0 = b[0];
+          const out = [];
+          for (const t of a) {
+            const c = cmpTerm(t, t0);
+            if (c > 0) out.push(t);
+            else if (c === 0) {
+              out.push({ lam: t0.lam, arg: t0.arg, c: t.c + t0.c });
+              return out.concat(b.slice(1));
+            } else break;
+          }
+          return out.concat(b);
+        }
+        __name(add, "add");
+        const lexp = /* @__PURE__ */ __name((t) => isZero(t.lam) ? t.arg : asOrd(t), "lexp");
+        function mulNat(a, n) {
+          if (n <= 0 || !a.length) return ZERO;
+          return [{ lam: a[0].lam, arg: a[0].arg, c: a[0].c * n }, ...a.slice(1)];
+        }
+        __name(mulNat, "mulNat");
+        function mul(a, b) {
+          if (!a.length || !b.length) return ZERO;
+          let out = ZERO;
+          for (const s of b) {
+            if (isOneTerm(s)) out = add(out, mulNat(a, s.c));
+            else out = add(out, mulNat(omegaPow(add(lexp(a[0]), lexp(s))), s.c));
+          }
+          return out;
+        }
+        __name(mul, "mul");
+        function pow(a, b) {
+          if (!b.length) return nat(1);
+          if (!a.length) return ZERO;
+          if (isNat(a) && natVal(a) === 1) return nat(1);
+          let out = nat(1);
+          for (const s of b) {
+            let f;
+            if (isOneTerm(s)) {
+              if (isNat(a)) {
+                const v = Math.pow(natVal(a), s.c);
+                if (!(v < TWO53)) throw new Error("finite power too large");
+                f = nat(v);
+              } else {
+                if (s.c > 64) throw new Error("exponent too large to expand");
+                f = nat(1);
+                for (let i = 0; i < s.c; i++) f = mul(f, a);
+              }
+            } else {
+              const e = lexp(s);
+              let x;
+              if (isNat(a)) x = isNat(e) ? omegaPow(nat(natVal(e) - 1)) : omegaPow(e);
+              else x = mul(lexp(a[0]), omegaPow(e));
+              f = omegaPow(x);
+              if (s.c > 1) f = omegaPow(mul(lexp(f[0]), nat(s.c)));
+            }
+            out = mul(out, f);
+          }
+          return out;
+        }
+        __name(pow, "pow");
+        const isSucc = /* @__PURE__ */ __name((a) => a.length > 0 && isOneTerm(a[a.length - 1]), "isSucc");
+        function pred(a) {
+          const t = a[a.length - 1];
+          return t.c > 1 ? [...a.slice(0, -1), __spreadProps(__spreadValues({}, t), { c: t.c - 1 })] : a.slice(0, -1);
+        }
+        __name(pred, "pred");
+        function fs(a, n) {
+          if (!a.length || isSucc(a)) throw new Error("not a limit ordinal");
+          const t = a[a.length - 1];
+          const rest = t.c > 1 ? [...a.slice(0, -1), __spreadProps(__spreadValues({}, t), { c: t.c - 1 })] : a.slice(0, -1);
+          return add(rest, fsTerm(t, n));
+        }
+        __name(fs, "fs");
+        function fsTerm(t, n) {
+          const { lam, arg } = t;
+          if (isZero(lam)) {
+            if (isSucc(arg)) return mulNat(omegaPow(pred(arg)), n);
+            return omegaPow(fs(arg, n));
+          }
+          if (isSucc(lam)) {
+            const lp = pred(lam);
+            if (isZero(arg)) {
+              let x = ZERO;
+              for (let i = 0; i <= n; i++) x = phi(lp, x);
+              return x;
+            }
+            if (isSucc(arg)) {
+              let x = add(phi(lam, pred(arg)), nat(1));
+              for (let i = 0; i < n; i++) x = phi(lp, x);
+              return x;
+            }
+            return phi(lam, fs(arg, n));
+          }
+          if (isZero(arg)) return phi(fs(lam, n), ZERO);
+          if (isSucc(arg)) return phi(fs(lam, n), add(phi(lam, pred(arg)), nat(1)));
+          return phi(lam, fs(arg, n));
+        }
+        __name(fsTerm, "fsTerm");
+        const NAMES = ["", "\u03B5", "\u03B6", "\u03B7"];
+        function text(a) {
+          if (!a.length) return "0";
+          return a.map((t) => {
+            if (isOneTerm(t)) return String(t.c);
+            let s;
+            if (isZero(t.lam)) {
+              if (isNat(t.arg) && natVal(t.arg) === 1) s = "\u03C9";
+              else s = "\u03C9^" + wrap(t.arg);
+            } else if (isNat(t.lam) && natVal(t.lam) <= 3) s = NAMES[natVal(t.lam)] + "_" + index(wrap(t.arg));
+            else s = "\u03C6(" + text(t.lam) + ", " + text(t.arg) + ")";
+            return t.c === 1 ? s : s + "\xB7" + t.c;
+          }).join(" + ");
+        }
+        __name(text, "text");
+        const index = /* @__PURE__ */ __name((s) => /\^/.test(s) && !/^(?:\(|φ\(.*\)$)/.test(s) ? "(" + s + ")" : s, "index");
+        function wrap(a) {
+          if (!a.length) return "0";
+          const s = text(a);
+          return a.length === 1 && (a[0].c === 1 || isOneTerm(a[0])) && !/ /.test(s) ? s : "(" + s + ")";
+        }
+        __name(wrap, "wrap");
+        function html(a, depth = 0) {
+          if (depth > 2) {
+            const s = text(a);
+            return '<span class="flat">' + esc(s.length > 60 ? s.slice(0, 58) + "\u2026" : s) + "</span>";
+          }
+          if (!a.length) return "0";
+          return a.map((t) => {
+            if (isOneTerm(t)) return String(t.c);
+            let s;
+            if (isZero(t.lam)) s = isNat(t.arg) && natVal(t.arg) === 1 ? "\u03C9" : "\u03C9<sup>" + html(t.arg, depth + 1) + "</sup>";
+            else if (isNat(t.lam) && natVal(t.lam) <= 3) s = NAMES[natVal(t.lam)] + "<sub>" + html(t.arg, depth + 1) + "</sub>";
+            else s = "\u03C6(" + html(t.lam, depth + 1) + ", " + html(t.arg, depth + 1) + ")";
+            return t.c === 1 ? s : s + "\xB7" + t.c;
+          }).join(" + ");
+        }
+        __name(html, "html");
+        const esc = /* @__PURE__ */ __name((s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"), "esc");
+        function parse(src) {
+          const sub = { "\u2080": "0", "\u2081": "1", "\u2082": "2", "\u2083": "3", "\u2084": "4", "\u2085": "5", "\u2086": "6", "\u2087": "7", "\u2088": "8", "\u2089": "9" };
+          const s = String(src).replace(/[₀-₉]/g, (c) => "_" + sub[c]).replace(/_(?=_)/g, "").replace(/\s+/g, "").replace(/·/g, "*").replace(/×/g, "*");
+          let p = 0;
+          const peek = /* @__PURE__ */ __name(() => s[p], "peek");
+          const expect = /* @__PURE__ */ __name((c) => {
+            if (s[p] !== c) throw new Error('expected "' + c + '" at ' + p + " in " + s);
+            p++;
+          }, "expect");
+          function sum() {
+            let a = prod();
+            while (peek() === "+") {
+              p++;
+              a = add(a, prod());
+            }
+            return a;
+          }
+          __name(sum, "sum");
+          function prod() {
+            let a = power();
+            while (peek() === "*") {
+              p++;
+              a = mul(a, power());
+            }
+            return a;
+          }
+          __name(prod, "prod");
+          function power() {
+            const a = atom();
+            if (peek() === "^") {
+              p++;
+              return pow(a, power());
+            }
+            return a;
+          }
+          __name(power, "power");
+          function subscript() {
+            if (peek() === "_") p++;
+            if (peek() === "{") {
+              p++;
+              const a = sum();
+              expect("}");
+              return a;
+            }
+            if (peek() === "(") {
+              p++;
+              const a = sum();
+              expect(")");
+              return a;
+            }
+            const m = s.slice(p).match(/^\d+/);
+            if (m) {
+              p += m[0].length;
+              return nat(+m[0]);
+            }
+            return atom();
+          }
+          __name(subscript, "subscript");
+          function atom() {
+            const rest = s.slice(p);
+            let m;
+            if (m = rest.match(/^\d+/)) {
+              p += m[0].length;
+              return nat(+m[0]);
+            }
+            if (peek() === "(") {
+              p++;
+              const a = sum();
+              expect(")");
+              return a;
+            }
+            if (rest[0] === "\u03C9" || rest[0] === "w") {
+              p++;
+              return W;
+            }
+            if (m = rest.match(/^(phi|φ)\(/)) {
+              p += m[0].length;
+              const a = sum();
+              expect(",");
+              const b = sum();
+              expect(")");
+              return phi(a, b);
+            }
+            if (m = rest.match(/^(eta|η)/)) {
+              p += m[0].length;
+              return phi(nat(3), subscript());
+            }
+            if (m = rest.match(/^(e|ε)/)) {
+              p += m[0].length;
+              return phi(nat(1), subscript());
+            }
+            if (m = rest.match(/^(z|ζ)/)) {
+              p += m[0].length;
+              return phi(nat(2), subscript());
+            }
+            throw new Error('cannot read "' + rest.slice(0, 12) + '"');
+          }
+          __name(atom, "atom");
+          const r = sum();
+          if (p !== s.length) throw new Error('unexpected "' + s.slice(p) + '"');
+          return r;
+        }
+        __name(parse, "parse");
+        const COLS = M.maxCols || 20;
+        const num = /* @__PURE__ */ __name((x) => x instanceof M ? x : M(x), "num");
+        const mk = /* @__PURE__ */ __name((array) => M.fromObject({ sign: 1, layer: 0, array }), "mk");
+        const isBig = /* @__PURE__ */ __name((v) => !v.lt(TWO53), "isBig");
+        const small = /* @__PURE__ */ __name((x) => x instanceof M ? x.lt(TWO53) ? x.toNumber() : null : x < TWO53 ? x : null, "small");
+        function top(v) {
+          const j = v.toJSON();
+          if (j.layer > 0) return { kind: "beyond" };
+          const a = j.array;
+          for (let i = a.length - 1; i >= 1; i--) {
+            const row = a[i];
+            if (row.length === 2) {
+              if (row[0] > 0) return { kind: "finite", level: row[1], count: row[0], array: a };
+              continue;
+            }
+            if (row.length === 3 && row[1] === 0 && row[2] === 1) return { kind: "omega", count: row[0], array: a };
+            return { kind: "beyond" };
+          }
+          const r0 = a[0];
+          for (let i = r0.length - 1; i >= 1; i--) if (r0[i] > 0) return { kind: "finite", level: i, count: r0[i], array: a };
+          return { kind: "plain", array: a };
+        }
+        __name(top, "top");
+        function applyLevel(v, k, n) {
+          const t = top(v);
+          if (t.kind === "beyond" || t.kind === "omega") return v;
+          if (t.kind === "finite" && t.level > k) return v;
+          const a = t.array.map((r) => r.slice());
+          if (k < COLS) {
+            const r0 = a[0];
+            while (r0.length <= k) r0.push(0);
+            r0[k] = Math.min(r0[k] + n, Number.MAX_SAFE_INTEGER);
+          } else {
+            const row = a.find((r, i) => i > 0 && r.length === 2 && r[1] === k);
+            if (row) row[0] = Math.min(row[0] + n, Number.MAX_SAFE_INTEGER);
+            else a.push([n, k]);
+          }
+          return mk(a);
+        }
+        __name(applyLevel, "applyLevel");
+        function applyOmega(v) {
+          const t = top(v);
+          if (t.kind === "beyond") return v;
+          const a = t.array.map((r) => r.slice());
+          if (t.kind === "omega") a[a.length - 1][0] += 1;
+          else a.push([1, 0, 1]);
+          return mk(a);
+        }
+        __name(applyOmega, "applyOmega");
+        function peel(v, k) {
+          const t = top(v);
+          if (t.kind !== "finite" || t.level !== k) return null;
+          const a = t.array.map((r) => r.slice());
+          if (k < COLS) {
+            a[0][k] -= 1;
+            while (a[0].length > 1 && !a[0][a[0].length - 1]) a[0].pop();
+          } else {
+            const i = a.findIndex((r, x) => x > 0 && r.length === 2 && r[1] === k);
+            a[i][0] -= 1;
+            if (a[i][0] <= 0) a.splice(i, 1);
+          }
+          return mk(a);
+        }
+        __name(peel, "peel");
+        function floorOf(v) {
+          const a = v.toJSON().array;
+          if (a.length < (M.maxRows || 20)) return 0;
+          let lo = Infinity;
+          for (let i = 1; i < a.length; i++) if (a[i].length === 2 && a[i][1] < lo) lo = a[i][1];
+          return lo === Infinity || lo <= COLS ? 0 : lo;
+        }
+        __name(floorOf, "floorOf");
+        function clip(x, floor) {
+          if (!floor) return x;
+          const a = x.toJSON().array;
+          if (a.length < 2 || !a.some((r, i) => i > 0 && r.length === 2 && r[1] < floor)) return x;
+          return mk(a.filter((r, i) => i === 0 || r.length !== 2 || r[1] >= floor).map((r) => r.slice()));
+        }
+        __name(clip, "clip");
+        function forBase(b, opts = {}) {
+          if (!(Number.isInteger(b) && b >= 2)) throw new Error("base must be a whole number \u2265 2");
+          const B = M(b);
+          const EXACT_LEVELS = 2;
+          let approx = false;
+          function arrow(k, h) {
+            if (h instanceof M) {
+              const s = small(h);
+              if (s === null) return arrowBig(k, h);
+              h = s;
+            }
+            if (k === 1) return B.pow(h);
+            if (k === 2) return B.tetr(h);
+            if (b === 2 && h === 2) return M(4);
+            if (k <= COLS || h === Math.floor(h)) return B.arrow(k)(h);
+            return arrowFractional(k, h);
+          }
+          __name(arrow, "arrow");
+          function arrowBig(k, h) {
+            if (k === 1) return B.pow(h);
+            if (k === 2) return B.tetr(h);
+            return applyLevel(h, k, 1);
+          }
+          __name(arrowBig, "arrowBig");
+          function arrowFractional(k, h) {
+            if (h < 1) return B.pow(h);
+            const rows = [];
+            let lvl = k, z = h, budget2 = (M.maxRows || 20) - 2, res = null;
+            while (lvl > COLS) {
+              const n = Math.floor(z), f = Number((z - n).toPrecision(15));
+              if (f === 0 || f === 1) {
+                z = n + f;
+                break;
+              }
+              if (n - 1 > 0) rows.push([n - 1, lvl - 1]);
+              if (budget2 === 0) {
+                res = M(10);
+                break;
+              }
+              z = Math.pow(b, f);
+              lvl -= 1;
+              budget2--;
+            }
+            if (res === null) res = B.arrow(lvl)(z);
+            if (!rows.length) return res;
+            const a = res.toJSON().array.map((r) => r.slice());
+            for (let i = rows.length - 1; i >= 0; i--) a.push(rows[i]);
+            return mk(a);
+          }
+          __name(arrowFractional, "arrowFractional");
+          const vkey = /* @__PURE__ */ __name((v) => JSON.stringify(v.toJSON()), "vkey");
+          const hMemo = /* @__PURE__ */ new Map();
+          function height(k, v) {
+            if (k === 1) {
+              const l = v.log(b);
+              const s = small(l);
+              return s === null ? l : s;
+            }
+            const key2 = k + "|" + vkey(v);
+            if (hMemo.has(key2)) return hMemo.get(key2);
+            let r;
+            const t = top(v);
+            if (t.kind === "beyond" || t.kind === "omega" || t.kind === "finite" && t.level > k) r = v;
+            else if (t.kind === "finite" && t.level === k) r = peel(v, k);
+            else if (v.lte(1)) r = v.toNumber() - 1;
+            else if (b === 10 && M._hyperArgument && v.gte(10) && M._hyperArgument(v, k) !== null) r = M._hyperArgument(v, k);
+            else {
+              let hi = 1;
+              while (hi < TWO53 && arrow(k, hi).lt(v)) hi *= 2;
+              let lo = hi / 2 >= 1 ? hi / 2 : 0;
+              for (let i = 0; i < 64; i++) {
+                const mid = (lo + hi) / 2;
+                if (mid === lo || mid === hi) break;
+                if (arrow(k, mid).lt(v)) lo = mid;
+                else hi = mid;
+              }
+              r = hi;
+            }
+            if (r instanceof M) {
+              const s = small(r);
+              if (s !== null) r = s;
+            }
+            if (hMemo.size > 5e3) hMemo.clear();
+            hMemo.set(key2, r);
+            return r;
+          }
+          __name(height, "height");
+          const plus = /* @__PURE__ */ __name((h, n) => {
+            if (!(h instanceof M) && !(n instanceof M) && h + n < TWO53) return h + n;
+            return num(h).add(num(n));
+          }, "plus");
+          const gMemo = /* @__PURE__ */ new Map(), baseMemo = /* @__PURE__ */ new Map(), dMemo = /* @__PURE__ */ new Map();
+          const key = /* @__PURE__ */ __name((a) => text(a), "key");
+          function g(a) {
+            let s = M(0);
+            for (const t of a) s = s.add(gTerm(t).mul(t.c));
+            return s;
+          }
+          __name(g, "g");
+          function level(lam) {
+            const L = g(lam);
+            const n = small(L);
+            return n === null ? { huge: L } : n;
+          }
+          __name(level, "level");
+          function fixedBelow(x, lam) {
+            if (!x.length) return null;
+            const t = x[0];
+            if (cmp(t.lam, lam) > 0) return t;
+            return fixedBelow(t.arg, lam);
+          }
+          __name(fixedBelow, "fixedBelow");
+          function diff(x, Z) {
+            if (cmpTerm(x[0], Z) === 0) return gTerm(Z).mul(x[0].c - 1).add(g(x.slice(1)));
+            return g(x).sub(gTerm(Z));
+          }
+          __name(diff, "diff");
+          function gTerm(t) {
+            if (isOneTerm(t)) return M(1);
+            const k = key(asOrd(t));
+            if (gMemo.has(k)) return gMemo.get(k);
+            const L = level(t.lam);
+            let r;
+            if (typeof L !== "number") {
+              const V = applyOmega(L.huge);
+              const A = g(t.arg);
+              r = A.gt(V) ? A : V;
+            } else {
+              const Z = fixedBelow(t.arg, t.lam);
+              r = Z ? stepN(L, gTerm(Z), diff(t.arg, Z)) : stepN(L, base(L), g(t.arg));
+            }
+            if (gMemo.size > 5e3) gMemo.clear();
+            gMemo.set(k, r);
+            return r;
+          }
+          __name(gTerm, "gTerm");
+          function base(L) {
+            if (L === 0) return M(1);
+            if (baseMemo.has(L)) return baseMemo.get(L);
+            let y;
+            if (L <= EXACT_LEVELS) {
+              y = M(0);
+              const b0 = base(L - 1);
+              for (let i = 0; i <= b; i++) y = stepN(L - 1, b0, y);
+            } else if (L <= 64) {
+              y = applyLevel(base(L - 1), L, b);
+            } else {
+              const a = [base(COLS - 1).toJSON().array[0].slice()];
+              const keep = (M.maxRows || 20) - 1;
+              for (let lv = L - keep + 1; lv <= L; lv++) a.push([b, lv]);
+              y = mk(a);
+            }
+            baseMemo.set(L, y);
+            return y;
+          }
+          __name(base, "base");
+          const sMemo = /* @__PURE__ */ new Map();
+          function step1(L, E) {
+            if (L === 0) return E.mul(b);
+            if (L === 1 && b === 10 && E.layer === 0 && (E.array.length > 1 || E.array[0].length > 2 || E.array[0][1] >= 5)) {
+              const t = top(E);
+              return t.kind === "finite" && t.level > 1 && E.array[0][1] === 0 && E.array[0][0] < TWO53 ? stepOf(L, E) : applyPowers(E, b - 1);
+            }
+            return stepOf(L, E);
+          }
+          __name(step1, "step1");
+          function applyPowers(E, n) {
+            const t = top(E);
+            if (t.kind !== "finite" || t.level > 1) return E;
+            return applyLevel(E, 1, n);
+          }
+          __name(applyPowers, "applyPowers");
+          function stepOf(L, E) {
+            const key2 = L + "|" + vkey(E);
+            let r = sMemo.get(key2);
+            if (!r) {
+              r = stepFull(L, E);
+              if (sMemo.size > 3e3) sMemo.clear();
+              sMemo.set(key2, r);
+            }
+            return r;
+          }
+          __name(stepOf, "stepOf");
+          function stepFull(L, E) {
+            let N = M(1), y = E;
+            for (let k = 0; k < b; k++) {
+              y = stepN(L - 1, E, N);
+              N = L - 1 === 0 ? E.mul(B.pow(N).sub(1)) : y.sub(E);
+              if (N.lte(0)) N = y;
+            }
+            return y;
+          }
+          __name(stepFull, "stepFull");
+          function dStep(L) {
+            if (L > EXACT_LEVELS) return b - 1;
+            if (dMemo.has(L)) return dMemo.get(L);
+            let e = base(L), h0 = height(L + 1, e), d = NaN;
+            for (let i = 0; i < 3; i++) {
+              const e2 = step1(L, e), h1 = height(L + 1, e2);
+              if (typeof h0 === "number" && typeof h1 === "number" && h1 > h0) d = h1 - h0;
+              e = e2;
+              h0 = h1;
+            }
+            if (!(d > 0)) d = b - 1;
+            dMemo.set(L, d);
+            return d;
+          }
+          __name(dStep, "dStep");
+          const EXACT_STEPS = 32;
+          function stepN(L, E, N) {
+            N = num(N);
+            if (N.lte(0)) return E;
+            if (L === 0) return E.mul(B.pow(N));
+            const n = small(N);
+            if (L <= EXACT_LEVELS) {
+              if (n !== null && n <= EXACT_STEPS) {
+                let e = E;
+                for (let i = 0; i < n; i++) e = step1(L, e);
+                return e;
+              }
+              approx = true;
+              const h = height(L + 1, E);
+              return arrow(L + 1, plus(h, N.mul(dStep(L))));
+            }
+            const t = top(E);
+            const more = n !== null && n * (b - 1) < TWO53 ? n * (b - 1) : null;
+            if (more !== null && isBig(E) && (t.kind === "plain" || t.kind === "finite" && t.level <= L)) return applyLevel(E, L, more);
+            return arrow(L + 1, plus(height(L + 1, E), more !== null ? more : N.mul(b - 1)));
+          }
+          __name(stepN, "stepN");
+          function maxN(L, E, v, cl) {
+            cl = cl || ((x) => x);
+            if (cl(E).gt(v)) return null;
+            if (L === 0) {
+              let n = v.div(E).log(b).floor();
+              if (n.lt(0)) n = M(0);
+              if (n.lt(TWO53)) {
+                let k = n.toNumber();
+                for (let i = 0; i < 3 && k > 0 && E.mul(B.pow(k)).gt(v); i++) k--;
+                for (let i = 0; i < 3; i++) {
+                  const a1 = E.mul(B.pow(k + 1));
+                  if (a1.lte(v) && !a1.eq(E.mul(B.pow(k)))) k++;
+                  else break;
+                }
+                return M(k);
+              }
+              return n;
+            }
+            if (L <= EXACT_LEVELS) {
+              let e = E, i = 0;
+              for (; i < EXACT_STEPS; i++) {
+                const e2 = step1(L, e);
+                if (e2.gt(v)) return M(i);
+                if (e2.eq(e)) break;
+                e = e2;
+              }
+              approx = true;
+              const hv2 = height(L + 1, v), hE2 = height(L + 1, E);
+              let n;
+              if (typeof hE2 === "number") n = num(hv2).sub(hE2).div(dStep(L)).floor();
+              else if (num(hv2).gt(num(hE2))) n = num(hv2).div(dStep(L)).floor();
+              else n = M(i);
+              return n.lt(i) ? M(i) : n;
+            }
+            const hv = height(L + 1, v), hE = height(L + 1, E);
+            if (typeof hv === "number" && typeof hE === "number") {
+              let n = Math.max(0, Math.floor((hv - hE) / (b - 1) + 1e-9));
+              for (let i = 0; i < 4 && n > 0 && cl(stepN(L, E, n)).gt(v); i++) n--;
+              for (let i = 0; i < 4 && cl(stepN(L, E, n + 1)).lte(v) && !stepN(L, E, n + 1).eq(stepN(L, E, n)); i++) n++;
+              return M(n);
+            }
+            if (typeof hE === "number") return num(hv).div(b - 1).floor();
+            return num(hv).gt(cl(num(hE))) ? num(hv).div(b - 1).floor() : M(0);
+          }
+          __name(maxN, "maxN");
+          function maxOrdInt(n) {
+            n = Math.floor(n);
+            if (n < b) return nat(n);
+            let k = Math.floor(Math.log(n) / Math.log(b));
+            while (Math.pow(b, k) > n) k--;
+            while (Math.pow(b, k + 1) <= n) k++;
+            const pk = Math.pow(b, k);
+            const c = Math.floor(n / pk);
+            return add(mulNat(omegaPow(maxOrdInt(k)), c), maxOrdInt(n - c * pk));
+          }
+          __name(maxOrdInt, "maxOrdInt");
+          let budget = 0, deadline = 0, lastTrunc = false, cuts = 0;
+          let floor = 0;
+          const ordMemo = /* @__PURE__ */ new Map();
+          let limitValue = null;
+          function limit() {
+            if (limitValue) return limitValue;
+            let x = ZERO;
+            for (let i = 0; i <= b; i++) x = phi(x, ZERO);
+            return limitValue = g(x);
+          }
+          __name(limit, "limit");
+          function maxOrd(v, opt = {}) {
+            v = num(v).floor();
+            const depth = opt.depth || 0, trace = opt.trace || null;
+            const maxTerms = opt.maxTerms || (depth === 0 ? 6 : depth === 1 ? 3 : depth === 2 ? 2 : 1);
+            if (v.lt(1)) return { ord: ZERO, trunc: false };
+            if (v.lt(TWO53) && v.lt(base(1))) return { ord: maxOrdInt(v.toNumber()), trunc: false };
+            if (depth > 40 || budget <= 0) {
+              cuts++;
+              return { ord: ZERO, trunc: true };
+            }
+            const mkey = vkey(v) + "|" + maxTerms;
+            if (!trace && ordMemo.has(mkey)) return ordMemo.get(mkey);
+            const cuts0 = cuts;
+            const res = maxOrdBody(v, depth, maxTerms, trace);
+            if (ordMemo.size > 5e3) ordMemo.clear();
+            if (!trace && cuts === cuts0) ordMemo.set(mkey, res);
+            return res;
+          }
+          __name(maxOrd, "maxOrd");
+          function maxOrdBody(v, depth, maxTerms, trace) {
+            let out = ZERO, rem = v, trunc = false;
+            for (let termNo = 0; termNo < maxTerms && rem.gte(1); termNo++) {
+              if (rem.lt(TWO53) && rem.lt(base(1))) {
+                out = add(out, maxOrdInt(rem.toNumber()));
+                rem = M(0);
+                break;
+              }
+              lastTrunc = false;
+              const t = bestTerm(rem, depth, trace);
+              if (lastTrunc) {
+                out = add(out, asOrd(t));
+                trunc = true;
+                rem = M(0);
+                if (trace && depth === 0) trace.push({ term: text(asOrd(t)), html: html(asOrd(t)), coef: 1, g: gTerm(t), remainder: null });
+                break;
+              }
+              const G = gTerm(t);
+              let c = rem.div(G).floor();
+              if (c.lt(1)) c = M(1);
+              const cn = c.lt(TWO53) ? c.toNumber() : 1;
+              const used = G.mul(cn);
+              const r2 = rem.sub(used);
+              out = add(out, mulNat(asOrd(t), cn));
+              if (trace && depth === 0) trace.push({ term: text(asOrd(t)), html: html(asOrd(t)), coef: cn, g: G, remainder: r2.gt(0) ? r2 : M(0) });
+              if (r2.lte(0) || v.gt(TWO53) && r2.div(v).lt(1e-14)) {
+                trunc = v.gt(TWO53) && !r2.eq(0);
+                rem = M(0);
+                break;
+              }
+              rem = r2;
+            }
+            if (rem.gte(1)) trunc = true;
+            return { ord: out, trunc };
+          }
+          __name(maxOrdBody, "maxOrdBody");
+          function bestTerm(v, depth, trace) {
+            budget--;
+            if (Date.now() > deadline) budget = 0;
+            const t = top(v);
+            if (t.kind === "beyond" || v.gte(limit())) throw new Error("value is at or above g(\u0393\u2080) at base " + b + ": past the binary Veblen notation");
+            if (t.kind === "omega") {
+              const a = t.array.map((r) => r.slice());
+              if (t.count > 1) a[a.length - 1][0] -= 1;
+              else a.pop();
+              const sub = maxOrd(mk(a), { depth: depth + 1 });
+              lastTrunc = true;
+              return phiTerm(sub.ord, ZERO);
+            }
+            const fl = floor && t.kind === "finite" && t.level >= floor ? floor : 0;
+            const cl = /* @__PURE__ */ __name((x) => clip(x, fl), "cl");
+            let Lmax = t.kind === "finite" ? t.level + 1 : 1;
+            while (Lmax > 0 && cl(base(Lmax)).gt(v)) Lmax--;
+            let Z = null;
+            const lowest = Math.min(Lmax, Math.max(0, fl, Lmax - (M.maxRows || 20) - 2));
+            for (let L = Lmax; L >= lowest; L--) {
+              if (Z && Date.now() > deadline) {
+                lastTrunc = true;
+                budget = 0;
+                cuts++;
+                return Z;
+              }
+              const lam = maxOrdInt(L);
+              const N = Z ? maxN(L, gTerm(Z), v, cl) : maxN(L, base(L), v, cl);
+              let sub = { ord: ZERO, trunc: false };
+              if (N && N.gt(0)) sub = maxOrd(N, { depth: depth + 1 });
+              const arg = Z ? add(asOrd(Z), sub.ord) : sub.ord;
+              Z = phiTerm(lam, arg);
+              if (sub.trunc) {
+                lastTrunc = true;
+                return Z;
+              }
+            }
+            lastTrunc = lowest > 0;
+            return Z;
+          }
+          __name(bestTerm, "bestTerm");
+          function walk(a, steps = 12) {
+            const out = [];
+            let x = a;
+            for (let i = 0; i < steps && x.length; i++) {
+              out.push({ ord: text(x), kind: isSucc(x) ? "successor: \u22121" : "limit: take [" + b + "]" });
+              x = isSucc(x) ? pred(x) : fs(x, b);
+            }
+            if (!x.length) out.push({ ord: "0", kind: "done" });
+            return out;
+          }
+          __name(walk, "walk");
+          function explain(a) {
+            const lines = [];
+            for (const t of a) {
+              if (isOneTerm(t)) {
+                lines.push(t.c + " contributes " + t.c);
+                continue;
+              }
+              const L = level(t.lam), name = text(asOrd(t));
+              const times = t.c > 1 ? ", times " + t.c : "";
+              if (typeof L !== "number") {
+                lines.push(name + ": the level g(" + text(t.lam) + ") is beyond 2^53, so the value is the \u03C9-level row on it, 10{\u03C9}(level)" + times);
+                continue;
+              }
+              const Z = fixedBelow(t.arg, t.lam);
+              const how = L > EXACT_LEVELS ? " (each step = " + (b - 1) + " more applications of " + b + "{" + L + "})" : "";
+              if (Z) lines.push(name + ": level L = g(" + text(t.lam) + ") = " + L + "; largest fixed point below the argument Z = " + text(asOrd(Z)) + "; N = g(" + text(t.arg) + ") \u2212 g(Z); value = S_" + L + "^N(g(Z))" + how + times);
+              else lines.push(name + ": level L = " + L + "; no fixed point below " + text(t.arg) + "; N = g(" + text(t.arg) + "); value = S_" + L + "^N(base(" + L + "))" + how + times);
+            }
+            return lines;
+          }
+          __name(explain, "explain");
+          return {
+            b,
+            g: /* @__PURE__ */ __name((a) => {
+              approx = false;
+              const r = g(a);
+              return { value: r, approx };
+            }, "g"),
+            gTerm,
+            base,
+            stepN,
+            maxN,
+            arrow,
+            height,
+            level,
+            limit,
+            maxOrd: /* @__PURE__ */ __name((v, opt) => {
+              approx = false;
+              budget = opt && opt.budget || 300;
+              deadline = Date.now() + (opt && opt.ms || 1200);
+              floor = floorOf(num(v));
+              const r = maxOrd(v, opt);
+              r.approx = approx;
+              r.budgetHit = budget <= 0;
+              return r;
+            }, "maxOrd"),
+            maxOrdInt,
+            walk,
+            explain
+          };
+        }
+        __name(forBase, "forBase");
+        return { ZERO, nat, W, phi, omegaPow, add, mul, pow, cmp, fs, isSucc, pred, text, html, parse, forBase, top, applyLevel, applyOmega };
+      }, "makeSGHEngine"));
+    }
+  });
+
+  // sgh/veblen.js
+  var require_veblen = __commonJS({
+    "sgh/veblen.js"(exports, module) {
+      (function(root, factory) {
+        if (typeof module === "object" && module.exports) module.exports = factory;
+        else root.makeSGHVeblen = factory;
+      })(typeof self !== "undefined" ? self : exports, /* @__PURE__ */ __name(function makeSGHVeblen2(M, engineFactory) {
+        "use strict";
+        const makeEngine = engineFactory || (typeof module === "object" && module.exports ? require_engine() : makeSGHEngine);
+        const E = makeEngine(M);
+        const TWO53 = 9007199254740992;
+        const ZERO = Object.freeze([]);
+        const nat = /* @__PURE__ */ __name((n) => n <= 0 ? ZERO : [{ lam: ZERO, arg: ZERO, c: n }], "nat");
+        const isZero = /* @__PURE__ */ __name((a) => a.length === 0, "isZero");
+        const hasHi = /* @__PURE__ */ __name((t) => !!(t.hi && t.hi.length), "hasHi");
+        const hasTf = /* @__PURE__ */ __name((t) => !!(t.tf && t.tf.length), "hasTf");
+        const isOneTerm = /* @__PURE__ */ __name((t) => isZero(t.lam) && !hasHi(t) && !hasTf(t) && isZero(t.arg), "isOneTerm");
+        const asOrd = /* @__PURE__ */ __name((t) => [Object.assign({}, t, { c: 1 })], "asOrd");
+        const isNat = /* @__PURE__ */ __name((a) => a.length === 0 || a.length === 1 && isOneTerm(a[0]), "isNat");
+        const natVal = /* @__PURE__ */ __name((a) => a.length ? a[0].c : 0, "natVal");
+        const width = /* @__PURE__ */ __name((t) => 1 + (t.hi ? t.hi.length : 0), "width");
+        const at = /* @__PURE__ */ __name((t, i) => i === 0 ? t.lam : t.hi && t.hi[i - 1] || ZERO, "at");
+        const levelArgs = /* @__PURE__ */ __name((t) => {
+          const out = [];
+          for (let i = 0; i < width(t); i++) out.push(at(t, i));
+          return out;
+        }, "levelArgs");
+        function cmp(a, b) {
+          const n = Math.min(a.length, b.length);
+          for (let i = 0; i < n; i++) {
+            const c = cmpTerm(a[i], b[i]);
+            if (c) return c;
+            if (a[i].c !== b[i].c) return a[i].c < b[i].c ? -1 : 1;
+          }
+          return a.length === b.length ? 0 : a.length < b.length ? -1 : 1;
+        }
+        __name(cmp, "cmp");
+        const keyCmp = /* @__PURE__ */ __name((x, y) => {
+          const nx = typeof x === "number", ny = typeof y === "number";
+          if (nx && ny) return x < y ? -1 : x > y ? 1 : 0;
+          if (nx) return -1;
+          if (ny) return 1;
+          return cmp(x, y);
+        }, "keyCmp");
+        function slots(t) {
+          const out = [];
+          if (t.tf) for (const s of t.tf) out.push([s.p, s.a]);
+          for (let i = width(t) - 1; i >= 0; i--) {
+            const a = at(t, i);
+            if (!isZero(a)) out.push([i, a]);
+          }
+          return out;
+        }
+        __name(slots, "slots");
+        function firstDiff(s, t) {
+          const S = slots(s), T = slots(t);
+          let i = 0, j = 0;
+          while (i < S.length || j < T.length) {
+            const k = i >= S.length ? -1 : j >= T.length ? 1 : keyCmp(S[i][0], T[j][0]);
+            if (k > 0) return { key: S[i][0], c: 1 };
+            if (k < 0) return { key: T[j][0], c: -1 };
+            const c = cmp(S[i][1], T[j][1]);
+            if (c) return { key: S[i][0], c };
+            i++;
+            j++;
+          }
+          return null;
+        }
+        __name(firstDiff, "firstDiff");
+        function cmpTerm(s, t) {
+          const d = firstDiff(s, t);
+          if (!d) return cmp(s.arg, t.arg);
+          return d.c < 0 ? belowAll(s, d.key, t) : -belowAll(t, d.key, s);
+        }
+        __name(cmpTerm, "cmpTerm");
+        function belowAll(s, key, t) {
+          const T = asOrd(t);
+          const lower = slots(s).filter((x) => keyCmp(x[0], key) < 0).map((x) => x[1]);
+          lower.push(s.arg);
+          for (let k = 0; k < lower.length; k++) {
+            const c = cmp(lower[k], T);
+            if (c > 0) return 1;
+            if (c === 0) {
+              for (let m = k + 1; m < lower.length; m++) if (!isZero(lower[m])) return 1;
+              return 0;
+            }
+          }
+          return -1;
+        }
+        __name(belowAll, "belowAll");
+        function levelAbove(u, v) {
+          const d = firstDiff(u, v);
+          return d && d.c > 0 ? d.key : null;
+        }
+        __name(levelAbove, "levelAbove");
+        function isFixedOf(z, t) {
+          const K = levelAbove(z, t);
+          if (K === null) return false;
+          const Z = asOrd(z);
+          for (const [k, a] of slots(t)) if (keyCmp(k, K) < 0 && cmp(a, Z) >= 0) return false;
+          return true;
+        }
+        __name(isFixedOf, "isFixedOf");
+        function phiTerm(args, arg, tf) {
+          args = args.slice();
+          const high = [];
+          for (const s of tf || []) {
+            if (isZero(s.a)) continue;
+            if (isNat(s.p)) {
+              const q = natVal(s.p);
+              if (q < 1) throw new Error("position 0 is the last argument");
+              if (args[q - 1] && !isZero(args[q - 1])) throw new Error("position " + q + " is given twice");
+              args[q - 1] = s.a;
+            } else high.push({ p: s.p, a: s.a });
+          }
+          for (let i = 0; i < args.length; i++) if (!args[i]) args[i] = ZERO;
+          high.sort((x, y) => cmp(y.p, x.p));
+          for (let i = 1; i < high.length; i++) if (cmp(high[i - 1].p, high[i].p) === 0) throw new Error("position " + text(high[i].p) + " is given twice");
+          let n = args.length;
+          while (n > 1 && isZero(args[n - 1])) n--;
+          const t = { lam: args[0] || ZERO, hi: n > 1 ? args.slice(1, n) : void 0, arg: arg || ZERO, c: 1 };
+          if (high.length) t.tf = high;
+          if (t.arg.length === 1 && t.arg[0].c === 1 && isFixedOf(t.arg[0], t)) return t.arg[0];
+          if (isZero(t.arg)) {
+            const S = slots(t);
+            if (S.length) {
+              const [j, a] = S[S.length - 1];
+              if (a.length === 1 && a[0].c === 1 && !isOneTerm(a[0])) {
+                const z = a[0], K = levelAbove(z, t);
+                if (K !== null && keyCmp(K, j) > 0) {
+                  let ok = true;
+                  for (const [m, x] of S) if (keyCmp(m, j) > 0 && keyCmp(m, K) < 0 && cmp(x, asOrd(z)) >= 0) ok = false;
+                  if (ok) return z;
+                }
+              }
+            }
+          }
+          return t;
+        }
+        __name(phiTerm, "phiTerm");
+        const phi = /* @__PURE__ */ __name((...xs) => [phiTerm(xs.slice(0, -1).reverse(), xs[xs.length - 1])], "phi");
+        const omegaPow = /* @__PURE__ */ __name((e) => [phiTerm([ZERO], e)], "omegaPow");
+        const W = omegaPow(nat(1));
+        function add(a, b) {
+          if (!b.length) return a;
+          if (!a.length) return b;
+          const t0 = b[0], out = [];
+          for (const t of a) {
+            const c = cmpTerm(t, t0);
+            if (c > 0) out.push(t);
+            else if (c === 0) {
+              out.push(Object.assign({}, t0, { c: t.c + t0.c }));
+              return out.concat(b.slice(1));
+            } else break;
+          }
+          return out.concat(b);
+        }
+        __name(add, "add");
+        const isOmegaPower = /* @__PURE__ */ __name((t) => isZero(t.lam) && !hasHi(t) && !hasTf(t), "isOmegaPower");
+        const lexp = /* @__PURE__ */ __name((t) => isOmegaPower(t) ? t.arg : asOrd(t), "lexp");
+        function mulNat(a, n) {
+          if (n <= 0 || !a.length) return ZERO;
+          return [Object.assign({}, a[0], { c: a[0].c * n }), ...a.slice(1)];
+        }
+        __name(mulNat, "mulNat");
+        function mul(a, b) {
+          if (!a.length || !b.length) return ZERO;
+          let out = ZERO;
+          for (const s of b) {
+            if (isOneTerm(s)) out = add(out, mulNat(a, s.c));
+            else out = add(out, mulNat(omegaPow(add(lexp(a[0]), lexp(s))), s.c));
+          }
+          return out;
+        }
+        __name(mul, "mul");
+        function pow(a, b) {
+          if (!b.length) return nat(1);
+          if (!a.length) return ZERO;
+          if (isNat(a) && natVal(a) === 1) return nat(1);
+          let out = nat(1);
+          for (const s of b) {
+            let f;
+            if (isOneTerm(s)) {
+              if (isNat(a)) {
+                const v = Math.pow(natVal(a), s.c);
+                if (!(v < TWO53)) throw new Error("finite power too large");
+                f = nat(v);
+              } else {
+                if (s.c > 64) throw new Error("exponent too large to expand");
+                f = nat(1);
+                for (let i = 0; i < s.c; i++) f = mul(f, a);
+              }
+            } else {
+              const e = lexp(s);
+              let x;
+              if (isNat(a)) x = isNat(e) ? omegaPow(nat(natVal(e) - 1)) : omegaPow(e);
+              else x = mul(lexp(a[0]), omegaPow(e));
+              f = omegaPow(x);
+              if (s.c > 1) f = omegaPow(mul(lexp(f[0]), nat(s.c)));
+            }
+            out = mul(out, f);
+          }
+          return out;
+        }
+        __name(pow, "pow");
+        const isSucc = /* @__PURE__ */ __name((a) => a.length > 0 && isOneTerm(a[a.length - 1]), "isSucc");
+        function isBinary(a) {
+          for (const t of a) {
+            if (hasHi(t) || hasTf(t)) return false;
+            if (!isBinary(t.lam) || !isBinary(t.arg)) return false;
+          }
+          return true;
+        }
+        __name(isBinary, "isBinary");
+        const NAMES = ["", "\u03B5", "\u03B6", "\u03B7"];
+        const isGamma = /* @__PURE__ */ __name((t) => !hasTf(t) && hasHi(t) && t.hi.length === 1 && isNat(t.hi[0]) && natVal(t.hi[0]) === 1 && isZero(t.lam), "isGamma");
+        function text(a) {
+          if (!a.length) return "0";
+          return a.map((t) => {
+            if (isOneTerm(t)) return String(t.c);
+            let s;
+            if (isGamma(t)) s = "\u0393_" + index(wrap(t.arg));
+            else if (atForm(t)) s = "\u03C6(" + atParts(t, wrap).join(", ") + ")";
+            else if (hasHi(t)) s = "\u03C6(" + levelArgs(t).reverse().map(text).join(", ") + ", " + text(t.arg) + ")";
+            else if (isZero(t.lam)) s = isNat(t.arg) && natVal(t.arg) === 1 ? "\u03C9" : "\u03C9^" + wrap(t.arg);
+            else if (isNat(t.lam) && natVal(t.lam) <= 3) s = NAMES[natVal(t.lam)] + "_" + index(wrap(t.arg));
+            else s = "\u03C6(" + text(t.lam) + ", " + text(t.arg) + ")";
+            return t.c === 1 ? s : s + "\xB7" + t.c;
+          }).join(" + ");
+        }
+        __name(text, "text");
+        const atForm = /* @__PURE__ */ __name((t) => hasTf(t) || width(t) >= 7 && slots(t).length <= 2, "atForm");
+        function atParts(t, w) {
+          const parts = slots(t).map(([k, a]) => w(a) + "@" + (typeof k === "number" ? String(k + 1) : w(k)));
+          if (!isZero(t.arg)) parts.push(w(t.arg) + "@0");
+          return parts;
+        }
+        __name(atParts, "atParts");
+        const index = /* @__PURE__ */ __name((s) => /\^/.test(s) && !/^(?:\(|φ\(.*\)$)/.test(s) ? "(" + s + ")" : s, "index");
+        function wrap(a) {
+          if (!a.length) return "0";
+          const s = text(a);
+          return a.length === 1 && (a[0].c === 1 || isOneTerm(a[0])) && !/[ ,]/.test(s) ? s : "(" + s + ")";
+        }
+        __name(wrap, "wrap");
+        function largestFixed(t) {
+          let best = null;
+          const look = /* @__PURE__ */ __name((a) => a.forEach((u) => {
+            if (isOneTerm(u)) return;
+            if (levelAbove(u, t) !== null && (best === null || cmpTerm(u, best) > 0)) best = u;
+            look(u.arg);
+            for (const s of slots(u)) look(s[1]);
+          }), "look");
+          look(t.arg);
+          for (const s of slots(t)) look(s[1]);
+          return best;
+        }
+        __name(largestFixed, "largestFixed");
+        function psiArgument(t) {
+          const level = slots(t), Z = largestFixed(t);
+          let big = [], count = t.arg;
+          if (Z !== null) {
+            big = psiArgument(Z).big;
+            const first = count[0], start = cmpTerm(phiTerm(levelArgs(t), ZERO, t.tf), Z);
+            if (start > 0) count = add(nat(1), count);
+            else if (start < 0 && first && cmpTerm(first, Z) === 0) count = first.c > 1 ? [Object.assign({}, first, { c: first.c - 1 }), ...count.slice(1)] : count.slice(1);
+          } else if (level.length) count = add(nat(1), count);
+          if (!level.length) return { big, rest: count };
+          return { big: count.length ? big.concat([{ level, c: count }]) : big, rest: ZERO };
+        }
+        __name(psiArgument, "psiArgument");
+        function fromPsi(A) {
+          let Z = null;
+          for (const b of A.big) {
+            if (b.e.big.some((x) => x.e.big.length)) throw Object.assign(new Error("\u03C8 of this argument is past the large Veblen ordinal"), { psi: A });
+            const tf = b.e.big.map((x) => ({ p: x.e.rest.length && !isNat(x.e.rest) ? x.e.rest : add(x.e.rest, nat(1)), a: x.c }));
+            if (b.e.rest.length) tf.push({ p: nat(1), a: b.e.rest });
+            const start = Z === null ? 1 : cmpTerm(phiTerm([], ZERO, tf), Z);
+            Z = phiTerm([], start > 0 ? isNat(b.c) ? nat(natVal(b.c) - 1) : b.c : start < 0 ? add(asOrd(Z), b.c) : b.c, tf);
+          }
+          return Z !== null && !A.rest.length ? Z : phiTerm([ZERO], Z === null ? A.rest : add(asOrd(Z), A.rest));
+        }
+        __name(fromPsi, "fromPsi");
+        const bigOf = /* @__PURE__ */ __name((rest) => ({ big: [], rest }), "bigOf");
+        function cmpBig(A, B) {
+          for (let i = 0; i < Math.max(A.big.length, B.big.length); i++) {
+            if (!A.big[i] || !B.big[i]) return A.big[i] ? 1 : -1;
+            const c = cmpBig(A.big[i].e, B.big[i].e) || cmp(A.big[i].c, B.big[i].c);
+            if (c) return c;
+          }
+          return cmp(A.rest, B.rest);
+        }
+        __name(cmpBig, "cmpBig");
+        function addBig(A, B) {
+          if (!B.big.length) return { big: A.big, rest: add(A.rest, B.rest) };
+          const e = B.big[0].e, same = A.big.find((x) => cmpBig(x.e, e) === 0), over = A.big.filter((x) => cmpBig(x.e, e) > 0);
+          return { big: over.concat([{ e, c: same ? add(same.c, B.big[0].c) : B.big[0].c }], B.big.slice(1)), rest: B.rest };
+        }
+        __name(addBig, "addBig");
+        const PLAIN = { "\u03C6": "phi", "\u03C8": "psi", "\u03C9": "w", "\u03A9": "W", "\u03B5": "e", "\u03B6": "z", "\u03B7": "eta", "\u0393": "G", "\xB7": "*", "\u2026": "...", "\u221E": "Infinity", "\u2080": "_0" };
+        const plain = /* @__PURE__ */ __name((s) => String(s).replace(/[φψωΩεζηΓ·…∞₀]/g, (c) => PLAIN[c]), "plain");
+        function cmpLevel(s, t) {
+          for (let i = 0; i < Math.max(s.length, t.length); i++) {
+            if (!s[i] || !t[i]) return s[i] ? 1 : -1;
+            const c = keyCmp(s[i][0], t[i][0]) || cmp(s[i][1], t[i][1]);
+            if (c) return c;
+          }
+          return 0;
+        }
+        __name(cmpLevel, "cmpLevel");
+        function cmpPsi(A, B) {
+          for (let i = 0; i < Math.max(A.big.length, B.big.length); i++) {
+            if (!A.big[i] || !B.big[i]) return A.big[i] ? 1 : -1;
+            const c = cmpLevel(A.big[i].level, B.big[i].level) || cmp(A.big[i].c, B.big[i].c);
+            if (c) return c;
+          }
+          return cmp(A.rest, B.rest);
+        }
+        __name(cmpPsi, "cmpPsi");
+        const plainOmega = /* @__PURE__ */ __name((a) => a.every((t) => !slots(t).length && plainOmega(t.arg)), "plainOmega");
+        function psiText(a, outer, room = 1500) {
+          if (!a.length) return "0";
+          if (room <= 0) return "\u2026";
+          if (!outer && plainOmega(a)) return text(a);
+          return a.map((t) => {
+            if (isOneTerm(t)) return String(t.c);
+            const s = !outer && plainOmega([t]) ? text(asOrd(t)) : "\u03C8(" + psiArgumentText(psiArgument(t), room - 3) + ")";
+            return t.c === 1 ? s : s + "\xB7" + t.c;
+          }).join(" + ");
+        }
+        __name(psiText, "psiText");
+        const psiWrap = /* @__PURE__ */ __name((s) => /^(?:[^ +·^,@()]+|ψ\([^()]*\))$/.test(s) ? s : "(" + s + ")", "psiWrap");
+        function psiArgumentText(A, room) {
+          const parts = [], left = /* @__PURE__ */ __name(() => room - parts.reduce((n, s) => n + s.length, 0), "left");
+          for (const b of A.big) {
+            const level = b.level.map(([k, d]) => {
+              const digit = psiText(d, false, left()), key = typeof k === "number" ? String(k) : psiText(k, false, left());
+              if (key === "0") return digit;
+              const base2 = key === "1" ? "\u03A9" : "\u03A9^" + psiWrap(key);
+              return digit === "1" ? base2 : base2 + "\xB7" + psiWrap(digit);
+            }).join(" + ");
+            const c = psiText(b.c, false, left()), base = level === "1" ? "\u03A9" : "\u03A9^" + psiWrap(level);
+            parts.push(c === "1" ? base : base + "\xB7" + psiWrap(c));
+          }
+          if (A.rest.length || !parts.length) parts.push(psiText(A.rest, false, left()));
+          return parts.join(" + ");
+        }
+        __name(psiArgumentText, "psiArgumentText");
+        const esc = /* @__PURE__ */ __name((s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"), "esc");
+        function html(a, depth = 0) {
+          if (depth > 2) {
+            const s = text(a);
+            return '<span class="flat">' + esc(s.length > 60 ? s.slice(0, 58) + "\u2026" : s) + "</span>";
+          }
+          if (!a.length) return "0";
+          return a.map((t) => {
+            if (isOneTerm(t)) return String(t.c);
+            let s;
+            if (isGamma(t)) s = "\u0393<sub>" + html(t.arg, depth + 1) + "</sub>";
+            else if (atForm(t)) s = "\u03C6(" + atParts(t, (x) => /[ ,]/.test(text(x)) ? "(" + html(x, depth + 1) + ")" : html(x, depth + 1)).join(", ") + ")";
+            else if (hasHi(t)) s = "\u03C6(" + levelArgs(t).reverse().map((x) => html(x, depth + 1)).join(", ") + ", " + html(t.arg, depth + 1) + ")";
+            else if (isZero(t.lam)) s = isNat(t.arg) && natVal(t.arg) === 1 ? "\u03C9" : "\u03C9<sup>" + html(t.arg, depth + 1) + "</sup>";
+            else if (isNat(t.lam) && natVal(t.lam) <= 3) s = NAMES[natVal(t.lam)] + "<sub>" + html(t.arg, depth + 1) + "</sub>";
+            else s = "\u03C6(" + html(t.lam, depth + 1) + ", " + html(t.arg, depth + 1) + ")";
+            return t.c === 1 ? s : s + "\xB7" + t.c;
+          }).join(" + ");
+        }
+        __name(html, "html");
+        function parse(src) {
+          const sub = { "\u2080": "0", "\u2081": "1", "\u2082": "2", "\u2083": "3", "\u2084": "4", "\u2085": "5", "\u2086": "6", "\u2087": "7", "\u2088": "8", "\u2089": "9" };
+          const s = String(src).replace(/[₀-₉]/g, (c) => "_" + sub[c]).replace(/_(?=_)/g, "").replace(/\s+/g, "").replace(/·/g, "*").replace(/×/g, "*");
+          let p = 0;
+          const peek = /* @__PURE__ */ __name(() => s[p], "peek");
+          const expect = /* @__PURE__ */ __name((c) => {
+            if (s[p] !== c) throw new Error('expected "' + c + '" at ' + p + " in " + s);
+            p++;
+          }, "expect");
+          function sum() {
+            let a = prod();
+            while (peek() === "+") {
+              p++;
+              a = add(a, prod());
+            }
+            return a;
+          }
+          __name(sum, "sum");
+          function prod() {
+            let a = power();
+            while (peek() === "*") {
+              p++;
+              a = mul(a, power());
+            }
+            return a;
+          }
+          __name(prod, "prod");
+          function power() {
+            const a = atom();
+            if (peek() === "^") {
+              p++;
+              return pow(a, power());
+            }
+            return a;
+          }
+          __name(power, "power");
+          function subscript() {
+            if (peek() === "_") p++;
+            if (peek() === "{") {
+              p++;
+              const a = sum();
+              expect("}");
+              return a;
+            }
+            if (peek() === "(") {
+              p++;
+              const a = sum();
+              expect(")");
+              return a;
+            }
+            const m = s.slice(p).match(/^\d+/);
+            if (m) {
+              p += m[0].length;
+              return nat(+m[0]);
+            }
+            return atom();
+          }
+          __name(subscript, "subscript");
+          function position() {
+            if (peek() === "(") {
+              let d = 0;
+              for (let q = p; q < s.length; q++) {
+                if (s[q] === "(") d++;
+                else if (s[q] === ")") {
+                  if (--d === 0) break;
+                } else if (d === 1 && (s[q] === "," || s[q] === "@")) throw new Error("a position such as (1,0) is the large Veblen ordinal or more; this notation stops below it (sgh/inverse.js names those levels)");
+              }
+            }
+            return sum();
+          }
+          __name(position, "position");
+          function bigSum() {
+            let a = bigProduct();
+            while (peek() === "+") {
+              p++;
+              a = addBig(a, bigProduct());
+            }
+            return a;
+          }
+          __name(bigSum, "bigSum");
+          function bigProduct() {
+            let a = bigPower();
+            while (peek() === "*") {
+              p++;
+              const b = bigPower();
+              if (!a.big.length && !b.big.length) {
+                a = bigOf(mul(a.rest, b.rest));
+                continue;
+              }
+              if (b.big.length || a.big.length !== 1 || a.rest.length) throw new Error("inside \u03C8, write a product as \u03A9^a\xB7c with c below \u03A9");
+              a = b.rest.length ? { big: [{ e: a.big[0].e, c: mul(a.big[0].c, b.rest) }], rest: ZERO } : bigOf(ZERO);
+            }
+            return a;
+          }
+          __name(bigProduct, "bigProduct");
+          function bigPower() {
+            const m = s.slice(p).match(/^\((?:Ω|W|Omega)\^\)\^(\d+)/);
+            if (m) {
+              p += m[0].length;
+              let a2 = bigAtom(), n = Number(m[1]);
+              if (n > 64) throw Object.assign(new Error("\u03C8 of this argument is past the large Veblen ordinal"), { psi: { big: [{ e: a2, c: nat(1) }], rest: ZERO, more: n - 1 } });
+              for (; n > 0; n--) a2 = { big: [{ e: a2, c: nat(1) }], rest: ZERO };
+              return a2;
+            }
+            const a = bigAtom();
+            if (peek() !== "^") return a;
+            p++;
+            const e = bigPower();
+            if (!a.big.length && !e.big.length) return bigOf(pow(a.rest, e.rest));
+            if (a.big.length !== 1 || a.rest.length || cmp(a.big[0].c, nat(1)) !== 0 || cmpBig(a.big[0].e, bigOf(nat(1))) !== 0) throw new Error("inside \u03C8 only \u03A9 itself takes a power: \u03A9^a");
+            return e.big.length || e.rest.length ? { big: [{ e, c: nat(1) }], rest: ZERO } : bigOf(nat(1));
+          }
+          __name(bigPower, "bigPower");
+          function bigAtom() {
+            const m = s.slice(p).match(/^(Ω|W|Omega)/);
+            if (m) {
+              p += m[0].length;
+              return { big: [{ e: bigOf(nat(1)), c: nat(1) }], rest: ZERO };
+            }
+            if (peek() === "(") {
+              p++;
+              const a = bigSum();
+              expect(")");
+              return a;
+            }
+            return bigOf(atom());
+          }
+          __name(bigAtom, "bigAtom");
+          function atom() {
+            const rest = s.slice(p);
+            let m;
+            if (m = rest.match(/^\d+/)) {
+              p += m[0].length;
+              return nat(+m[0]);
+            }
+            if (peek() === "(") {
+              p++;
+              const a = sum();
+              expect(")");
+              return a;
+            }
+            if (rest[0] === "\u03C9" || rest[0] === "w") {
+              p++;
+              return W;
+            }
+            if (m = rest.match(/^(psi|ψ)(_?0)?\(/)) {
+              p += m[0].length;
+              const A = bigSum();
+              expect(")");
+              return [fromPsi(A)];
+            }
+            if (m = rest.match(/^(phi|φ)\(/)) {
+              p += m[0].length;
+              const items = [];
+              for (; ; ) {
+                const a = sum();
+                let pos = null;
+                if (peek() === "@") {
+                  p++;
+                  pos = position();
+                }
+                items.push([a, pos]);
+                if (peek() !== ",") break;
+                p++;
+              }
+              expect(")");
+              if (items.some((x) => x[1] !== null)) {
+                const args = [], tf = [];
+                let arg = ZERO;
+                items.forEach(([a, pos], i) => {
+                  if (pos === null) {
+                    if (i !== items.length - 1) throw new Error("in the @ form every argument needs a position (a bare last argument is position 0)");
+                    arg = a;
+                  } else if (isNat(pos) && natVal(pos) === 0) arg = a;
+                  else tf.push({ p: pos, a });
+                });
+                return [phiTerm(args, arg, tf)];
+              }
+              const xs = items.map((x) => x[0]);
+              if (xs.length < 2) throw new Error("phi needs at least two arguments");
+              return phi(...xs);
+            }
+            if (rest.startsWith("SVO")) {
+              p += 3;
+              return [phiTerm([], ZERO, [{ p: W, a: nat(1) }])];
+            }
+            if (m = rest.match(/^(eta|η)/)) {
+              p += m[0].length;
+              return phi(nat(3), subscript());
+            }
+            if (m = rest.match(/^(G|Γ)/)) {
+              p += m[0].length;
+              return phi(nat(1), ZERO, subscript());
+            }
+            if (m = rest.match(/^(e|ε)/)) {
+              p += m[0].length;
+              return phi(nat(1), subscript());
+            }
+            if (m = rest.match(/^(z|ζ)/)) {
+              p += m[0].length;
+              return phi(nat(2), subscript());
+            }
+            throw new Error('cannot read "' + rest.slice(0, 12) + '"');
+          }
+          __name(atom, "atom");
+          const r = sum();
+          if (p !== s.length) throw new Error('unexpected "' + s.slice(p) + '"');
+          return r;
+        }
+        __name(parse, "parse");
+        const COLS = M.maxCols || 20, ROWS = M.maxRows || 20;
+        const num = /* @__PURE__ */ __name((x) => x instanceof M ? x : M(x), "num");
+        const mk = /* @__PURE__ */ __name((array) => M.fromObject({ sign: 1, layer: 0, array }), "mk");
+        const small = /* @__PURE__ */ __name((x) => x instanceof M ? x.lt(TWO53) ? x.toNumber() : null : x < TWO53 ? x : null, "small");
+        const trim = /* @__PURE__ */ __name((lv) => {
+          let n = lv.length;
+          while (n > 0 && !lv[n - 1]) n--;
+          return n === lv.length ? lv : lv.slice(0, n);
+        }, "trim");
+        function cmpLv(a, b) {
+          if (a.length !== b.length) return a.length < b.length ? -1 : 1;
+          for (let i = a.length - 1; i >= 0; i--) if (a[i] !== b[i]) return a[i] < b[i] ? -1 : 1;
+          return 0;
+        }
+        __name(cmpLv, "cmpLv");
+        const succLv = /* @__PURE__ */ __name((lv) => {
+          const o = lv.slice();
+          o[0] = (o[0] || 0) + 1;
+          return o;
+        }, "succLv");
+        const lvText = /* @__PURE__ */ __name((lv) => {
+          if (!lv.length) return "0";
+          const parts = [];
+          for (let i = lv.length - 1; i >= 0; i--) if (lv[i]) parts.push(i === 0 ? String(lv[i]) : (i === 1 ? "\u03C9" : "\u03C9^" + i) + (lv[i] > 1 ? "\xB7" + lv[i] : ""));
+          return parts.join("+");
+        }, "lvText");
+        const rowLevel = /* @__PURE__ */ __name((row) => row.length === 2 ? [row[1]] : trim(row.slice(1)), "rowLevel");
+        const levelRow = /* @__PURE__ */ __name((lv, count) => lv.length <= 1 ? [count, lv[0] || 0] : [count].concat(lv), "levelRow");
+        function top(v) {
+          const j = v.toJSON(), a = j.array;
+          const last = a.length > 1 ? a[a.length - 1] : null;
+          if (j.layer > 0) return { kind: "layer", layer: j.layer, lv: last ? rowLevel(last) : [], count: last ? last[0] : 0, array: a };
+          if (last) return { kind: "level", lv: rowLevel(last), count: last[0], array: a };
+          const r0 = a[0];
+          for (let i = r0.length - 1; i >= 1; i--) if (r0[i] > 0) return { kind: "level", lv: [i], count: r0[i], array: a };
+          return { kind: "plain", lv: [], count: 0, array: a };
+        }
+        __name(top, "top");
+        function applyLevel(v, lv, n) {
+          const t = top(v);
+          if (t.kind === "layer") return v;
+          if (cmpLv(t.lv, lv) > 0) return v;
+          const a = t.array.map((r) => r.slice());
+          if (lv.length === 1 && lv[0] < COLS) {
+            const r0 = a[0], k = lv[0];
+            while (r0.length <= k) r0.push(0);
+            r0[k] = Math.min(r0[k] + n, Number.MAX_SAFE_INTEGER);
+          } else {
+            const row = a.find((r, i) => i > 0 && cmpLv(rowLevel(r), lv) === 0);
+            if (row) row[0] = Math.min(row[0] + n, Number.MAX_SAFE_INTEGER);
+            else a.push(levelRow(lv, n));
+          }
+          return mk(a);
+        }
+        __name(applyLevel, "applyLevel");
+        function peel(v, lv, n = 1) {
+          const t = top(v);
+          if (t.kind !== "level" || cmpLv(t.lv, lv) !== 0) return null;
+          const a = t.array.map((r) => r.slice());
+          if (a.length === 1) {
+            a[0][lv[0]] -= n;
+            while (a[0].length > 1 && !a[0][a[0].length - 1]) a[0].pop();
+          } else {
+            a[a.length - 1][0] -= n;
+            if (a[a.length - 1][0] <= 0) a.pop();
+          }
+          return mk(a);
+        }
+        __name(peel, "peel");
+        function floorOf(v) {
+          const a = v.toJSON().array;
+          if (a.length < ROWS) return null;
+          let lo = null;
+          for (let i = 1; i < a.length; i++) {
+            const lv = rowLevel(a[i]);
+            if (!lo || cmpLv(lv, lo) < 0) lo = lv;
+          }
+          return lo;
+        }
+        __name(floorOf, "floorOf");
+        function clip(x, floor) {
+          if (!floor) return x;
+          const j = x.toJSON();
+          if (j.layer > 0 || j.array.length < 2) return x;
+          const keep = j.array.filter((r, i) => i === 0 || cmpLv(rowLevel(r), floor) >= 0);
+          return keep.length === j.array.length ? x : mk(keep.map((r) => r.slice()));
+        }
+        __name(clip, "clip");
+        const MARKER_NOTE = "above level \u03C9^18 MetaNum has no exact form: this is its marker for the level, a lower bound for the value";
+        function forBase(b) {
+          const eng = E.forBase(b);
+          const gMemo = /* @__PURE__ */ new Map(), baseMemo = /* @__PURE__ */ new Map();
+          const max = /* @__PURE__ */ __name((x, y) => x.gte(y) ? x : y, "max");
+          const MAXIDX = COLS - 2;
+          let usedMarker = false;
+          const layered = /* @__PURE__ */ __name((array) => M.fromObject({ sign: 1, layer: 1, array }), "layered");
+          const levelMarker = /* @__PURE__ */ __name((e, d) => layered([[10], [Math.max(1, Math.min(d, Number.MAX_SAFE_INTEGER)), e]]), "levelMarker");
+          function iterMarker(X) {
+            const j = X.toJSON();
+            return j.layer === 0 ? layered([j.array[0].slice(), [1, 0, 1]]) : X;
+          }
+          __name(iterMarker, "iterMarker");
+          function lower(lv) {
+            const o = lv.slice();
+            let j = 0;
+            while (!o[j]) j++;
+            o[j] -= 1;
+            return trim(o);
+          }
+          __name(lower, "lower");
+          const isLimit = /* @__PURE__ */ __name((lv) => lv.length > 1 && !lv[0], "isLimit");
+          const unit = /* @__PURE__ */ __name((lv) => isLimit(lv) ? b : b - 1, "unit");
+          function base(lv) {
+            if (lv.length <= 1) return eng.base(lv[0] || 0);
+            const key = lv.join(",");
+            if (baseMemo.has(key)) return baseMemo.get(key);
+            const chain = [];
+            let cur = lv, bottom = null;
+            while (bottom === null) {
+              if (cur.length <= 1) {
+                bottom = eng.base(cur[0] || 0);
+                break;
+              }
+              if (chain.length >= ROWS + 4) {
+                bottom = eng.base(COLS - 1);
+                break;
+              }
+              const down = lower(cur);
+              if (isLimit(cur) && down.length === 0) {
+                const j = cur.length - 1;
+                let x = 1, val = null;
+                for (let round = 0; round < b; round++) {
+                  if (val === null) {
+                    const digit = [];
+                    digit[j - 1] = x;
+                    for (let i = 0; i < j - 1; i++) digit[i] = 0;
+                    const bv = base(trim(digit)), s = small(bv);
+                    if (s === null) val = bv;
+                    else x = s;
+                  } else val = applyLevel(val, cur, 1);
+                }
+                bottom = val === null ? M(x) : val;
+                break;
+              }
+              chain.push(cur);
+              cur = down;
+            }
+            let v = bottom;
+            for (let i = chain.length - 1; i >= 0; i--) v = applyLevel(v, chain[i], b);
+            baseMemo.set(key, v);
+            return v;
+          }
+          __name(base, "base");
+          function stepN(lv, Eval, N) {
+            if (lv.length <= 1) return eng.stepN(lv[0] || 0, Eval, N);
+            N = num(N);
+            if (N.lte(0)) return Eval;
+            const n = small(N), t = top(Eval);
+            const above = t.kind === "layer" || cmpLv(t.lv, lv) > 0;
+            if (n !== null && n * unit(lv) < TWO53) return above ? Eval : applyLevel(Eval, lv, n * unit(lv));
+            return max(applyLevel(N, succLv(lv), 1), Eval);
+          }
+          __name(stepN, "stepN");
+          function g(a) {
+            let s = M(0);
+            for (const t of a) s = s.add(gTerm(t).mul(t.c));
+            return s;
+          }
+          __name(g, "g");
+          function fixedBelow(x, t) {
+            if (!x.length) return null;
+            const u = x[0];
+            if (isFixedOf(u, t)) return u;
+            let best = null;
+            for (const a of [u.arg].concat(levelArgs(u))) {
+              const z = fixedBelow(a, t);
+              if (z && (!best || cmpTerm(z, best) > 0)) best = z;
+            }
+            return best;
+          }
+          __name(fixedBelow, "fixedBelow");
+          function gTerm(t) {
+            if (isOneTerm(t)) return M(1);
+            const key = text(asOrd(t));
+            if (gMemo.has(key)) {
+              const hit = gMemo.get(key);
+              if (hit.mk) usedMarker = true;
+              return hit.r;
+            }
+            let r;
+            let mk2 = false;
+            if (isBinary(asOrd(t))) r = eng.gTerm(t);
+            else {
+              const args = levelArgs(t), digits = [], others = [t.arg].concat(args);
+              for (let i = 0; i < args.length; i++) {
+                const d = g(args[i]), s = small(d);
+                digits[i] = s === null ? d : s;
+              }
+              let marker = null;
+              for (const sl of t.tf || []) {
+                const gp = g(sl.p), q = small(gp), d = g(sl.a), sd = small(d);
+                others.push(sl.p, sl.a);
+                if (q === null) {
+                  marker = iterMarker(gp);
+                  break;
+                }
+                if (q - 1 > MAXIDX) {
+                  marker = levelMarker(q - 1, sd === null ? 1 : sd);
+                  break;
+                }
+                const cur = digits[q - 1];
+                digits[q - 1] = !cur ? sd === null ? d : sd : typeof cur === "number" && sd !== null ? cur + sd : num(cur).add(d);
+              }
+              for (let i = 0; i < digits.length; i++) if (digits[i] === void 0) digits[i] = 0;
+              if (!marker && digits.length - 1 > MAXIDX) marker = levelMarker(digits.length - 1, typeof digits[digits.length - 1] === "number" ? digits[digits.length - 1] : 1);
+              let hugeAt = -1;
+              for (let i = 0; i < digits.length; i++) if (digits[i] instanceof M) hugeAt = i;
+              if (!marker && hugeAt >= 0) {
+                const up = [];
+                for (let i = 0; i <= hugeAt; i++) up.push(0);
+                for (let i = hugeAt + 1; i < digits.length; i++) up.push(digits[i]);
+                up[hugeAt + 1] = (up[hugeAt + 1] || 0) + 1;
+                if (up.length - 1 > MAXIDX) marker = levelMarker(up.length - 1, 1);
+                else if (top(digits[hugeAt]).kind === "layer") marker = digits[hugeAt];
+                else r = applyLevel(digits[hugeAt], trim(up), 1);
+              }
+              if (marker) {
+                r = marker;
+                mk2 = true;
+              }
+              if (marker || hugeAt >= 0) {
+                for (const a of others) r = max(r, g(a));
+              } else {
+                const lv = trim(digits);
+                const Z = fixedBelow(t.arg, t);
+                if (!Z) r = stepN(lv, base(lv), g(t.arg));
+                else {
+                  const u = t.arg[0];
+                  const N = cmpTerm(u, Z) === 0 ? g((u.c > 1 ? [Object.assign({}, u, { c: u.c - 1 })] : []).concat(t.arg.slice(1))) : g(t.arg).sub(gTerm(Z));
+                  r = stepN(lv, gTerm(Z), N);
+                }
+              }
+            }
+            if (mk2 || top(r).kind === "layer") {
+              usedMarker = true;
+              mk2 = true;
+            }
+            gMemo.set(key, { r, mk: mk2 });
+            return r;
+          }
+          __name(gTerm, "gTerm");
+          function gOut(a) {
+            usedMarker = false;
+            const value = g(a);
+            return usedMarker ? { value, marker: true, note: MARKER_NOTE } : { value };
+          }
+          __name(gOut, "gOut");
+          return { b, eng, g: gOut, gTerm, base, stepN, lower, isLimit, unit, fixedBelow, maxIndex: MAXIDX };
+        }
+        __name(forBase, "forBase");
+        return {
+          psiText,
+          psiArgument,
+          cmpPsi,
+          fromPsi,
+          plain,
+          ZERO,
+          nat,
+          W,
+          phi,
+          phiTerm,
+          omegaPow,
+          add,
+          mul,
+          mulNat,
+          pow,
+          cmp,
+          cmpTerm,
+          isSucc,
+          isBinary,
+          asOrd,
+          isOneTerm,
+          isFixedOf,
+          levelArgs,
+          text,
+          html,
+          parse,
+          forBase,
+          engine: E,
+          slots,
+          keyCmp,
+          top,
+          applyLevel,
+          peel,
+          floorOf,
+          clip,
+          cmpLv,
+          succLv,
+          lvText,
+          rowLevel,
+          trim,
+          small
+        };
+      }, "makeSGHVeblen"));
+    }
+  });
+
+  // sgh/inverse.js
+  var require_inverse = __commonJS({
+    "sgh/inverse.js"(exports, module) {
+      (function(root, factory) {
+        if (typeof module === "object" && module.exports) module.exports = factory;
+        else root.makeSGHInverse = factory;
+      })(typeof self !== "undefined" ? self : exports, /* @__PURE__ */ __name(function makeSGHInverse(M, veblenFactory) {
+        "use strict";
+        const makeVeblen = veblenFactory || (typeof module === "object" && module.exports ? require_veblen() : makeSGHVeblen);
+        const V = typeof makeVeblen.forBase === "function" ? makeVeblen : makeVeblen(M);
+        const TWO53 = 9007199254740992;
+        const num = /* @__PURE__ */ __name((x) => x instanceof M ? x : M(x), "num");
+        const NAT = /* @__PURE__ */ __name((n) => n > 0 ? [{ e: [], c: n }] : [], "NAT");
+        const digitsTree = /* @__PURE__ */ __name((lv) => {
+          const out = [];
+          for (let i = lv.length - 1; i >= 0; i--) if (lv[i]) out.push({ e: NAT(i), c: lv[i] });
+          return out;
+        }, "digitsTree");
+        const isNatTree = /* @__PURE__ */ __name((t) => t.length === 0 || t.length === 1 && t[0].e.length === 0 && typeof t[0].c === "number", "isNatTree");
+        const natOf = /* @__PURE__ */ __name((t) => t.length ? t[0].c : 0, "natOf");
+        const wrapped = /* @__PURE__ */ __name((s) => {
+          if (s[0] !== "(") return false;
+          for (let i = 0, d = 0; i < s.length; i++) {
+            if (s[i] === "(") d++;
+            else if (s[i] === ")" && --d === 0) return i === s.length - 1;
+          }
+          return false;
+        }, "wrapped");
+        const paren = /* @__PURE__ */ __name((s) => /^[^ +·^,@]+$/.test(s) || wrapped(s) ? s : "(" + s + ")", "paren");
+        function treeText(t, O, nf = String) {
+          if (!t.length) return "0";
+          return t.map((x) => {
+            const c = typeof x.c === "number" ? x.c === 1 ? "" : paren(nf(x.c)) : paren(x.c);
+            if (!x.e.length) return typeof x.c === "number" ? nf(x.c) : x.c;
+            const base = isNatTree(x.e) && natOf(x.e) === 1 ? O : O + "^" + paren(treeText(x.e, O, nf));
+            return c ? base + "\xB7" + c : base;
+          }).join(" + ");
+        }
+        __name(treeText, "treeText");
+        function slotTree(t, xi) {
+          if (!t.length) return null;
+          const last = t[t.length - 1], head = t.slice(0, -1);
+          if (!last.e.length) return null;
+          if (typeof last.c === "number" && last.c > 1) head.push({ e: last.e, c: last.c - 1 });
+          const e = last.e, low = e[e.length - 1];
+          if (!low.e.length && typeof low.c === "number") {
+            const g = e.slice(0, -1);
+            if (low.c > 1) g.push({ e: [], c: low.c - 1 });
+            head.push({ e: g, c: xi });
+          } else head.push({ e: slotTree(e, xi), c: 1 });
+          return head;
+        }
+        __name(slotTree, "slotTree");
+        const coefText = /* @__PURE__ */ __name((c, nf) => typeof c === "number" ? paren(nf(c)) : paren(c), "coefText");
+        function listPos(e, nf) {
+          if (e.every((x) => isNatTree(x.e)) && natOf(e[0].e) <= 8) {
+            const n = natOf(e[0].e), cells = [];
+            for (let i = 0; i <= n; i++) cells.push("0");
+            for (const x of e) cells[n - natOf(x.e)] = coefText(x.c, nf);
+            return "(" + cells.join(",") + ")";
+          }
+          return "(" + e.map((x) => coefText(x.c, nf) + "@" + (isNatTree(x.e) ? paren(nf(natOf(x.e))) : innerPos(x.e, nf))).join(", ") + ")";
+        }
+        __name(listPos, "listPos");
+        const isCountable = /* @__PURE__ */ __name((e) => e.length === 1 && e[0].e.length === 0, "isCountable");
+        const innerPos = /* @__PURE__ */ __name((e, nf) => isCountable(e) ? coefText(e[0].c, nf) : listPos(e, nf), "innerPos");
+        function veblenText(tree, nf = String) {
+          return "\u03C6(" + tree.map((x) => {
+            let pos;
+            if (!x.e.length) pos = "1";
+            else if (isCountable(x.e)) pos = typeof x.e[0].c === "number" ? paren(nf(x.e[0].c + 1)) : paren(x.e[0].c);
+            else pos = listPos(x.e, nf);
+            return coefText(x.c, nf) + "@" + pos;
+          }).join(", ") + ")";
+        }
+        __name(veblenText, "veblenText");
+        function forBase(b) {
+          const e = V.forBase(b), eng = e.eng;
+          const limit = /* @__PURE__ */ __name(() => eng.limit(), "limit");
+          let floor = null, budget = 0;
+          function readOrd(x, depth) {
+            if (!(x instanceof M)) return { ord: eng.maxOrdInt(Math.max(0, Math.floor(x))), trunc: false };
+            const s = V.small(x);
+            if (s !== null && x.lt(eng.base(1))) return { ord: eng.maxOrdInt(Math.floor(s)), trunc: false };
+            if (x.lt(limit())) {
+              const r = eng.maxOrd(x, { ms: 400, budget: 200 });
+              return { ord: r.ord, trunc: r.trunc };
+            }
+            return high(x, depth + 1);
+          }
+          __name(readOrd, "readOrd");
+          const digitOrd = /* @__PURE__ */ __name((d) => eng.maxOrdInt(d), "digitOrd");
+          function termFrom(ords, eta) {
+            const args = [], tf = [];
+            ords.forEach((a, i) => {
+              if (!a || !a.length) return;
+              if (i + 1 < b) args[i] = a;
+              else tf.push({ p: eng.maxOrdInt(i + 1), a });
+            });
+            for (let i = 0; i < args.length; i++) if (!args[i]) args[i] = V.ZERO;
+            return V.phiTerm(args, eta, tf);
+          }
+          __name(termFrom, "termFrom");
+          const termOf = /* @__PURE__ */ __name((lv, eta) => termFrom(lv.map(digitOrd), eta), "termOf");
+          function high(v, depth) {
+            const t = V.top(v);
+            if (t.kind === "layer") return null;
+            budget--;
+            const lv = t.lv, cl = /* @__PURE__ */ __name((x) => V.clip(x, floor && V.cmpLv(lv, floor) >= 0 ? floor : null), "cl");
+            if (depth > 12 || budget <= 0) return { ord: [termOf(lv, V.ZERO)], trunc: true };
+            const B = e.base(lv);
+            if (cl(B).lte(v)) {
+              const u = e.unit(lv);
+              const cB = V.top(B).count;
+              let N = Math.max(0, Math.floor((t.count - cB) / u));
+              while (N > 0 && cl(e.stepN(lv, B, N)).gt(v)) N--;
+              while (cl(e.stepN(lv, B, N + 1)).lte(v) && N < TWO53) N++;
+              let Z = termOf(lv, readOrd(N, depth).ord);
+              let left = t.count - V.top(e.stepN(lv, B, N)).count;
+              for (; left > 0 && left < b; left--) {
+                const zOrd = V.asOrd(Z);
+                let next;
+                if (e.isLimit(lv)) next = slotTerm(lv, V.add(zOrd, V.nat(1)));
+                else next = termOf(e.lower(lv), V.mulNat(zOrd, 2));
+                if (cl(e.gTerm(next)).gt(v)) break;
+                Z = next;
+              }
+              const exact = e.gTerm(Z).cmp(v) === 0;
+              return { ord: [Z], trunc: !exact };
+            }
+            const X = V.peel(v, lv);
+            const inner = readOrd(X, depth).ord;
+            let term;
+            if (e.isLimit(lv)) {
+              term = slotTerm(lv, inner);
+              if (V.cmp(V.asOrd(term), inner) <= 0) term = slotTerm(lv, V.add(inner, V.nat(1)));
+            } else {
+              const down = e.lower(lv);
+              term = termOf(down, inner);
+              if (e.fixedBelow(inner, term) || V.cmp(V.asOrd(term), inner) <= 0) term = termOf(down, V.mulNat(inner, 2));
+            }
+            let ord = [term];
+            if (cl(e.gTerm(term)).gt(v)) ord = inner;
+            return { ord, trunc: e.g(ord).value.cmp(v) !== 0 };
+          }
+          __name(high, "high");
+          function slotTerm(lv, xi) {
+            const o = lv.slice();
+            let j = 0;
+            while (!o[j]) j++;
+            o[j] -= 1;
+            const args = o.map(digitOrd);
+            args[j - 1] = xi;
+            return termFrom(args, V.ZERO);
+          }
+          __name(slotTerm, "slotTerm");
+          function layerTree(v) {
+            const j = v.toJSON(), a = j.array;
+            const whole = wholeLevel(v, j.layer);
+            if (whole) return { tree: [{ e: whole, c: 1 }], wraps: j.layer - 1, arg: M(10) };
+            let tree = [], arg = M(10);
+            if (a.length > 1) {
+              for (let i = a.length - 1; i >= 1; i--) tree.push({ e: digitsTree(V.rowLevel(a[i])), c: a[i][0] });
+              arg = M.fromObject({ sign: 1, layer: 0, array: [a[0].slice()] });
+            } else {
+              const r0 = a[0];
+              for (let i = r0.length - 1; i >= 1; i--) if (r0[i]) tree.push({ e: NAT(i), c: r0[i] });
+              if (r0[0] >= 1) tree.push({ e: [], c: Math.floor(r0[0]) });
+            }
+            return { tree, wraps: j.layer - 1, arg };
+          }
+          __name(layerTree, "layerTree");
+          function wholeLevel(v, layer) {
+            if (typeof M._atLevel !== "function") return null;
+            const lv = V.top(M.fromObject({ sign: 1, layer: 0, array: v.toJSON().array })).lv;
+            if (!lv.length || lv.length > 15 || lv.some((d) => !(d >= 0 && d <= 9))) return null;
+            const n = lv.reduceRight((sum, d) => sum * 10 + d, 0) + 1;
+            if (n < 10 || M._atLevel(n, layer).cmp(v) !== 0) return null;
+            return digitsTree(String(n).split("").reverse().map(Number));
+          }
+          __name(wholeLevel, "wholeLevel");
+          function unwrap(tree, wraps) {
+            while (tree.length === 1 && tree[0].c === 1 && tree[0].e.length) {
+              tree = tree[0].e;
+              wraps++;
+            }
+            return { tree, wraps };
+          }
+          __name(unwrap, "unwrap");
+          const WRITTEN = 8;
+          function wrapTree(tree, n) {
+            for (; n > 0; n--) tree = [{ e: tree, c: 1 }];
+            return tree;
+          }
+          __name(wrapTree, "wrapTree");
+          function towerText(tree, wraps, O, nf) {
+            if (wraps <= WRITTEN) return treeText(wrapTree(tree, wraps), O, nf);
+            const u = unwrap(tree, wraps);
+            return "(" + O + "^)^" + u.wraps + " " + paren(treeText(u.tree, O, nf));
+          }
+          __name(towerText, "towerText");
+          function readLayer(v) {
+            const L = layerTree(v);
+            let xi = V.text(eng.maxOrdInt(b));
+            if (L.arg.gt(b)) {
+              const r = readOrd(L.arg, 0);
+              xi = V.text(r.ord) + (r.trunc ? " + \u2026" : "");
+            } else xi = V.text(eng.maxOrdInt(Math.floor(L.arg.toNumber())));
+            const level = towerText(L.tree, L.wraps, "\u03C9");
+            let tree = L.tree, wraps = L.wraps, slotted = slotTree(tree, xi);
+            if (!slotted && wraps > 0) slotted = slotTree(wrapTree(tree, 1), xi), wraps--;
+            tree = slotted || tree;
+            const nf = /* @__PURE__ */ __name((n) => V.text(eng.maxOrdInt(n)), "nf");
+            const tall = wraps > WRITTEN;
+            const psi = tall ? "\u03C8(" + towerText(tree, wraps + 1, "\u03A9", nf) + ")" : "\u03C8(\u03A9^" + paren(treeText(wrapTree(tree, wraps), "\u03A9", nf)) + ")";
+            const text = tall ? psi : veblenText(wrapTree(tree, wraps), nf);
+            return {
+              ord: null,
+              text,
+              psi,
+              html: text.replace(/</g, "&lt;"),
+              trunc: true,
+              kind: "level",
+              level,
+              tree: unwrap(tree, wraps),
+              // Λ[ξ] as { tree, wraps }, a coefficient being a number or the text of an ordinal
+              note: "above level \u03C9^\u03C9 MetaNum stores a marker: this names the level " + level + " it stands for (" + psi + ")"
+            };
+          }
+          __name(readLayer, "readLayer");
+          function read(v, opts = {}) {
+            v = num(v);
+            if (v.isNaN()) throw new Error("not a number");
+            if (!v.isFinite()) return { ord: null, text: "\u221E", html: "\u221E", trunc: true, kind: "level", note: "past MetaNum's ceiling" };
+            if (v.lt(TWO53)) v = v.floor();
+            budget = opts.budget || 200;
+            let r, kind;
+            if (V.top(v).kind === "layer") return finish(readLayer(v), v);
+            if (v.lt(limit())) {
+              const m = eng.maxOrd(v, opts);
+              r = { ord: m.ord, trunc: m.trunc, approx: m.approx };
+              kind = "exact";
+            } else {
+              floor = V.floorOf(v);
+              r = high(v, 0);
+              kind = "counts";
+            }
+            r.kind = kind;
+            r.text = V.text(r.ord) + (r.trunc ? " + \u2026" : "");
+            r.html = V.html(r.ord) + (r.trunc ? ' <span class="dim">+ \u2026</span>' : "");
+            return finish(r, v);
+          }
+          __name(read, "read");
+          function finish(r, v) {
+            r.fgh = fgh(v);
+            if (r.ord) {
+              let made = null;
+              Object.defineProperty(r, "psi", { enumerable: true, configurable: true, get: /* @__PURE__ */ __name(() => made || (made = (V.cmp(r.ord, V.nat(1)) === 0 ? "\u03C8(0)" : V.psiText(r.ord, true)) + (r.trunc ? " + \u2026" : "")), "get") });
+            }
+            return r;
+          }
+          __name(finish, "finish");
+          function near(v, how) {
+            v = num(v);
+            const most = how && how.terms || 3, decimals = how && how.places !== void 0 ? how.places : null, first = decimals === null ? 3 : decimals;
+            if (b !== 10 || typeof M._atLevel !== "function" || !v.isFinite() || v.lt(1)) return null;
+            const t = V.top(v);
+            if (t.kind !== "layer" && v.lt(eng.base(1))) {
+              let a = v.log10(), n = 1;
+              while (a.gte(1e10)) {
+                a = a.log10();
+                n++;
+              }
+              a = a.toNumber();
+              if (a >= 10) {
+                a = Math.log10(a);
+                n++;
+              }
+              return "\u03C8(".repeat(n) + digits(a, first) + ")".repeat(n);
+            }
+            const layer = t.kind === "layer" ? v.toJSON().layer : 0;
+            if (layer) {
+              const whole2 = readLayer(v).psi;
+              if (whole2.length < 60 && !/ \+ /.test(whole2)) return whole2;
+            }
+            const k = levelNumber(layer ? M.fromObject({ sign: 1, layer: 0, array: v.toJSON().array }) : v) - (layer ? 0 : 1);
+            if (!(k >= 0 && k < 1e15)) return null;
+            const whole = Math.floor(k + 1e-6), size = String(whole), tree = [];
+            for (let i = 0; i < size.length - 1; i++) if (size[i] !== "0") tree.push({ e: NAT(size.length - 1 - i), c: Number(size[i]) });
+            const places = Math.max(0, decimals === null ? 4 - size.length : Math.min(decimals, 6 - size.length)), last = digits(Math.max(0, k - whole) + Number(size[size.length - 1]), places);
+            if (Number(last) > 0 || !tree.length) tree.push({ e: [], c: last });
+            if (tree.length > most) tree.splice(most, tree.length, { e: [], c: "\u2026" });
+            return "\u03C8(" + (layer < WRITTEN ? "\u03A9^" + paren(towerText(tree, layer, "\u03A9")) : towerText(tree, layer + 1, "\u03A9")).replace(/^Ω\^1$/, "\u03A9") + ")";
+          }
+          __name(near, "near");
+          function psiLevel(A) {
+            if (b !== 10 || typeof M._atLevel !== "function") throw new Error("\u03C8 past the large Veblen ordinal is read at base 10 only");
+            const count = /* @__PURE__ */ __name((a) => a.length ? V.cmp(a, V.nat(10)) < 0 ? num(e.g(a).value) : M(10) : M(0), "count");
+            const at = /* @__PURE__ */ __name((E) => E.big.reduce((sum, t) => sum.add(M(10).pow(at(t.e)).mul(count(t.c))), count(E.rest)), "at");
+            let level = at(A.big[0].e), layer = A.more || 0;
+            for (; layer > 0 && level.lt(10); layer--) level = M(10).pow(level);
+            if (!layer) level = level.add(1);
+            for (; level.gte(1e10); layer++) level = level.log10();
+            level = level.toNumber();
+            return M._atLevel(Math.abs(level - Math.round(level)) < 1e-9 * level ? Math.round(level) : level, layer);
+          }
+          __name(psiLevel, "psiLevel");
+          function digits(x, places) {
+            const s = Math.pow(10, places), n = Math.floor(x * s + 1e-3);
+            return n % s === 0 ? String(n / s) : (n / s).toFixed(places);
+          }
+          __name(digits, "digits");
+          function levelNumber(v) {
+            const lv = V.top(v).lv, at = /* @__PURE__ */ __name((l) => M._atLevel(l, 0), "at");
+            let low = Math.max(1, lv.reduceRight((sum, d) => sum * 10 + d, 0)), step = 1;
+            if (low >= 1e4 && lv.every((d) => d < 10)) return low + 1;
+            while (low > 1 && at(low).gt(v)) low = Math.max(1, low - step), step *= 2;
+            let high2 = low + 1;
+            for (step = 1; high2 < 1e10 && at(high2).lte(v); step *= 2) {
+              low = high2;
+              high2 = Math.min(1e10, high2 + step);
+            }
+            while (high2 - low > low * 2e-6) {
+              const middle = (low + high2) / 2;
+              if (at(middle).lte(v)) low = middle;
+              else high2 = middle;
+            }
+            return at(high2).lte(v) ? high2 : Math.abs(high2 - Math.round(high2)) < 4e-6 * high2 && at(Math.round(high2)).lte(v) ? Math.round(high2) : low;
+          }
+          __name(levelNumber, "levelNumber");
+          function fgh(v) {
+            v = num(v);
+            if (!v.isFinite()) return "\u2014";
+            const t = V.top(v);
+            const n = /* @__PURE__ */ __name((x) => x >= 1e6 ? x.toExponential(2).replace("+", "") : String(Math.round(x * 100) / 100), "n");
+            const lg2 = 3.321928094887362;
+            if (t.kind === "plain") return v.lt(1024) ? "\u2014" : "f_2(" + n(v.log10().toNumber() * lg2) + ")";
+            if (t.kind === "layer") {
+              const L = layerTree(v);
+              return "f_{" + towerText(L.tree, L.wraps, "\u03C9") + "}(" + (L.arg.lt(1e6) ? n(L.arg.toNumber()) : L.arg.toString().length <= 14 ? L.arg.toString() : "X") + ")";
+            }
+            if (t.lv.length === 1) {
+              const k = t.lv[0];
+              if (k === 1 && t.count <= 2) {
+                const a0 = t.array[0][0] * lg2;
+                return t.count === 1 ? "f_2(" + n(a0) + ")" : "f_2(f_2(" + n(a0) + "))";
+              }
+              return "f_" + (k + 2) + "(" + n(t.count + 2) + ")";
+            }
+            return "f_{" + V.lvText(V.succLv(t.lv)) + "}(" + n(t.count + 2) + ")";
+          }
+          __name(fgh, "fgh");
+          return { b, read, near, psiLevel, fgh, limit, veblen: e };
+        }
+        __name(forBase, "forBase");
+        return { forBase, veblen: V };
+      }, "makeSGHInverse"));
+    }
+  });
+
+  // metanum-sgh.js
+  var require_metanum_sgh = __commonJS({
+    "metanum-sgh.js"(exports, module) {
+      (function(root, factory) {
+        const node = typeof module === "object" && module.exports;
+        const MetaNum = node ? require_metanum_plus() : root.MetaNum;
+        let made = null;
+        const get = /* @__PURE__ */ __name(() => made || (made = factory(MetaNum, node ? require_inverse() : root.makeSGHInverse)), "get");
+        Object.defineProperty(MetaNum, "sgh", { configurable: true, enumerable: false, get });
+        MetaNum._slowGrowing = { write: /* @__PURE__ */ __name((x, options) => get().write(x, options), "write"), read: /* @__PURE__ */ __name((s) => get().readText(s), "read") };
+        if (node) Object.defineProperty(module, "exports", { configurable: true, enumerable: true, get });
+      })(typeof globalThis !== "undefined" ? globalThis : typeof self !== "undefined" ? self : exports, function(MetaNum, makeInverse) {
+        "use strict";
+        const Core = MetaNum.Core || MetaNum;
+        const I = makeInverse(Core);
+        const V = I.veblen, E = V.engine;
+        const toCore = /* @__PURE__ */ __name((x) => {
+          if (x instanceof Core) return x;
+          if (x && typeof x.toCore === "function") return x.toCore();
+          if (x instanceof MetaNum) return new Core(x.toString());
+          const m = new MetaNum(x);
+          return typeof m.toCore === "function" ? m.toCore() : new Core(m);
+        }, "toCore");
+        const fromCore = /* @__PURE__ */ __name((c) => typeof MetaNum.fromCore === "function" ? MetaNum.fromCore(c) : c, "fromCore");
+        const ord = /* @__PURE__ */ __name((a) => typeof a === "string" ? V.parse(a) : a, "ord");
+        const cache = /* @__PURE__ */ new Map();
+        function forBase(b) {
+          b = Math.floor(b);
+          if (!(b >= 2)) throw new Error("SGH: base must be an integer \u2265 2");
+          if (cache.has(b)) return cache.get(b);
+          const inv = I.forBase(b), ve = inv.veblen, eng = ve.eng;
+          const api = {
+            b,
+            // g_α(b). Two-argument terms (below Γ₀) go to the exact engine, which also reports `approx`
+            // (a level-1/2 count past 32 steps was extrapolated); others go to the several-argument one,
+            // which may return { marker: true, note } when only MetaNum's marker for the level fits.
+            g(a) {
+              try {
+                a = ord(a);
+              } catch (error) {
+                if (!error.psi) throw error;
+                return { value: fromCore(inv.psiLevel(error.psi)), marker: true, approx: true, note: "past the large Veblen ordinal MetaNum stores the level only: this is the marker of the level of the first term, and a lower bound" };
+              }
+              const r = V.isBinary(a) ? eng.g(a) : Object.assign({ approx: false }, ve.g(a));
+              return Object.assign({}, r, { value: fromCore(r.value) });
+            },
+            // the largest ordinal α with g_α(b) ≤ x, up to MetaNum's ceiling. `opts.trace` (an array) is
+            // filled with the greedy steps below Γ₀. Result: { ord, text, psi, kind, fgh, trunc, note? }: `psi` is the ordinal with Buchholz's ψ.
+            read(x, opts) {
+              const c = toCore(x);
+              if (opts && opts.trace && c.isFinite() && c.lt(eng.limit()) && V.top(c).kind !== "layer") {
+                const r = eng.maxOrd(c, opts);
+                r.kind = "exact";
+                r.text = V.text(r.ord) + (r.trunc ? " + \u2026" : "");
+                r.fgh = inv.fgh(c);
+                for (const t of opts.trace) {
+                  if (t.g) t.g = fromCore(t.g);
+                  if (t.remainder) t.remainder = fromCore(t.remainder);
+                }
+                return r;
+              }
+              return inv.read(c, opts);
+            },
+            // about where x stands as one ψ with a fraction: 'ψ(2.500)' for 316, 'ψ(Ω^(Ω + 4.50))'. Null below 1 and in bases other than 10
+            near: /* @__PURE__ */ __name((x, how) => inv.near(toCore(x), how), "near"),
+            // a rough fast-growing-hierarchy level for x ("f_{ω+1}(11)")
+            fgh: /* @__PURE__ */ __name((x) => inv.fgh(toCore(x)), "fgh"),
+            explain: /* @__PURE__ */ __name((a) => V.isBinary(ord(a)) ? eng.explain(ord(a)) : [], "explain"),
+            walk: /* @__PURE__ */ __name((a, n) => V.isBinary(ord(a)) ? eng.walk(ord(a), n) : [], "walk"),
+            base: /* @__PURE__ */ __name((L) => fromCore(eng.base(L)), "base"),
+            levelBase: /* @__PURE__ */ __name((lv) => fromCore(ve.base(lv)), "levelBase"),
+            levelUnit: /* @__PURE__ */ __name((lv) => ve.unit(lv), "levelUnit"),
+            maxOrdInt: /* @__PURE__ */ __name((n) => eng.maxOrdInt(n), "maxOrdInt"),
+            limit: /* @__PURE__ */ __name(() => fromCore(eng.limit()), "limit"),
+            raw: { eng, veblen: ve, inv }
+          };
+          cache.set(b, api);
+          return api;
+        }
+        __name(forBase, "forBase");
+        function shorten(text, { terms = Infinity, depth = Infinity, powers = 4, more = "\u2026" }) {
+          const parts = /* @__PURE__ */ __name((s, sep) => {
+            const out2 = [];
+            let d = 0, from = 0;
+            for (let i = 0; i < s.length; i++) {
+              if (s[i] === "(") d++;
+              else if (s[i] === ")") d--;
+              else if (d === 0 && s.startsWith(sep, i)) {
+                out2.push(s.slice(from, i));
+                from = i + sep.length;
+              }
+            }
+            out2.push(s.slice(from));
+            return out2;
+          }, "parts");
+          const dots = more || "\u2026";
+          const sum = /* @__PURE__ */ __name((s, level) => {
+            const list = parts(s, " + "), rest = list[list.length - 1] === "\u2026";
+            if (rest) list.pop();
+            const kept = list.slice(0, terms).map((t) => term(t, level));
+            if (more && (rest || list.length > terms)) kept.push(more);
+            return kept.join(" + ") || dots;
+          }, "sum");
+          const term = /* @__PURE__ */ __name((t, level) => {
+            let out2 = "", d = 0, from = 0;
+            for (let i = 0; i < t.length; i++) {
+              if (t[i] === "(" && d++ === 0) {
+                out2 += t.slice(from, i + 1);
+                from = i + 1;
+              } else if (t[i] === ")" && --d === 0) {
+                out2 += level >= depth && /[(+,]/.test(t.slice(from, i)) ? dots : parts(t.slice(from, i), ",").map((x) => (x[0] === " " ? " " : "") + sum(x.trim(), level + 1)).join(",");
+                from = i;
+              }
+            }
+            return out2 + t.slice(from);
+          }, "term");
+          let out = sum(text, 0);
+          if (powers < Infinity) out = out.replace(/(?:ψ\(){2,}/g, (run, at) => {
+            let n = run.length / 2, d = 0, i = at, ends = 0;
+            for (; i < out.length; i++) {
+              if (out[i] === "(") d++;
+              else if (out[i] === ")") {
+                d--;
+                if (d < n) {
+                  ends = 1;
+                  while (out[i + ends] === ")" && ends < n) ends++;
+                  break;
+                }
+              }
+            }
+            if (ends < n || n < powers) return run;
+            return "\u03C8^" + n + "(" + "".repeat(n - 1);
+          }).replace(/\u0001+/g, (run) => "" + run.length + ";");
+          for (let m; m = /\u0002(\d+);/.exec(out); ) {
+            let d = 1, i = m.index + m[0].length;
+            for (; i < out.length; i++) {
+              if (out[i] === "(") d++;
+              else if (out[i] === ")" && --d === 0) break;
+            }
+            out = out.slice(0, m.index) + out.slice(m.index + m[0].length, i) + out.slice(i + Number(m[1]));
+          }
+          return out;
+        }
+        __name(shorten, "shorten");
+        function write(x, options) {
+          if (x.lt(1) || !x.isFinite()) return null;
+          let text;
+          if (options.form === "one") text = forBase(10).near(x, { places: options.places, terms: options.terms });
+          else {
+            const found = forBase(10).read(x);
+            text = options.form === "psi" ? found.psi : found.text;
+          }
+          return text === null ? null : "g_{" + shorten(text, Object.assign({}, options, options.form === "one" ? { terms: void 0 } : null)) + "}(10)";
+        }
+        __name(write, "write");
+        function readText(s) {
+          const m = /^g_\{(.*)\}\(10\)$/.exec(s);
+          if (!m) return null;
+          let t = m[1].replace(/\s+/g, "");
+          for (let p; p = /ψ\^(\d+)\(/.exec(t); ) {
+            if (Number(p[1]) > 1e4) return null;
+            let d = 1, i = p.index + p[0].length;
+            for (; i < t.length && d > 0; i++) d += t[i] === "(" ? 1 : t[i] === ")" ? -1 : 0;
+            t = t.slice(0, p.index) + "\u03C8(".repeat(Number(p[1])) + t.slice(p.index + p[0].length, i) + ")".repeat(Number(p[1]) - 1) + t.slice(i);
+          }
+          if (/\d\.\d/.test(t)) return readOne(t);
+          if (/^ψ\(\(Ω\^\)/.test(t)) {
+            const v = readOne(t);
+            if (v !== null) return v;
+          }
+          t = t.replace(/\+…/g, "").replace(/…/g, "0");
+          try {
+            return forBase(10).g(t).value;
+          } catch (e) {
+            return null;
+          }
+        }
+        __name(readText, "readText");
+        function readOne(t) {
+          let n = 0;
+          t = t.replace(/\+…/g, "");
+          while (t.startsWith("\u03C8(") && t.endsWith(")")) {
+            t = t.slice(2, -1);
+            n++;
+          }
+          if (/^\d+(?:\.\d+)?$/.test(t)) {
+            let v2 = new MetaNum(Number(t));
+            if (n > 1e3) return null;
+            for (; n > 0; n--) v2 = new MetaNum(10).pow(v2);
+            return v2;
+          }
+          if (n !== 1) return null;
+          let more = 0;
+          const tall = /^\(Ω\^\)\^(\d+)(\(.*\)|Ω.*|[\d.]+)$/.exec(t);
+          if (tall) {
+            more = Number(tall[1]);
+            t = tall[2];
+          }
+          const strip = /* @__PURE__ */ __name((s) => {
+            while (s[0] === "(" && s[s.length - 1] === ")") {
+              let d = 0, i = 0;
+              for (; i < s.length; i++) {
+                d += s[i] === "(" ? 1 : s[i] === ")" ? -1 : 0;
+                if (d === 0) break;
+              }
+              if (i < s.length - 1) break;
+              s = s.slice(1, -1);
+            }
+            return s;
+          }, "strip");
+          const value = /* @__PURE__ */ __name((s) => {
+            let d = 0, from = 0, top = null;
+            s = strip(s);
+            for (let i = 0; i <= s.length; i++) {
+              if (s[i] === "(") d++;
+              else if (s[i] === ")") d--;
+              if (i < s.length && (s[i] !== "+" || d > 0)) continue;
+              const m = /^(?:(\d+(?:\.\d+)?)|(?:Ω|ω)(?:\^(\(.*\)|[^·]+))?(?:·(\d+(?:\.\d+)?))?)$/.exec(s.slice(from, i));
+              from = i + 1;
+              if (!m) return null;
+              let v2;
+              if (m[1] !== void 0) v2 = { k: Number(m[1]), layer: 0 };
+              else {
+                const e = m[2] === void 0 ? { k: 1, layer: 0 } : value(m[2]);
+                if (e === null) return null;
+                v2 = e.layer > 0 || e.k >= 10 ? { k: e.k, layer: e.layer + 1 } : { k: Math.pow(10, e.k) * Number(m[3] || 1), layer: 0 };
+              }
+              if (top === null) top = v2;
+              else if (top.layer === 0 && v2.layer === 0) top.k += v2.k;
+            }
+            return top;
+          }, "value");
+          let v = value(t);
+          if (v === null) return null;
+          v.layer += more;
+          if (v.layer > 0) v.layer--;
+          else v.k = Math.log10(v.k);
+          if (v.layer === 0) return fromCore(Core._atLevel(v.k + 1, 0));
+          while (v.k < 10 && v.layer > 0) {
+            v.k = Math.pow(10, v.k);
+            v.layer--;
+          }
+          return fromCore(Core._atLevel(v.layer === 0 ? v.k + 1 : v.k, v.layer));
+        }
+        __name(readOne, "readOne");
+        return {
+          write,
+          readText,
+          shorten,
+          forBase,
+          g: /* @__PURE__ */ __name((a, b) => forBase(b === void 0 ? 10 : b).g(a), "g"),
+          read: /* @__PURE__ */ __name((x, b, opts) => forBase(b === void 0 ? 10 : b).read(x, opts), "read"),
+          near: /* @__PURE__ */ __name((x, how) => forBase(10).near(x, how), "near"),
+          parse: V.parse,
+          plain: V.plain,
+          // 'ψ(Ω^2·3)' as 'psi(W^2*3)', which parse() reads too
+          psi: /* @__PURE__ */ __name((a) => V.psiText(ord(a), true), "psi"),
+          text: V.text,
+          html: V.html,
+          cmp: V.cmp,
+          isBinary: V.isBinary,
+          isSucc: V.isSucc,
+          lvText: V.lvText,
+          // fundamental sequences, two-argument terms only
+          fs(a, n) {
+            a = ord(a);
+            if (!V.isBinary(a)) throw new Error("fundamental sequences are shown for two-argument terms only");
+            return E.fs(a, n);
+          },
+          toCore,
+          fromCore,
+          engines: { engine: E, veblen: V, inverse: I }
+        };
+      });
+    }
+  });
+
   // index.js
   var require_index = __commonJS({
     "index.js"(exports, module) {
@@ -15850,6 +18736,7 @@ var MetaNum = (() => {
       require_metanum_format();
       require_metanum_ordinals();
       require_metanum_hardy();
+      require_metanum_sgh();
       module.exports = MetaNum;
     }
   });

@@ -63,8 +63,8 @@ for (const options of [HH, FGH, { ...HH, hierarchyForm: 'functions' }, { ...HH, 
   let last = 0;
   for (let score = 0.5; score < bands.maxScore; score += 3.07) {
     const v = bands.fromScore(score), text = f.format(v), back = bands.score(f.parse(text));
-    // (hardy() has a flat piece just below 10{ω}10, at score 40)
-    check(JSON.stringify(options) + ' at ' + score.toFixed(2) + ' reads back', Math.abs(back - score) < (options.hierarchyFraction === false || Math.abs(score - 39.7) < 0.4 ? 0.7 : 0.05), text + ' -> ' + back);
+    // (hardy() has a flat piece around 10{ω}10, at score 40: f_{ω}(11.999) up to f_{ω}(12), which is 10{11}12)
+    check(JSON.stringify(options) + ' at ' + score.toFixed(2) + ' reads back', Math.abs(back - score) < (options.hierarchyFraction === false || Math.abs(score - 40) < 0.7 ? 0.7 : 0.05), text + ' -> ' + back);
     check('and does not go down', back >= last - 1e-3, text); last = back;
   }
 }
@@ -72,6 +72,48 @@ for (const [text, want] of [['H_{ω+2}(10)', 24], ['f_1(12)', NaN], ['f_{1}(12)'
   ['H_{ω}(5)', NaN], ['H_{}(10)', NaN], ['H_{x}(10)', NaN], ['H_{ω^}(10)', NaN], ['f_{1}', NaN], ['f_{1}(', NaN], ['H_{ω', NaN], ['f_{ω·}(10)', NaN]]) {
   const got = MetaNum.parseNotation(text).toNumber();
   check('reads ' + text, Number.isNaN(want) ? Number.isNaN(got) : Math.abs(got - want) < 1e-9, String(got));
+}
+
+// One reading for all: f_α is H_{ω^α}, so FGH and HH name the same ordinal, and both stand for the same number
+{
+  const fgh = MetaNum.createFormatter(FGH), hh = MetaNum.createFormatter(HH);
+  let last = 0, towers = 0;
+  for (let score = 90.02; score <= 110; score += 0.0713) {
+    const x = bands.fromScore(score), f = fgh.format(x), h = hh.format(x), m = /^f_\{ω↑↑([\d,.e]+)\}\(10\)$/.exec(f), n = /^H_\{ω↑↑([\d,.e]+)\}\(10\)$/.exec(h);
+    check('both or neither are towers at ' + score, !m === !n, f + ' ' + h);
+    check('FGH and HH agree at ' + score.toFixed(3), Math.abs(bands.score(fgh.parse(f)) - bands.score(hh.parse(h))) < 0.02, f + ' ' + h);
+    if (!m) continue;
+    const a = Number(m[1].replace(/,/g, '')), b = Number(n[1].replace(/,/g, ''));
+    towers++;
+    check('H has one ω more', a >= 1e9 || Math.abs(b - a - 1) < 1.1e-3 * Math.max(1, a / 1e4), f + ' ' + h);
+    check('the height does not go down', a >= last && a >= 4, f); last = a;
+  }
+  check('towers were seen', towers > 200, String(towers));
+}
+for (const [v, options, want] of [
+  ['1ε10', FGH, 'f_{ω↑↑10}(10)'], ['1ε10', HH, 'H_{ω↑↑11}(10)'], ['2ε12345', { ...FGH, ordinals: { decimals: 0 } }, 'f_{ω↑↑12,345}(10)'], ['1ε10', { ...FGH, ordinals: { tower: 11 } }, /^f_\{ω\^\(/],
+  ['F5', { ...FGH, ordinals: { powers: false } }, 'f_{2}∘f_{2}∘f_{2}∘f_{2}∘f_{1}(15.021)'], ['F5', { ...FGH, ordinals: { powers: 5 } }, 'f_{2}∘f_{2}∘f_{2}∘f_{2}∘f_{1}(15.021)'], ['F5', { ...HH, ordinals: { decimals: 1 } }, 'H_{ω^2·4+ω+5}(10)'],
+  ['K4.5', { ...HH, ordinals: { terms: 2 } }, /\+…\}/], ['K4.5', { ...HH, ordinals: { terms: 2, more: false } }, /^[^…]*$/], ['K4.5', { ...FGH, ordinals: { terms: 2, more: false } }, /\(10\)$/], ['K4.5', { ...HH, ordinals: { terms: 2, more: 'etc' } }, /\+etc\}/],
+]) { const got = show(v, options); check(v + ' ' + JSON.stringify(options), want.test ? want.test(got) : got === want, got + ' not ' + want); }
+check('the same ordinal is not named twice', !/(f_\{[^}]*…\})(?:\^\d+)?∘\1/.test(MetaNum.format(bands.fromScore(91.6), FGH) + MetaNum.format(bands.fromScore(90.49), FGH)));
+for (const bad of [{ notation: 'fgh', ordinals: { depth: 3 } }, { notation: 'hh', ordinals: { terms: 0 } }, { notation: 'hh', ordinals: { more: '3' } }, { notation: 'sgh', hierarchyForm: 'functions' }]) {
+  let threw = false; try { MetaNum.createFormatter(bad); } catch (e) { threw = true; } check(JSON.stringify(bad) + ' is an error', threw);
+}
+
+// "sgh"
+const SGH = { notation: 'sgh' }, ONE = { notation: 'sgh', hierarchyForm: 'one' }, PSI = { notation: 'sgh', hierarchyForm: 'psi' };
+for (const [v, options, want] of [
+  ['F10', SGH, 'g_{ε_0}(10)'], ['F10', PSI, 'g_{ψ(Ω)}(10)'], ['1e6', SGH, 'g_{ω^6}(10)'], ['10{{1}}10.5', { ...SGH, ordinals: { more: false } }, 'g_{Γ_0}(10)'], [0.5, SGH, '0.500'], ['-F10', SGH, '-g_{ε_0}(10)'], ['1/F100', { ...ONE, reciprocal: 'power' }, /⁻¹$/],
+  ['1e3', ONE, 'g_{ψ(3)}(10)'], ['F6.5', ONE, 'g_{ψ^6(3.162)}(10)'], ['F6.5', { ...ONE, ordinals: { powers: false, decimals: 1 } }, 'g_{ψ(ψ(ψ(ψ(ψ(ψ(3.1))))))}(10)'], ['F6.5', { ...ONE, precision: 5 }, 'g_{ψ^6(3.16227)}(10)'],
+  ['316228', { ...SGH, ordinals: { terms: 2 } }, 'g_{ω^5·3 + ω^4 + …}(10)'], ['316228', { ...SGH, ordinals: { terms: 2, more: false } }, 'g_{ω^5·3 + ω^4}(10)'], ['F10', { ...PSI, ascii: true }, 'g_{psi(W)}(10)'],
+]) { const got = show(v, options); check(v + ' ' + JSON.stringify(options), want.test ? want.test(got) : got === want, got + ' not ' + want); }
+for (const options of [SGH, PSI, ONE, { ...ONE, ascii: true }, { ...ONE, ordinals: { powers: false } }]) {
+  const f = MetaNum.createFormatter(options);
+  for (let score = 0.5; score < 110; score += 1.37) {
+    if (options === SGH && score > 90) break; // φ(1@(1,0)) and up can be written, not read
+    const text = f.format(bands.fromScore(score)), back = bands.score(f.parse(text));
+    check(JSON.stringify(options) + ' at ' + score.toFixed(2) + ' reads back', Math.abs(back - score) < (score > 40 && score < 61 ? 0.9 : options.hierarchyForm === 'one' && score > 20 && score < 30 ? 0.3 : 0.05), text.slice(0, 200) + ' -> ' + back);
+  }
 }
 
 console.log('GATE | PASS=' + pass + ' FAIL=' + fail + ' => exit code ' + (fail ? 1 : 0));

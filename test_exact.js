@@ -108,7 +108,7 @@ check("x.format() works under Node; options and formatters go through one entry 
   assert.strictEqual(g7.format({ notation: "beaf" }), "{10, 7, 3}");
   assert.strictEqual(g7.format({ notation: "hypere" }), "E1#1#7");   // 10^^^7; "E10##7" is Extended Hyper-E for E10#10#…#10
   assert.strictEqual(g7.format({ psiVariant: "lazy" }), "G7.000");
-  assert.strictEqual(MetaNum.format(1234567), "1.235M");
+  assert.strictEqual(MetaNum.format(1234567), "1.2346M");
   assert.strictEqual(MetaNum.format(1234567, { notation: "letter" }), "1,234,567");
   assert.strictEqual(MetaNum.format(1234567, { notation: "letter", letter: { useCommas: false } }), "1234567");
   assert.strictEqual(MetaNum.format("1e500", { notation: "hypere" }), "E500.000");

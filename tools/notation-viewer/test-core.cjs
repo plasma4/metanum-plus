@@ -2,7 +2,7 @@
 const M = require('../../index.js');
 const Letter = require('../../format-metanum.js');
 const Notation = require('../../metanum-notation.js');
-const SGH = require('../merge-candidates/sgh.tmp.js')(M);
+const SGH = require('../../metanum-sgh.js');
 const HR = require('../../metanum-hardy.js');
 const LP = require('../merge-candidates/letter-string-parse.tmp.js')(M);
 const core = require('./src/core.js')(M, Letter, { SGH, HR, LP, Notation });

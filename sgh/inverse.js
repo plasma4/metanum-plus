@@ -1,5 +1,5 @@
-// sgh-inverse.tmp.js — read any MetaNum value as an ordinal: the largest α with g_α(b) ≤ value, up to
-// MetaNum's ceiling. See SGH.md in this folder.
+// sgh/inverse.js — read any MetaNum value as an ordinal: the largest α with g_α(b) ≤ value, up to
+// MetaNum's ceiling. See docs/sgh.md.
 //
 //   const inv = makeSGHInverse(MetaNum).forBase(10);
 //   inv.read(MetaNum(10).tetr(10))          → { text: 'ε_0', kind: 'exact', … }
@@ -7,8 +7,8 @@
 //   inv.read(MetaNum(10).epsilonate(3))     → { text: 'φ(1@(ω,0,0))', psi: 'ψ(Ω^Ω^(Ω^2·ω))', kind: 'level', … }
 //
 // Three regions, and what "accurate" means in each (`kind`):
-//   exact   below Γ₀            sgh-engine.tmp.js: every stored digit is read (two-argument Veblen).
-//   counts  Γ₀ to level ω^ω     sgh-veblen.tmp.js: the top row's level and count are read exactly and the
+//   exact   below Γ₀            sgh/engine.js: every stored digit is read (two-argument Veblen).
+//   counts  Γ₀ to level ω^ω     sgh/veblen.js: the top row's level and count are read exactly and the
 //                               rows below it as far as they are visible (several-argument Veblen).
 //   level   above level ω^ω     MetaNum stores a marker here, not a number with digits. The reader
 //                               names the level the marker stands for, as a Veblen function with
@@ -22,7 +22,7 @@
   else root.makeSGHInverse = factory;
 })(typeof self !== 'undefined' ? self : this, function makeSGHInverse(M, veblenFactory) {
   'use strict';
-  const makeVeblen = veblenFactory || (typeof makeSGHVeblen === 'function' ? makeSGHVeblen : require('./sgh-veblen.tmp.js'));
+  const makeVeblen = veblenFactory || (typeof module === 'object' && module.exports ? require('./veblen.js') : makeSGHVeblen);
   const V = typeof makeVeblen.forBase === 'function' ? makeVeblen : makeVeblen(M);
   const TWO53 = 9007199254740992;
   const num = (x) => (x instanceof M ? x : M(x));
@@ -271,8 +271,10 @@
     //   up to 10↑↑10:  10^a is ψ(a), and an `a` past 10^10 is written the same way: 316 is ψ(2.5), 10^316 is ψ(ψ(2.5))
     //   from there on: 10{1+k}10 is ψ(Ω^k), with k read in base 10 and Ω for 10: ψ(Ω^1.5), ψ(Ω^(Ω·3 + 4.5))
     //   and 10{ω^…^(1+k)}10 has as many Ω^ more
-    function near(v) {
+    // how: { places: 3, terms: 3 }, the decimals of the fraction and how many terms a level has at most.
+    function near(v, how) {
       v = num(v);
+      const most = how && how.terms || 3, decimals = how && how.places !== undefined ? how.places : null, first = decimals === null ? 3 : decimals;
       if (b !== 10 || typeof M._atLevel !== 'function' || !v.isFinite() || v.lt(1)) return null;
       const t = V.top(v);
       if (t.kind !== 'layer' && v.lt(eng.base(1))) {
@@ -280,27 +282,29 @@
         while (a.gte(1e10)) { a = a.log10(); n++; }
         a = a.toNumber();
         if (a >= 10) { a = Math.log10(a); n++; }
-        return 'ψ('.repeat(n) + digits(a, 3) + ')'.repeat(n);
+        return 'ψ('.repeat(n) + digits(a, first) + ')'.repeat(n);
       }
       const layer = t.kind === 'layer' ? v.toJSON().layer : 0;
       if (layer) {
         const whole = readLayer(v).psi;
         if (whole.length < 60 && !/ \+ /.test(whole)) return whole;
       }
-      const k = levelNumber(layer ? M.fromObject({ sign: 1, layer: 0, array: v.toJSON().array }) : v) - 1;
+      // 1+k is the level; from ω on, so with any ω^ in front, that is k itself
+      const k = levelNumber(layer ? M.fromObject({ sign: 1, layer: 0, array: v.toJSON().array }) : v) - (layer ? 0 : 1);
       if (!(k >= 0 && k < 1e15)) return null;
       const whole = Math.floor(k + 1e-6), size = String(whole), tree = [];
       for (let i = 0; i < size.length - 1; i++) if (size[i] !== '0') tree.push({ e: NAT(size.length - 1 - i), c: Number(size[i]) });
-      const places = Math.max(0, 4 - size.length), last = digits(Math.max(0, k - whole) + Number(size[size.length - 1]), places);
+      const places = Math.max(0, decimals === null ? 4 - size.length : Math.min(decimals, 6 - size.length)), last = digits(Math.max(0, k - whole) + Number(size[size.length - 1]), places);
       if (Number(last) > 0 || !tree.length) tree.push({ e: [], c: last });
-      if (tree.length > 3) tree.splice(3, tree.length, { e: [], c: '…' });
+      if (tree.length > most) tree.splice(most, tree.length, { e: [], c: '…' });
       return 'ψ(' + (layer < WRITTEN ? 'Ω^' + paren(towerText(tree, layer, 'Ω')) : towerText(tree, layer + 1, 'Ω')).replace(/^Ω\^1$/, 'Ω') + ')';
     }
     // ψ(A) past the large Veblen ordinal, for the first term Ω^E·c of A (parse() hands it over as { big, rest, more }): the
     // level 1 + E with Ω read as 10. MetaNum stores no more than the level there, so this is a marker, and not above the value.
     function psiLevel(A) {
       if (b !== 10 || typeof M._atLevel !== 'function') throw new Error('ψ past the large Veblen ordinal is read at base 10 only');
-      const count = (a) => (a.length ? num(e.g(a).value) : M(0));
+      // A countable part is below Ω, so with Ω as 10 it counts for 10 at most, whatever its own value is: φ(4, 0) as well
+      const count = (a) => (a.length ? V.cmp(a, V.nat(10)) < 0 ? num(e.g(a).value) : M(10) : M(0));
       const at = (E) => E.big.reduce((sum, t) => sum.add(M(10).pow(at(t.e)).mul(count(t.c))), count(E.rest));
       let level = at(A.big[0].e), layer = A.more || 0;
       for (; layer > 0 && level.lt(10); layer--) level = M(10).pow(level); // (A.more: that many 10^ in front of the level)

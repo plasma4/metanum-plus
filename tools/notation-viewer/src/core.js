@@ -3,7 +3,7 @@
 // Usage: const core = makeCore(MetaNum, Letter, deps)
 //   MetaNum  the MetaNum+ class (index.js)
 //   Letter   format-metanum.js (format, formatFull, gammaArgOf); called on core values
-//   deps     { SGH, HR, LP, Notation }: tools/merge-candidates/sgh.tmp.js, metanum-hardy.js and
+//   deps     { SGH, HR, LP, Notation }: metanum-sgh.js, metanum-hardy.js and
 //            letter-string-parse.tmp.js, each already applied to MetaNum, and metanum-notation.js
 'use strict';
 (function (root, factory) {

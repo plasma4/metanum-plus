@@ -106,7 +106,7 @@ Open:
   back; it now writes all rows (`1Aa58 5Aa57 ... 10`). JSON is left for levels past 11 ω's, about score 100 up.
 - **Upstream in #116 (merged):** base `toString()` (here `toRoundedString()`) wrote that short text too; it now writes `1Aa58 10`, which reads back.
 - **Added:** the notations `hh` and `fgh` (`metanum-hardy.js`). The fraction in `H_{ω+2.219}(10)` is `hardy()`'s own way of filling the gap between whole
-  ordinals; `hierarchyFraction: false` leaves it out. SGH readings are whole ordinals and stay in `tools/merge-candidates`;
+  ordinals; `hierarchyFraction: false` leaves it out. SGH readings are whole ordinals and became `notation: "sgh"` on 2026-12-31 (`metanum-sgh.js`, `sgh/`);
   since 2026-12-30 every reading also has its ψ (Buchholz) text, `near(x)` is one ψ with a fraction, `g()` takes ψ(…), and all of it has an ASCII spelling.
 - **Open, minor:** `hardy()` rounds the argument of f_3 and above down when it counts repetitions, so it jumps by a whole level: F384 and F384.2
   have the same `hh`/`fgh` reading (`f_{3}(383)`). It never goes down. A fractional repetition count in `hardy()` would close the gap.

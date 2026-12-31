@@ -1,9 +1,9 @@
-// node tools/merge-candidates/test-sgh-high.cjs [path/to/metanum.js] — tests for sgh-veblen.tmp.js and sgh-inverse.tmp.js
+// node tools/merge-candidates/test-sgh-high.cjs [path/to/metanum.js] — tests for sgh/veblen.js and sgh/inverse.js
 const path = require('path');
 // Default: MetaNum.Core (metanum.js) as loaded by the package entry point. The engine works on the plain
-// array representation; sgh.tmp.js is the MetaNum+ front end (tested in test-sgh-plus.cjs).
+// array representation; metanum-sgh.js is the MetaNum+ front end (tested in test-sgh-plus.cjs).
 const M = process.argv[2] ? require(path.resolve(process.argv[2])) : require('../../index.js').Core; global.MetaNum = M;
-const I = require('./sgh-inverse.tmp.js')(M), V = I.veblen;
+const I = require('../../sgh/inverse.js')(M), V = I.veblen;
 let pass = 0, fail = 0;
 const J = (x) => { const s = JSON.stringify(x.array) + (x.layer ? ' L' + x.layer : ''); return s.length > 90 ? s.slice(0, 87) + '…' : s; };
 function check(label, ok, detail) { if (ok) pass++; else { fail++; console.log('FAIL | ' + label + (detail ? ' | ' + detail : '')); } }

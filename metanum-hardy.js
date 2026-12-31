@@ -3,6 +3,7 @@
 //   MetaNum.readHardy(MetaNum('ee100')).text   // the ordinal β with H_β(10) ≈ x
 //   MetaNum.format(x, { notation: 'hh' })      // H_{ω^3+ω·5+2.219}(10)
 //   MetaNum.format(x, { notation: 'fgh' })     // f_{3}∘f_{1}^5(12.219)
+//   MetaNum.format('1ε10', { notation: 'fgh' }) // f_{ω↑↑10.000}(10), and in "hh" H_{ω↑↑11.000}(10)
 //
 // MetaNum.hardy(y) is H_{ord(y)}(10), where ord(y) reads y's decimal digits hereditarily
 // (1234 → ω³+ω²·2+ω·3+4). readHardy inverts it: it bisects y = 10↑↑t until hardy(y) ≈ x, then reads y as
@@ -125,33 +126,55 @@
   // β with ω for 10 again, as a number
   function valueOf(o) {
     if (o.k === 'n') return num(o.v);
-    if (o.k === 'tower') return new M(10).tetr(num(o.h));
+    if (o.k === 'tower') return towerOf(Number(o.h));
     return o.terms.reduce((sum, t) => sum.add(t.e === null ? t.c : new M(10).pow(valueOf(t.e)).mul(t.c === null ? 1 : t.c)), new M(o.frac || 0));
   }
 
+  // f written c times: f^4, or f∘f∘f∘f below `from` (Infinity: always)
+  const repeated = (f, c, from, join) => (c === null || c === 1 ? f : c >= from ? f + '^' + c : Array(c).fill(f).join(join));
+
   // x >= 10 as text. options: { hierarchy: 'hh' | 'fgh', form: 'ordinal' | 'functions' | 'one', fraction, places,
-  // number(value) for a large argument }. Null below 10 = H_0(10).
+  // number(value) for a large argument, terms, tower, more, powers, height(h) }. Null below 10 = H_0(10).
+  // f_α is H_{ω^α}. So where α is ω↑↑4 or more it is written ω↑↑h with a real h, and H has ω↑↑(h+1), at the same numbers.
   function write(x, options) {
-    const reading = readHardy(x);
+    const reading = readHardy(x, options.terms);
     if (reading === null) return null;
-    const hh = options.hierarchy === 'hh', s = split(reading.beta);
+    const hh = options.hierarchy === 'hh', more = options.more === undefined ? '…' : options.more;
+    const from = options.powers === undefined ? 2 : options.powers, tower = options.tower === undefined ? TOWER : options.tower;
+    if (reading.height >= tower + 1 - 1e-9 || reading.beta.k === 'tower') {
+      const h = reading.height - (hh ? 0 : 1), text = 'ω↑↑' + (options.height ? options.height(options.fraction ? h : Math.floor(h + 1e-9)) : heightText(h));
+      return hh ? 'H_{' + text + '}(10)' : 'f_{' + text + '}(10)';
+    }
+    const s = split(reading.beta);
+    // Behind an ordinal that is cut off, "ω^(ω^ω·5+…)", another one with the same text says nothing more
+    const same = s.terms.findIndex((t, i) => i > 0 && text(t.e) === text(s.terms[i - 1].e));
+    if (same > 0) { s.terms = s.terms.slice(0, same); s.constant = 0; s.trunc = true; }
+    const cut = (t) => (more === '…' ? t : withMore(t, more));
     const c = options.fraction ? s.constant : (s.constant < 10 ? Math.min(9, Math.floor(s.constant + 1e-7)) : Math.floor(s.constant + 1e-7));
     const places = options.fraction ? options.places : 0;
     if (hh && options.form === 'ordinal') {
       const parts = s.terms.map(termText);
       if (c > 0 || !parts.length) parts.push(constantText(c, places));
       if (s.trunc) parts.push('…');
-      return 'H_{' + parts.join('+') + '}(10)';
+      return 'H_{' + cut(parts.join('+')) + '}(10)';
     }
     let terms = s.terms, inner = constantText(10 + c, places);
     if (options.form === 'one' && terms.length > 1) { // the largest function, and what it is applied to as a number
       const rest = terms.slice(1).reduce((sum, t) => sum.add(valueOf({ k: 'sum', terms: [t] })), new M(c));
       inner = options.number(M.hardy(rest));
       terms = terms.slice(0, 1);
-    } else if (s.trunc) inner = '…';
+    } else if (s.trunc) inner = more || '10';
     if (!terms.length) return inner;
-    if (hh) return terms.map((t) => 'H_{' + termText(t) + '}(').join('') + inner + ')'.repeat(terms.length);
-    return terms.map((t) => 'f_{' + (t.tower ? 'log ' + text(t.tower) : text(t.e)) + '}' + (t.c === null || t.c === 1 ? '' : '^' + t.c)).join('∘') + '(' + inner + ')';
+    if (hh) return terms.map((t) => 'H_{' + cut(termText(t)) + '}(').join('') + inner + ')'.repeat(terms.length);
+    return terms.map((t) => repeated('f_{' + cut(text(t.e)) + '}', t.c, from, '∘')).join('∘') + '(' + inner + ')';
+  }
+  // "ω^(ω^ω+…)+…" with other text for what is left out, or without a mark
+  const withMore = (t, more) => (more ? t.replace(/…/g, more) : t.replace(/\+…/g, '').replace(/\((ω(?:\^ω)*|\d+)\)/g, '$1').replace(/…/g, '0'));
+  // The height of a tower as text: 5.917, and fewer decimals where the double has no more
+  function heightText(h) {
+    const places = Math.min(3, Math.max(0, 14 - Math.ceil(Math.log10(h + 1))));
+    const cut = Math.floor(h * Math.pow(10, places) + 1e-4) / Math.pow(10, places);
+    return Number.isInteger(cut) ? String(cut) : cut.toFixed(places);
   }
 
   // The number in text of write(); null for other text. `number` reads the innermost argument.
@@ -179,6 +202,7 @@
   }
   // "ω^(ω·2+1)·3+ω^ω^2+5.5+…" with ω as 10; null for other text
   function ordinal(s) {
+    const number = (t) => { const h = Number(t); return h >= 0 && h <= 1e16 ? towerOf(h) : null; };
     let sum = new M(0), depth = 0, from = 0;
     for (let i = 0; i <= s.length; i++) {
       if (s[i] === '(') depth++; else if (s[i] === ')') depth--;
@@ -187,7 +211,7 @@
       if (part === '…') continue;
       let m, value;
       if (/^\d+(?:\.\d+)?$/.test(part)) value = new M(Number(part));
-      else if ((m = /^ω↑↑([\d.e+]+|\S*\d)$/.exec(part))) value = new M(10).tetr(m[1]);
+      else if ((m = /^ω↑↑([\d.,e+]+)$/.exec(part))) { value = number(m[1].replace(/,/g, '')); if (value === null) return null; }
       else {
         m = /^ω(?:\^(\(.*\)|[^·()]*(?:\(.*\))?))?(?:·(\d+))?$/.exec(part);
         if (!m || m[1] === '') return null;
@@ -204,29 +228,35 @@
   // { t, y, beta, text, exact, at }: y = 10↑↑t is the argument with hardy(y) ≈ x, beta its hereditary base-10
   // reading, exact whether hardy(y) equals x, at = hardy(y). beta and text take 1 to 5 ms, and the last ones are kept;
   // the others are found when asked for, in 5 to 25 ms.
-  let last = null, lastX = null;
-  function readHardy(x) {
+  // `count`: how many terms at most, 6. From β = ω↑↑5 on `text` is one tower with a real height, which `height` always is:
+  // 10↑↑height = y.
+  let last = null, lastX = null, lastCount = 0;
+  function readHardy(x, count) {
     x = num(x);
+    if (!(count >= 1)) count = 6;
     if (x.isNaN() || !x.isFinite() || x.lt(10)) return null;
-    if (last === null || !x.eq(lastX)) { last = find(x); lastX = x; }
+    if (last === null || count !== lastCount || !x.eq(lastX)) { TERMS = Math.min(16, Math.floor(count)); last = find(x); lastX = x; lastCount = count; }
     return last;
   }
   function find(x) {
     if (x.lt(20)) { // H_c(10) = 10 + c
       const y = new M(x.toNumber() - 10), beta = N(y.toNumber());
-      return { t: NaN, y, beta, text: constantText(beta.v, 6), exact: true, at: x };
+      return { t: NaN, y, beta, height: 0, text: constantText(beta.v, 6), exact: true, at: x };
     }
     const beta = terms(x);
     if (beta === null) {
       const found = search(x);
-      return found === null ? null : withText(found, null);
+      if (found === null) return null;
+      found.height = found.y.slog().toNumber();
+      return withText(found, null);
     }
     let full = null;
     const later = (key) => ({ enumerable: true, get: () => (full = full || search(x))[key] });
-    return Object.defineProperties(withText({}, beta), { t: later('t'), y: later('y'), exact: later('exact'), at: later('at') });
+    return Object.defineProperties(withText({ height: beta.height || 0 }, beta), { t: later('t'), y: later('y'), exact: later('exact'), at: later('at') });
   }
   function withText(found, beta) {
     found.beta = beta || hereditary(found.y, 10, TERMS);
+    if (found.height >= TOWER + 1 - 1e-9) { found.text = 'ω↑↑' + heightText(found.height); return found; }
     const parts = split(found.beta), whole = parts.terms.map(termText);
     if (parts.constant > 0 || !whole.length) whole.push(constantText(parts.constant, 6));
     if (parts.trunc) whole.push('…');
@@ -236,7 +266,8 @@
 
   // The first terms of β, from the largest down: each digit of y is tried with zeros behind it, so the digits that
   // are not shown cost nothing. null where this does not apply, and search() does it.
-  const TERMS = 6, core = M.Core || M, TEN = new core(10);
+  let TERMS = 6;
+  const TOWER = 4, core = M.Core || M, TEN = new core(10);
   function terms(x) {
     let v = x.toCore ? x.toCore() : x;
     if (v.layer > 1e15) return null;
@@ -260,7 +291,7 @@
     if (E >= 1e10 - 1) return null;
     if (E >= 1e6) { // only the exponent counts here, with its fraction
       const f = fraction((f) => core._hardyLeading(E + f, 1, TEN.clone()), v, 1e-10);
-      return hereditary(tower(f < 0.999 ? E + f : E, layers + 1), 10, TERMS); // near 1: above all of E, below E + 1
+      return tall(f < 0.999 ? E + f : E, layers + 1); // near 1: above all of E, below E + 1
     }
     const small = E < 16; // y is below 2^53, or the exponent of the level above it is, whose digits show the fraction of this one
     const all = small && layers > 0 && layers < 5, limit = all ? 16 : TERMS;
@@ -279,14 +310,26 @@
       if (rest === 0 && E < 12) f = fraction((f) => { const s = digits + f.toFixed(16).slice(1); return core._hardyDigits(s, Number(s), 0); }, v, Math.max(1e-9, 1e-15 * Math.pow(10, E))); // 6 decimals are shown
     }
     if (layers > 0) {
-      if (small) return hereditary(tower(Number(digits + '0'.repeat(rest)) + f, layers), 10, TERMS);
-      return hereditary(tower(E + Math.log10(Number(digits[0] + '.' + digits.slice(1) + (done ? '' : '5'))), layers + 1), 10, TERMS);
+      if (small) return tall(Number(digits + '0'.repeat(rest)) + f, layers);
+      return tall(E + Math.log10(Number(digits[0] + '.' + digits.slice(1) + (done ? '' : '5'))), layers + 1);
     }
     const list = [];
     for (let k = 0; k < digits.length; k++) if (digits[k] !== '0') list.push({ e: E === k ? null : hereditaryInt(E - k, 10, TERMS), c: Number(digits[k]) });
     const beta = { k: 'sum', terms: list, trunc: small ? !done && rest > 0 : E >= trust };
     if (!beta.trunc && f > 1e-9) beta.frac = f;
     return beta;
+  }
+  // β for y = 10^10^…^w, with the height of the tower that y is
+  function tall(w, layers) {
+    const beta = hereditary(tower(w, layers), 10, TERMS);
+    beta.height = layers + slog(w);
+    return beta;
+  }
+  const slog = (w) => (w <= 1 ? 0 : w <= 10 ? Math.log10(w) : 1 + slog(Math.log10(w)));
+  function towerOf(h) { // 10↑↑h for a real h
+    if (h <= 2) return new M(10).tetr(h);
+    const n = Math.floor(h), f = h - n;
+    return tower(Math.pow(10, Math.pow(10, f)), n - 1);
   }
   const tower = (w, height) => { const y = new core(10); y.array = [w < 1e10 ? [w, height] : [Math.log10(w), height + 1]]; return M.fromCore ? M.fromCore(y) : y; }; // 10^10^…^w
   // The f in [0, 1) with h(f) = v, as short as possible. Within one level only the first entry of h(f) changes, and

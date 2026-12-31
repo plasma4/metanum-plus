@@ -48,9 +48,9 @@ x.toRoundedString();                  // "E^6 21.3202032"          the base Meta
 x.format();                           // "1.329F7"   letter notation, as in base MetaNum
 x.format({ psiVariant: "lazy" });     // "F7.123"
 x.format({ notation: "hypere" });     // "E1#7.123"  (E1#h = 10^^h)
-MetaNum.format(1234567);              // "1.235M"
+MetaNum.format(1234567);              // "1.2346M"
 MetaNum.format(1234567, { notation: "letter" }); // "1,234,567"
-MetaNum.parseNotation("1.235M");      // 1235000
+MetaNum.parseNotation("1.235M");      // 1235000, and "1.235 million" or "1235K" too
 MetaNum.parseNotation("1/E1#100");    // reciprocal of 10^^100; "E1#100⁻¹" and "E1#100^-1" read the same
 MetaNum.parseNotation("FG10");        // F(G10) = 10^^(10^^^10): letters apply in the order written
 MetaNum.fromHyperE("hello").isNaN();  // true (base MetaNum returns a number for most text)
@@ -61,12 +61,13 @@ MetaNum.fromHyperE("hello").isNaN();  // true (base MetaNum returns a number for
 The formatter takes one options object ([written out in full below](#the-defaults-written-out)), either through `createFormatter(config)` or passed straight to `x.format(options)` / `MetaNum.format(x, options)`:
 
 - `notation` (default `"auto"`) picks the style:
-  - `auto` uses suffixes, then scientific, then letters as numbers grow
+  - `auto` uses suffixes from a million on, then scientific, then letters as numbers grow
+  - `words` writes the names out, `1.2346 million` and `1.5000 centillion`, up to `999.99 millinillion` (raise `sciCutoffExp` to go on)
   - `suffix`, `scientific`, `psi`, `hypere`, `beaf`, and `arrow` force one style
   - `letter` uses base MetaNum's letter notation for every value
-  - `hh` and `fgh` write the number in the Hardy or the fast-growing hierarchy: `H_{ω^3+ω·5+2.219}(10)`, `f_{3}∘f_{1}^5(12.219)`. See [Hardy and fast-growing](#hardy-and-fast-growing).
+  - `hh` and `fgh` write the number in the Hardy or the fast-growing hierarchy: `H_{ω^3+ω·5+2.219}(10)`, `f_{3}∘f_{1}^5(12.219)`. `sgh` does it in the slow-growing one: `g_{ε_0}(10)`. See [Hardy, fast-growing and slow-growing](#hardy-fast-growing-and-slow-growing).
   - `full` prints the exact canonical string (`M0:1:98:10000000000` for `F100`)
-- `precision` (default `3`) is the number of decimals shown, and `decimals` sets it by kind of number: `{ plain, suffix, scientific, letters, names, epsilon }`. See [Decimals and commas](#decimals-and-commas).
+- `precision` (default `3`) is the number of decimals shown, and `decimals` sets it by kind of number: `{ plain, suffix, scientific, letters, names, epsilon }`. Each is a number, a list by length or a function: `suffix: [4, 3, 2]` is the default, `1.2346M`, `12.346M` and `123.46M`. See [Decimals and commas](#decimals-and-commas).
 - `significantDigits` (off by default) shows that many digits in all instead: with 4, `1.234K`, `12.35K` and `123.5K`. Digits before the point are never cut.
 - `gradualDecimals` (default `true`) shows fewer decimals as a number gets longer (`1,234.57` and `12,345.7`, `1.568e9,999` and `1.57e10,000`, `2.919F9,999` and `2.92F12,345`). See [Decimals and commas](#decimals-and-commas).
 - `mantissa` (default `true`) switches between `1.235F6` and `F6.091`, for everything or by kind of number: `"scientific"` keeps the mantissa in front of `e` only. See [Mantissa or not](#mantissa-or-not).
@@ -85,9 +86,10 @@ The formatter takes one options object ([written out in full below](#the-default
 - `ascii` (default `false`) writes plain characters only: `10{w^2*6.309}10` for `10{ω^2·6.309}10`, `2.858eps8` for `2.858ε8`. `parse()` reads these whatever the setting.
 - `nesting` (default `2`) is how many levels of a number are written. `2` shows at most two, `H1.000F9` or `10{{5}}10{{3}}4.400`, but never an array in an array. `1` has one letter or brace, `1.291I2`, and `Infinity` every level that is in the number, `GGFF3.763e1,189`. `oneLevel: true` and `oneLevel: false` are short for `1` and `Infinity`. See [How many levels](#how-many-levels).
 - `beafStyle` (default `"array"`) is how `notation: "beaf"` writes levels: `"array"` gives `{10, 4.5, 2, 3}`, `"braces"` gives `10{{{2}}}4.500`.
-- `suffixes` (default `["", "K", "M", "B", "T", "Qa", ...]`) names each power of 1000 (see [Suffixes and reading them back](#suffixes-and-reading-them-back)), and `suffixCutoff` (default `1000`) is where they start; anything below prints plainly.
+- `suffixes` (default `["", "K", "M", "B", "T", "Qa", ...]` up to `Dc`) names each power of 1000 (see [Suffixes and reading them back](#suffixes-and-reading-them-back)). `"standard"` goes on to a centillion (`UDc`, `Vg`, `Ce`), and `"hyper"` too, with one or two characters each (`q`, `Q`, `Ud`, `C`). `suffixCutoff` is where they start, and anything below prints plainly: a million by default, so there is no `K`, and 1000 with a list of your own.
 - `sciCutoffExp` (default `suffixes.length * 3`) is the exponent where suffixes give way to `e` notation.
-- `eChainCutoff` (default `4`) is how many `e`s (`e`, `ee`, `eee`) to write before switching to `F`.
+- `eChainCutoff` (default `4`) is where towers get `F`: with 4 from F5 on, right after `eee9.999e9`.
+- `ordinals` sets how long an ordinal gets in `hh`, `fgh` and `sgh`. See [Hardy, fast-growing and slow-growing](#hardy-fast-growing-and-slow-growing).
 - `psiVariant` (default `"prefixed"`) picks the PsiCubed style: `prefixed` (`3.162F100`), `lazy` (`F100.500`), or run-length `rle` (`G{4}FFe{5}20`).
 - `letter` overrides the letter engine's `FORMAT_OPTIONS` (`useCommas`, `sciThreshold`, ...) for this formatter only.
 
@@ -102,13 +104,14 @@ This config does the same as `createFormatter()` with no options. Copy it and ch
 ```js
 const defaults = MetaNum.createFormatter({
   notation: "auto",          // plain, then suffixes, then e, then letters
-  // notation: "scientific", // 1.235e6 instead of 1.235M
+  // notation: "scientific", // 1.235e6 instead of 1.2346M
 
   // How many digits
   precision: 3,              // decimals of every kind of number, unless `decimals` says otherwise
   decimals: {
     plain: 3,                // 12.346            (whole numbers show none: 12)
-    suffix: 3,               // 1.235M
+    suffix: [4, 3, 2],       // 1.2346M, 12.346M, 123.46M: by the number of digits in front of the point
+    // suffix: 3,            // 1.235M, 12.346M, 123.457M
     scientific: 3,           // 1.568e50
     letters: 3,              // 1.235F6           F to Z, and towers like ee1,234.500
     names: 3,                // 3.950Aa275        Aa and later
@@ -119,13 +122,13 @@ const defaults = MetaNum.createFormatter({
     after: 4,                // 1.568e9,999       all of them up to a 4-digit exponent
     step: 1,                 // 1.57e10,000       then one fewer per digit
     min: 0,                  // 2e1,000,000       down to none
-    plain: true,             // 1,234.57 and 12,345.7 (only seen with a suffixCutoff above 1000)
+    plain: true,             // 1,234.57 and 12,345.7 and 123,457
     epsilon: true,           // 1.23ε12,345 and 1ε1,000,000
     letters: true,           // 2.92F12,345, F12,345.47 and ee12,345.68: letters and towers
   },
   // gradualDecimals: (digits, decimals) => (digits > 6 ? 0 : decimals), // your own rule, by exponent length
   rounding: "round",
-  // rounding: "floor",      // never shows more than there is: 999,999.9 is 999.999K, not 1.000M
+  // rounding: "floor",      // never shows more than there is: 1,999,999 is 1.9999M, not 2.0000M
   // rounding: "ceil",       // never shows less, for prices
 
   // Mantissa or not: 1.235F6 (true) or F6.091 (false)
@@ -140,10 +143,11 @@ const defaults = MetaNum.createFormatter({
   // reciprocal: (x) => "1 / " + x, // 1 / 1.000F100, or any other text around x
 
   // Where each style starts
-  suffixCutoff: 1000,        // plain below this, suffixes from here
+  suffixCutoff: 1e6,         // plain below this, suffixes from here
+  // suffixCutoff: 1000,     // 1.2340K
   suffixes: ["", "K", "M", "B", "T", "Qa", "Qi", "Sx", "Sp", "Oc", "No", "Dc"], // 1000^0, 1000^1, 1000^2, ...
   sciCutoffExp: 36,          // e from 10^36: 3 for each suffix. Change it along with the list, or leave it out
-  eChainCutoff: 4,           // e, ee, eee, and F instead of a fourth e
+  eChainCutoff: 4,           // eee9.999e9 and then 1.000F5
 
   // Past the letters
   layers: "braces",          // 10{{6}}4.472, 10{ω^5·1.096}10
@@ -164,6 +168,7 @@ const defaults = MetaNum.createFormatter({
   beafStyle: "array",        // notation "beaf": {10, 4.5, 2, 3}; or "braces" (10{{{2}}}4.500)
   hierarchyFraction: true,   // notations "hh" and "fgh": H_{ω+2.219}(10); false gives H_{ω+2}(10)
   // hierarchyForm: "one",   // also theirs: the largest function only, f_{2}^4(30.042)
+  // ordinals: { terms: 3 }, // also theirs: how many terms, and more. See "Hardy, fast-growing and slow-growing"
   fullPrecision: false,      // true is notation "full"
 
   // The last word on every text
@@ -175,8 +180,8 @@ const defaults = MetaNum.createFormatter({
 
 | Number | `MetaNum.format(x)` | `x.format()` |
 |---|---|---|
-| 1234567 | `1.235M` | `1,234,567` |
-| 1.5 trillion | `1.500T` | `1.500e12` |
+| 1234567 | `1.2346M` | `1,234,567` |
+| 1.5 trillion | `1.5000T` | `1.500e12` |
 | 1 / F100 | `1/1.000F100` | `E-1.000F99` |
 
 It has no suffixes. If you like that style better, start from this config:
@@ -245,7 +250,7 @@ const shown = MetaNum.createFormatter({
   },
 });
 shown.format(0);       // "none"
-shown.format(1234567); // "1.235M"
+shown.format(1234567); // "1.2346M"
 shown.format("1e500"); // "<b>1.000e500</b>"
 ```
 
@@ -257,7 +262,7 @@ const coins = {
   format: (x) => base.format(x) + " coins",
   parse: (text) => base.parse(text.replace(/ coins$/, "")),
 };
-MetaNum.format(1234567, coins); // "1.235M coins"
+MetaNum.format(1234567, coins); // "1.2346M coins"
 ```
 
 ### Suffixes and reading them back
@@ -268,7 +273,22 @@ MetaNum.format(1234567, coins); // "1.235M coins"
 - **Upper and lower case count only where they have to.** `1.5k` reads as `1.5K`, but with both `"m"` and `"M"` in the list each reads as itself. If neither spelling is exact and more than one fits, the result is NaN.
 - **A space before the suffix is optional** when reading: `1.5 M` is `1.5M`.
 - **`""` in the middle of the list** means that power of 1000 has no name, and it prints as `1.500e3`. To print plain numbers up to the first name instead, raise `suffixCutoff`.
-- **Another formatter's suffixes are unknown.** `MetaNum.parseNotation("1.5 million")` is NaN; use the `parse()` of the formatter that wrote it. A short name can also mean something else there (`m` is a million by default), so save with `toString()` and not with display text.
+- **Another formatter's suffixes are unknown** where they are its own: read a text with the `parse()` of the formatter that wrote it, and save with `toString()` and not with display text. The names everybody knows are read by every formatter, see below.
+
+### What people type
+
+`parse()` and `MetaNum.parseNotation()` also read what no notation writes. (The constructor, `MetaNum("…")`, stays strict.)
+
+| Typed | Read as |
+|---|---|
+| `2.5 million`, `1quadrillion`, `a million`, `one hundred twenty-three million four hundred` | names in full, up to any size: `3 millinillion` is 3e3003 |
+| `1K`, `1q` `1qa` `1Qa` (10^15), `1Q` `1qi` `1Qi` (10^18), `1s` `1Sx` (10^21), `1S` `1Sp` (10^24), `1D` `1Dc`, `1Ud` `1UDc`, `1C` `1Ce` | short names up to a centillion |
+| `G1B`, `F2.5 million`, `1e1K`, `10^^1M` | a named number behind anything |
+| `1.5 × 10^6`, `1.5x10^6`, `10⁶`, `2*3`, `(2^3)` | simple arithmetic: one `*`, powers and brackets |
+| `1_000_000`, `1 000 000`, `1'000'000`, `50%`, `5!`, `−5`, `googol`, `∞` | |
+| `10↑↑5`, `10^{3}5`, `10→5→3`, `(10^^)^3 5` | arrows, Conway's chain of three, and ExpantaNum's text: `(10^^)^3 5` is `10^^10^^10^^5`, and 1 where the last number is missing |
+
+Two lists of short names are in use, and they differ in case only for some: a small `q` or `s` is one name earlier than the capital. `Sp` is a septillion and `No` a nonillion, as in most games, and a small `t` a trillion. (In hyper-number these three are 10^213, 10^270 and 10^93; `suffixes: "hyper"` reads its own.) With a `suffixes` list of your own only the long names are read besides it. All names are short scale: a billion is 10^9. Text that could mean two things, such as `1.234,5`, is NaN.
 
 ### Decimals and commas
 
@@ -276,7 +296,7 @@ MetaNum.format(1234567, coins); // "1.235M coins"
 
 ```js
 const f = MetaNum.createFormatter({ decimals: { plain: 1, suffix: 2, scientific: 3, letters: 3 } });
-f.format(12.345);        // "12.3"         plain: below suffixCutoff
+f.format(12.345);        // "12.3"         plain: below a million
 f.format(1234567);       // "1.23M"        suffix
 f.format("1.5678e50");   // "1.568e50"     scientific: the number before e
 f.format("F5.5");        // "3.162F5"      letters, towers, arrows and arrays
@@ -284,7 +304,18 @@ f.format("F5.5");        // "3.162F5"      letters, towers, arrows and arrays
 
 `names` (`Aa` and later, and ordinal levels) and `epsilon` (`ε`) follow `letters` unless you set them.
 
-`gradualDecimals` decides how many of the `scientific` decimals stay as the exponent gets longer. The default drops one per digit past the fourth, which keeps the text at most 11 characters long up to `e9,999,999`:
+Each kind also takes a list, by length: the first entry for one digit, the second for two, and the last one goes on. A function of the number of digits does the same. For `plain` and `suffix` it is the digits before the point that count, for the others those of the exponent or count.
+
+| `decimals.suffix` | 1,234,560 | 12,345,600 | 123,456,000 |
+|---|---|---|---|
+| `[4, 3, 2]` (default) | `1.2346M` | `12.346M` | `123.46M` |
+| `3`, or `precision: 3` | `1.235M` | `12.346M` | `123.456M` |
+| `[3, 3, 2]` | `1.235M` | `12.346M` | `123.46M` |
+| `(digits) => 4 - digits` | `1.235M` | `12.35M` | `123.5M` |
+
+`decimals: { scientific: [4, 3, 2] }` is `1.2346e5`, `1.235e50` and `1.23e500`. A list takes the place of `gradualDecimals` for its kind.
+
+`gradualDecimals` decides how many of the `scientific` decimals stay as the exponent gets longer. The default (without a list in `decimals`) drops one per digit past the fourth, which keeps the text at most 11 characters long up to `e9,999,999`:
 
 | `gradualDecimals` | e999 | e1,000 | e10,000 | e100,000 | e1,000,000 |
 |---|---|---|---|---|---|
@@ -296,6 +327,7 @@ f.format("F5.5");        // "3.162F5"      letters, towers, arrows and arrays
 
 Three more kinds of number follow the rule, and `letters: false`, `plain: false` or `epsilon: false` leaves one out:
 
+- **Counts turn to `e` at 10^9**, in every notation: `1F999,999,999`, then `F1.000e9`, and the same for `G`, `Aa`, `10{{2}}` and `10{3}`.
 - **Letters and towers**, by the length of what follows: `2.919F9,999`, `2.92F12,345`, `3F277,332,010`. Without a mantissa it is the argument that gets shorter: `F12,345.47`, `E1#12,345.47`, `ee12,345.68`.
 - **Plain numbers from 1,000 on** start one digit earlier, which keeps them at six digits: `999.500`, `1,234.57`, `12,345.7`, `123,457`. Whole numbers show no decimals (`1,000`).
 - **The number before ε**, by the length of the count after it: `1.234ε9,999`, `1.23ε12,345`, `1ε1,000,000`.
@@ -313,7 +345,7 @@ For any other rule, pass a function of the number of digits (of the exponent or 
 | `{ letters: false }` | `1.500e50` | `F6.091` | `3.950Aa275` | `3.000ε12` |
 | `false` | `e50.176` | `F6.091` | `Aa275.423` | `ε12.477` |
 
-An object sets each kind (`scientific`, `letters` for F to Z, `names` for `Aa` and later, `epsilon`), and what you leave out keeps its mantissa. A function decides by letter: `mantissa: (letter) => letter === "e" || letter === "F"`. Numbers with a suffix (`1.235M`), towers (`ee12.500`) and counts from 10^9 (`F2.000B`) stay as they are. For letters ending in "a" the mantissa runs from 2 to 10 in powers of 5, so `Aa275.423` is also the easier one to read. Keep at least one decimal for names if you turn their mantissa off: without either, only whole numbers are left.
+An object sets each kind (`scientific`, `letters` for F to Z, `names` for `Aa` and later, `epsilon`), and what you leave out keeps its mantissa. A function decides by letter: `mantissa: (letter) => letter === "e" || letter === "F"`. Numbers with a suffix (`1.2346M`), towers (`ee12.500`) and counts from 10^9 (`F2.000e9`) stay as they are. For letters ending in "a" the mantissa runs from 2 to 10 in powers of 5, so `Aa275.423` is also the easier one to read. Keep at least one decimal for names if you turn their mantissa off: without either, only whole numbers are left.
 
 [examples/formatter.js](examples/formatter.js) has four complete setups: a game, every kind tuned on its own, numbers up to MetaNum's limit, and rules of your own.
 
@@ -324,7 +356,7 @@ An object sets each kind (`scientific`, `letters` for F to Z, `names` for `Aa` a
 ```js
 const have = MetaNum.createFormatter({ precision: 2, rounding: "floor" });
 const cost = MetaNum.createFormatter({ precision: 2, rounding: "ceil" });
-have.format(999999);  // "999.99K", never "1.00M" before it is a million
+have.format(1999999); // "1.99M", never "2.00M" before it is two million
 cost.format(1000001); // "1.01M"
 ```
 
@@ -332,9 +364,9 @@ With this pair, something that looks affordable is. The other way round it can l
 
 `x.format()` without options keeps base MetaNum's way: the nearest value, but numbers shown without decimals are cut (`123,456` for 123456.9). Base MetaNum writes a capital E, drops all decimals at once (`1,234` from 1000 on and `1E1,000`), and shows six in front of ε. To get that back, set these in the letter engine's `FORMAT_OPTIONS`: `exponentLetter: "E"`, `gradualDecimals: false`, `sciDecimalThreshold: 3`, `epsilonDecimalPlaces: 6`.
 
-### Hardy and fast-growing
+### Hardy, fast-growing and slow-growing
 
-`notation: "hh"` and `"fgh"` say where a number stands in these hierarchies. 10^^5 (`F5`) is:
+`notation: "hh"`, `"fgh"` and `"sgh"` say where a number stands in these hierarchies. 10^^5 (`F5`) is:
 
 | `notation` | `hierarchyForm` | |
 |---|---|---|
@@ -348,7 +380,30 @@ These all say the same, by two rules: H of a sum is one function after the other
 
 An ordinal is always whole, so the fraction in `5.021` is not part of the usual definition. It is added to the 10 like the rest of the constant, `H_ω(15.021)`, and shows how far the number is on its way to `H_{…+6}`. With `hierarchyFraction: false` you get the largest whole ordinal that is not above the number.
 
-Numbers below 10 stay plain, and so do 10 to 20 in `"fgh"`. Long ordinals end in `…`. `parseNotation()` reads all of it back, and typed ones like `f_{1}(f_{2}(12))`. A text takes 1 to 5 ms, about a hundred times as long as other notations, so this is for a detail view and not for every number on a page. `MetaNum.readHardy(x)` gives the ordinal in parts.
+**Very tall ordinals are one tower with a real height.** `1.000ε10` is `f_{ω↑↑10}(10)`, and `H_{ω↑↑11}(10)`: since `f_α` is `H_{ω^α}`, H always has one ω more. `ω↑↑9.896` is ω^ω^…^(a number between 1 and 10), read with 10 for ω like `10^^9.896`. This starts at `f_{ω↑↑4}`.
+
+**Slow-growing** is the other direction: `g_α(10)` is roughly α with every ω read as 10, so it takes huge ordinals. `hierarchyForm` picks how they are written, here for F10, 10^^316 and `10{{8}}6.570`:
+
+| `hierarchyForm` | F10 | F316 | `10{{8}}6.570` |
+|---|---|---|---|
+| `"ordinal"` (default): ω, ε, ζ, η, Γ and φ | `g_{ε_0}(10)` | `g_{ε_(ω·3 + 4)}(10)` | `g_{φ(1, 6, φ(1, 6, …))}(10)` |
+| `"psi"`: Buchholz's ψ | `g_{ψ(Ω)}(10)` | `g_{ψ(Ω·(ω·3 + 4))}(10)` | `g_{ψ(Ω^(Ω + 6)·(…))}(10)` |
+| `"one"`: one ψ with a fraction | `g_{ψ(Ω)}(10)` | `g_{ψ(Ω^1.043)}(10)` | `g_{ψ(Ω^(Ω + 6.73))}(10)` |
+
+From the large Veblen ordinal on (score 90) `"ordinal"` can be written but not read back. `MetaNum.sgh` has the engine itself, for any base: `MetaNum.sgh.g("z_0", 10).value`, `MetaNum.sgh.read(x, 3).text`. See [docs/sgh.md](docs/sgh.md).
+
+`ordinals` tunes the length of all three:
+
+| `ordinals: { … }` | For | Default | |
+|---|---|---|---|
+| `terms` | all | 6 (`sgh`: all of them, `"one"`: 3) | terms of a sum: `ω^9·4+ω^8·8+…` with 2. At most 16 for `hh` and `fgh` |
+| `more` | all | `true` | the mark for what is left out. `false` leaves it out, and any text without digits replaces it (`parse()` knows `…` and `...`) |
+| `decimals` | all | `decimals.plain`, or `precision` | of the fraction: `f_{2}^4∘f_{1}(15.0211)` with 4, `ψ(Ω^1.0436)` |
+| `powers` | `fgh`, `sgh` | `true` | `f_{2}^4` for `f_{2}∘f_{2}∘f_{2}∘f_{2}`, and `ψ^6(3.162)` for six ψ's in each other. `false` writes them out, and a number is how many it takes (2 for f, 4 for ψ) |
+| `tower` | `hh`, `fgh` | 4 | from which height `f_{ω↑↑h}` is used. `false` never |
+| `depth` | `sgh` | no limit | brackets inside each other: `{ terms: 2, depth: 4 }` keeps a ψ text under about 200 characters |
+
+Numbers below 10 stay plain (below 1 in `"sgh"`), and so do 10 to 20 in `"fgh"`. Long ordinals end in `…`. `parseNotation()` reads all of it back, and typed ones like `f_{1}(f_{2}(12))`. A text takes 1 to 5 ms, about a hundred times as long as other notations, so this is for a detail view and not for every number on a page. `MetaNum.readHardy(x)` gives the ordinal in parts.
 
 ### Above the letters
 
@@ -374,7 +429,7 @@ Good to know:
 
 - A larger number never gets a text that reads smaller.
 - The number behind the braces can pass 10: `10{{1}}1,000` is `10{ω+1}1000`.
-- The price is detail. Two numbers at nearly the same level can have the same text, as `1.235M` can stand for 1,234,567 and 1,234,568. Use `toString()` to save a number.
+- The price is detail. Two numbers at nearly the same level can have the same text, as `1.2346M` can stand for 1,234,567 and 1,234,568. Use `toString()` to save a number.
 - `MetaNum("10{{6}}4.472")` and `parseNotation()` read all of this, and every form below. Base MetaNum reads the names, symbols and ε.
 - To get the old texts back everywhere, pass `layers: "symbols"`. For `x.format()` without options, set `layerStyle: "symbols"` in `FORMAT_OPTIONS` of `format-metanum.js`.
 
@@ -517,10 +572,12 @@ In Node, `require("metanum-plus/compat")` returns the same class. Loading it cha
 - `format-metanum.js`: The base MetaNum letter-notation engine (`x.format()`), also used for values above tetration.
 - `metanum-compat.js`: break_eternity.js compatibility layer ([docs/break-eternity-compat.md](docs/break-eternity-compat.md)).
 - `metanum-hardy.js`: where a number stands in the Hardy hierarchy at 10: `readHardy()` and the notations `hh` and `fgh`.
+- `metanum-sgh.js`, `sgh/`: the slow-growing hierarchy: `MetaNum.sgh` and the notation `sgh`.
+- `metanum-words.js`: names of the powers of 1000 (`million`, `Qa`, `1.5 centillion`), written and read.
 - `metanum-ordinals.js`: FGH, Hardy, and SGH formatting/parsing (ASCII, Unicode, LaTeX) plus Ordinal Markup `maximize`.
 - `metanum-notation.js`: Notation builder prototype: one config gives `format`, `parse` and `check()` ([docs/notation-builder.md](docs/notation-builder.md)). Not loaded by `index.js` or the build yet.
 - `tools/notation-viewer/`: A browser workbench that shows one value in every notation, with a calculator, the stored array, hierarchy readings, and an SGH engine (`node tools/notation-viewer/build.mjs`, then open `tools/notation-viewer/dist/notation-viewer.html`).
-- `tools/merge-candidates/`: Features ported from older branches, waiting to move into the library: an SGH engine up to the large Veblen ordinal, a Hardy reading, and a reader for `format()`'s letter strings ([tools/merge-candidates/README.md](tools/merge-candidates/README.md)).
+- `tools/merge-candidates/`: Features ported from older branches, waiting to move into the library: a reader for `format()`'s letter strings. The tests of the SGH engine are there too ([tools/merge-candidates/README.md](tools/merge-candidates/README.md)).
 - `bench-matrix.js`: Performance, memory, and accuracy test matrix generator.
 - `bench-browser.html`: Simple browser benchmark page for Chrome, Firefox, and Safari.
 - `scripts/bench-libs.js`: The speed comparison in [Speed](#speed) (MetaNum+, MetaNum, break_eternity.js, OmegaNum).
