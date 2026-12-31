@@ -64,7 +64,7 @@ check("band scorer: joins, inverse, order, input outside the bands", () => {
   for (const ramp of [3, 0, 9]) {
     const bands = createBandScorer({ ramp });
     assert.strictEqual(bands.maxScore, 110);
-    [[1, 0], [1e10, 10], ["F10", 20], ["F10000000000", 30], ["N10", 40], [parse("10{ω·2}10"), 70], [parse("10{ω^2}10"), 80], [parse("10{ω^ω}10"), 90]].forEach(([x, want]) =>
+    [[1, 0], [1e10, 10], ["F10", 20], ["F10000000000", 30], ["N10", 40], [parse("10{ω×2}10"), 70], [parse("10{ω^2}10"), 80], [parse("10{ω^ω}10"), 90]].forEach(([x, want]) =>
       assert.ok(Math.abs(bands.score(x) - want) < 1e-9, `${x} scores ${bands.score(x)}, not ${want}`));
     let prev = null;
     for (let i = 0; i <= 1100; i++) {
@@ -99,10 +99,10 @@ check("band scorer: just past a whole height of the ordinal tower", () => {
   }
 });
 
-check("band scorer: ω·c with c past 10 stays just past ω^2", () => {
+check("band scorer: ω×c with c past 10 stays just past ω^2", () => {
   const bands = createBandScorer(), at = (text) => bands.score(TierNum.parseNotation ? TierNum.parseNotation(text) : TierNum(text));
-  let prev = at("10{ω·9+9}10");
-  for (const text of ["10{ω^2}10", "10{ω·10+1}10", "10{ω·18}10", "10{ω·500}10", "10{ω·1000000}10", "10{ω^2+1}3", "10{ω^2·2}10", "10{ω^2·300}10", "10{ω^3+1}3"]) {
+  let prev = at("10{ω×9+9}10");
+  for (const text of ["10{ω^2}10", "10{ω×10+1}10", "10{ω×18}10", "10{ω×500}10", "10{ω×1000000}10", "10{ω^2+1}3", "10{ω^2×2}10", "10{ω^2×300}10", "10{ω^3+1}3"]) {
     const s = at(text);
     assert.ok(s > prev, `${text} scores ${s}, not above ${prev}`);
     prev = s;

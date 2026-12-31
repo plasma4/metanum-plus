@@ -11596,12 +11596,12 @@ var require_metanum_plus = __commonJS({
             this.sign = 0;
             this.eLayer = 0;
             this.mag = 0;
-            this.inner = null;
+            this.inner = void 0;
             return;
           }
           if (typeof input === "number" && input2 === void 0) {
             this.tier = 0;
-            this.inner = null;
+            this.inner = void 0;
             if (input === 0) {
               this.sign = 0;
               this.eLayer = 0;
@@ -11636,7 +11636,7 @@ var require_metanum_plus = __commonJS({
           this.sign = res.sign;
           this.eLayer = res.eLayer;
           this.mag = res.mag;
-          this.inner = res.inner ? res.inner.clone() : null;
+          this.inner = res.inner ? res.inner.clone() : void 0;
         }
         static from(x) {
           return coerce(x);
@@ -12497,9 +12497,10 @@ var require_metanum_plus = __commonJS({
             if (!isFinite(this.mag)) return this.sign < 0 ? -Infinity : Infinity;
             if (this.eLayer === 0) return this.sign < 0 ? -this.mag : this.mag;
             if (this.eLayer === 1) {
-              if (this.mag > 308.2547155599167) return this.sign < 0 ? -Infinity : Infinity;
+              if (this.mag > 308.25471555991675) return this.sign < 0 ? -Infinity : Infinity;
               if (this.mag < -324) return 0;
-              return this.sign * Math.pow(10, this.mag);
+              var n = Math.pow(10, this.mag);
+              return this.sign * (n === Infinity ? Number.MAX_VALUE : n);
             }
             return this.sign < 0 ? -Infinity : Infinity;
           }
@@ -14235,12 +14236,12 @@ var require_metanum_format = __commonJS({
         return Letter;
       }
       __name(letterEngine, "letterEngine");
-      var ASCII = { "\u03C6": "phi", "\u03C8": "psi", "\u03A9": "W", "\u03B6": "z", "\u03B7": "eta", "\u0393": "G", "\u03C9": "w", "\xB7": "*", "\u03B5": "eps", "\u207B\xB9": "^-1", "\u2218": " o ", "\u2026": "...", "\u2191": "^" };
+      var ASCII = { "\u03C6": "phi", "\u03C8": "psi", "\u03A9": "W", "\u03B6": "z", "\u03B7": "eta", "\u0393": "G", "\u03C9": "w", "\xB7": "*", "\xD7": "*", "\u03B5": "eps", "\u207B\xB9": "^-1", "\u2218": " o ", "\u2026": "...", "\u2191": "^" };
       function toAscii(text) {
-        if (text.indexOf("g_{") >= 0) return text.replace(/⁻¹|…|[φψΩζηΓω·ε]/g, function(sign) {
+        if (text.indexOf("g_{") >= 0) return text.replace(/⁻¹|…|[φψΩζηΓω·×ε]/g, function(sign) {
           return sign === "\u03B5" ? "e" : ASCII[sign];
         });
-        return text.replace(/⁻¹|[ω·ε∘…↑]/g, function(sign) {
+        return text.replace(/⁻¹|[ω·×ε∘…↑]/g, function(sign) {
           return ASCII[sign];
         });
       }
@@ -14387,6 +14388,8 @@ var require_metanum_format = __commonJS({
         if (nesting !== 1 && nesting !== 2 && nesting !== Infinity) throw new Error("[MetaNumFormat] nesting must be 1, 2 or Infinity, not " + nesting);
         var oneLevel = nesting <= 2, twoLevels = nesting === 2;
         var exponentLetter = choice(cfg, "exponentLetter", ["e", "E"], "e");
+        var times = cfg.times === void 0 ? "\xD7" : cfg.times;
+        if (typeof times !== "string" || !/^[^\w.,+\-^(){}\[\]ωΩ…@/]+$|^ ?x ?$/.test(times) || !times.trim()) throw new Error('[MetaNumFormat] times must be a sign like "\xD7", "\xB7" or "*", not ' + JSON.stringify(times));
         var inverse = inverseRule(cfg.reciprocal), inverseAround = inverse.around;
         var hierarchy = null, hierarchyNumber = null;
         if (notation === "hh" || notation === "fgh" || notation === "prss" || notation === "sgh") {
@@ -15016,7 +15019,7 @@ var require_metanum_format = __commonJS({
             var levels = levelsOf(core, 2);
             if (levels === null) return letterFormat(core);
             var name = /* @__PURE__ */ __name(function(c2) {
-              return "10{" + (c2.length === 1 ? c2[0] : "\u03C9" + (c2[1] > 1 ? "\xB7" + c2[1] : "") + (c2[0] ? "+" + c2[0] : "")) + "}";
+              return "10{" + (c2.length === 1 ? c2[0] : "\u03C9" + (c2[1] > 1 ? times + c2[1] : "") + (c2[0] ? "+" + c2[0] : "")) + "}";
             }, "name");
             return levels.front.map(name).join("") + (levels.level ? name(levels.level) + grouped(levelArgument(core, levels.front, levels.level, levels.x)) : countInside(levels.inner));
           }
@@ -15036,7 +15039,7 @@ var require_metanum_format = __commonJS({
             towers++;
           }
           if (towers > 3) return tailText("\u03B5", towers, "");
-          return "10{" + ["", "\u03C9^(", "\u03C9^\u03C9^("][towers - 1] + (power === 1 ? "\u03C9" : "\u03C9^" + power) + "\xB7" + c + (towers > 1 ? ")" : "") + "}10";
+          return "10{" + ["", "\u03C9^(", "\u03C9^\u03C9^("][towers - 1] + (power === 1 ? "\u03C9" : "\u03C9^" + power) + times + c + (towers > 1 ? ")" : "") + "}10";
         }
         __name(ordinalFormat, "ordinalFormat");
         function braceLevel(core, digits, letterDigits) {
@@ -15213,6 +15216,7 @@ var require_metanum_format = __commonJS({
         function formatPositive(m) {
           if (hierarchy) {
             var small = m.tier !== 0 && m.inner.sign === 2, reading = (notation === "sgh" ? MetaNum2._slowGrowing : MetaNum2._hierarchy).write(small ? m.rec() : m, hierarchy);
+            if (reading !== null) reading = reading.replace(/·/g, times);
             if (reading !== null) return small ? inverse(reading) : reading;
           }
           if (m.tier === 0) {
@@ -15394,6 +15398,10 @@ var require_metanum_format = __commonJS({
           if (typeof str !== "string") return MetaNum2.from(str);
           var text = str.trim().replace(/^[−–]/, "-"), auto = !checking && !(parseOpts && parseOpts.mode && parseOpts.mode !== "auto");
           if (auto && text.indexOf("\u2191") >= 0 && !/[HfgωψΩ]/.test(text)) text = text.replace(/↑/g, "^");
+          if (/[ωΩψφ{]|w[*×^+}]/.test(text)) {
+            if (times !== "\xB7" && times !== "\xD7") text = text.split(times).join("\xB7");
+            text = text.replace(/ ?× ?/g, "\xB7");
+          }
           if (auto && /^[-+]?\d[\d.,]*$/.test(text) && /,/.test(text) && !/^[-+]?\d{1,3}(?:,\d{3})*(?:\.\d+)?$/.test(text) && !/^[-+]?\d+(?:\.\d+)?$/.test(text.replace(/,(?=\d{3}(?!\d))/g, ""))) return MetaNum2.NaN;
           var value = parseText(text, parseOpts);
           if (!auto || !value.isNaN() || text === "NaN" || !text) return value;

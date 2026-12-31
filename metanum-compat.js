@@ -62,6 +62,8 @@
   if (!MetaNum.breakEternityCompat) install(MetaNum);
 
   function install(D) {
+    // Incremental Mass Rewritten and others ask for x.constructor.name === "Decimal"
+    Object.defineProperty(D, "name", { value: "Decimal", configurable: true });
     var P = D.prototype;
     var MAX_ES_IN_A_ROW = 5;
     var nativeToString = P.toString;
@@ -91,6 +93,14 @@
     }
 
     // ── Fields ──────────────────────────────────────────────────────────────
+    // x.max(NaN) is x, and NaN.max(x) is NaN. clamp() stays NaN for a NaN bound, as in MetaNum+
+    var nativeClamp = P.clamp;
+    define(P, "clamp", { writable: true, value: function (lo, hi) { return d(lo).isNaN() || d(hi).isNaN() ? new D(NaN) : nativeClamp.call(this, lo, hi); } });
+    ["max", "min", "clampMax", "clampMin"].forEach(function (name) {
+      var native = P[name];
+      define(P, name, { writable: true, value: function (other) { other = d(other); return other.isNaN() ? this : native.call(this, other); } });
+    });
+
     define(P, "layer", {
       get: function () { return this.eLayer; },
       set: function (v) { this.eLayer = v; }
@@ -227,7 +237,7 @@
     }
     P.fromComponents = function (s, l, m) { return assign(this, D.fromComponents(s, l, m)); };
     P.fromComponents_noNormalize = function (s, l, m) {
-      this.tier = 0; this.inner = null; this.sign = s; this.eLayer = l; this.mag = m;
+      this.tier = 0; this.inner = undefined; this.sign = s; this.eLayer = l; this.mag = m;
       return this;
     };
     P.fromMantissaExponent = function (m, e) { return assign(this, D.fromMantissaExponent(m, e)); };

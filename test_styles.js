@@ -56,11 +56,11 @@ for (const bad of [{ decimals: { sufix: 2 } }, { mantissa: "leters" }, { mantiss
 const many = ["1.5e50", "1.5e-50", "ee1234.5", "1.2345F6", "3.95Aa275", "2.024Ab6", "!1.769K7", "3ε12"];
 const each = (options) => many.map((v) => text(v, options)).join(" ");
 const symbols = { layers: "symbols" };
-is("mantissa everywhere", each({}), "1.500e50 1.500e-50 ee1,234.500 1.235F6 3.950Aa275 2.024Ab6 10{ω^6·6.309}10 3.000ε12");
-is("mantissa for e", each({ mantissa: "scientific" }), "1.500e50 1.500e-50 ee1,234.500 F6.091 Aa275.423 Ab6.306 10{ω^6·6.309}10 ε12.477");
-is("no mantissa", each({ mantissa: false }), "e50.176 e-49.824 ee1,234.500 F6.091 Aa275.423 Ab6.306 10{ω^6·6.309}10 ε12.477");
-is("mantissa: names off", each({ mantissa: { names: false } }), "1.500e50 1.500e-50 ee1,234.500 1.235F6 Aa275.423 Ab6.306 10{ω^6·6.309}10 3.000ε12");
-is("mantissa: function", each({ mantissa: (letter) => letter !== "Ab" }), "1.500e50 1.500e-50 ee1,234.500 1.235F6 3.950Aa275 Ab6.306 10{ω^6·6.309}10 3.000ε12");
+is("mantissa everywhere", each({}), "1.500e50 1.500e-50 ee1,234.500 1.235F6 3.950Aa275 2.024Ab6 10{ω^6×6.309}10 3.000ε12");
+is("mantissa for e", each({ mantissa: "scientific" }), "1.500e50 1.500e-50 ee1,234.500 F6.091 Aa275.423 Ab6.306 10{ω^6×6.309}10 ε12.477");
+is("no mantissa", each({ mantissa: false }), "e50.176 e-49.824 ee1,234.500 F6.091 Aa275.423 Ab6.306 10{ω^6×6.309}10 ε12.477");
+is("mantissa: names off", each({ mantissa: { names: false } }), "1.500e50 1.500e-50 ee1,234.500 1.235F6 Aa275.423 Ab6.306 10{ω^6×6.309}10 3.000ε12");
+is("mantissa: function", each({ mantissa: (letter) => letter !== "Ab" }), "1.500e50 1.500e-50 ee1,234.500 1.235F6 3.950Aa275 Ab6.306 10{ω^6×6.309}10 3.000ε12");
 const omega = { layers: "omega" };
 is("omega: mantissa everywhere", each(omega), "1.500e50 1.500e-50 ee1,234.500 1.235F6 3.950Aa275 2.024Ab6 6.309ω6 3.000ε12");
 is("omega: mantissa for e", each({ ...omega, mantissa: "scientific" }), "1.500e50 1.500e-50 ee1,234.500 F6.091 Aa275.423 Ab6.306 ω6.800 ε12.477");
@@ -146,7 +146,7 @@ for (const base of [{}, { notation: "letter", letter: { smallNotationUseE: false
   }
 }
 const inverse = (reciprocal, more) => tiny.map((v) => text(v, Object.assign({ reciprocal }, more))).join(" ");
-is("power", inverse("power"), "1.500e-5 -1.500e-5 ee1.235e10⁻¹ 1.000F100⁻¹ -1.000F100⁻¹ 1.000Ab6⁻¹ 10{ω^6·6.309}10⁻¹");
+is("power", inverse("power"), "1.500e-5 -1.500e-5 ee1.235e10⁻¹ 1.000F100⁻¹ -1.000F100⁻¹ 1.000Ab6⁻¹ 10{ω^6×6.309}10⁻¹");
 is("power, symbols", inverse("power", symbols), "1.500e-5 -1.500e-5 ee1.235e10⁻¹ 1.000F100⁻¹ -1.000F100⁻¹ 1.000Ab6⁻¹ !1.769K7⁻¹");
 is("letters with a slash", inverse("slash", { notation: "letter", letter: { smallNotationUseE: false } }).slice(0, 23), "1/66,666.7 -1/66,666.7 ");
 for (const reciprocal of ["auto", (x) => x, () => "tiny", (x) => x + x]) {
@@ -229,6 +229,18 @@ for (let i = 0; i < 300; i++) { // 10{level}10 with up to nine digits in the lev
   is("one row " + level + ": " + v.format(), Math.abs(bands.score(M(v.format())) - bands.score(v)) < 0.02, true);
 }
 
+// The sign between ω and its coefficient
+{
+  const v = M("10{ω^9×8.695}10"), signs = ["×", "·", "*", " × ", "x", "⋅"];
+  is("times", [undefined, ...signs].map((times) => text(v, { times })).join(" | "), "10{ω^9×8.695}10 | 10{ω^9×8.695}10 | 10{ω^9·8.695}10 | 10{ω^9*8.695}10 | 10{ω^9 × 8.695}10 | 10{ω^9x8.695}10 | 10{ω^9⋅8.695}10");
+  is("times in the hierarchies", ["hh", "fgh", "sgh"].map((notation) => text("ee1e13", { notation, times: "·" })).join(" ").includes("×"), false);
+  for (const times of signs) for (const more of [{}, { layers: "ordinal" }, { notation: "hh" }, { notation: "fgh" }, { notation: "sgh" }]) {
+    const f = M.createFormatter({ ...more, times }), g = M.createFormatter(more);
+    for (let score = 11; score < 88; score += 3.1) { const x = bands.fromScore(score); is(JSON.stringify(more) + times + " at " + score.toFixed(1) + " reads back: " + f.format(x), f.parse(f.format(x)).eq(g.parse(g.format(x))), true); }
+  }
+  for (const times of ["", " ", "3", "+", "ω", ".", 5]) { let threw = false; try { M.createFormatter({ times }); } catch (e) { threw = true; } is("times: " + times + " is an error", threw, true); }
+}
+
 // Spaces around a number
 for (const [t, want] of [["    123 ", 123], ["\t123\n", 123], ["\u00a0123\u00a0", 123], [" -5 ", -5], [" 1,234 ", 1234]]) {
   is("spaces: " + JSON.stringify(t), [M(t), M.fromString(t), M.parseNotation(t), new M.Core(t)].every((v) => v.toNumber() === want), true);
@@ -251,15 +263,15 @@ for (const options of [{ precision: 0 }, { significantDigits: 1 }, { precision: 
 
 // 3. Levels from ω up
 const ordinal = { layers: "ordinal" }, beaf = { notation: "beaf" }, braces = { notation: "beaf", beafStyle: "braces" };
-[["Aa25", "10{ω}25", "{10, 10, 25}", "10{25}10"], ["Ab3", "10{ω+1}3", "{10, 3, 1, 2}", "10{{1}}3"], ["Bc4", "10{ω·2+2}4", "{10, 4, 2, 3}", "10{{{2}}}4"],
-  ["Ba4", "10{ω+4}10", "{10, 10, 4, 2}", "10{{4}}10"], ["Aaa3", "10{ω·2+10}10", "{10, 10, 10, 3}", "10{{{10}}}10"],
-  ["Aac10", "10{ω^2·1.020}10", "{10, 10, 2, 1, 2}", "{10, 10, 2, 1, 2}"]].forEach(function (p) {
+[["Aa25", "10{ω}25", "{10, 10, 25}", "10{25}10"], ["Ab3", "10{ω+1}3", "{10, 3, 1, 2}", "10{{1}}3"], ["Bc4", "10{ω×2+2}4", "{10, 4, 2, 3}", "10{{{2}}}4"],
+  ["Ba4", "10{ω+4}10", "{10, 10, 4, 2}", "10{{4}}10"], ["Aaa3", "10{ω×2+10}10", "{10, 10, 10, 3}", "10{{{10}}}10"],
+  ["Aac10", "10{ω^2×1.020}10", "{10, 10, 2, 1, 2}", "{10, 10, 2, 1, 2}"]].forEach(function (p) {
   is("ordinal " + p[0], text(p[0], ordinal), p[1]); is("array " + p[0], text(p[0], beaf), p[2]); is("braces " + p[0], text(p[0], braces), p[3]);
 });
 is("reciprocal", text(M("Ab3").rec(), ordinal), "1/10{ω+1}3");
 is("negative", text(M("Ab3").neg(), beaf), "-{10, 3, 1, 2}");
 [["10{{1}}4", [10, 4, 1, 2]], ["10{{2}}3", [10, 3, 2, 2]], ["10{{{1}}}3", [10, 3, 1, 3]], ["{10,3,1,1,2}", [10, 3, 1, 1, 2]], ["10{3}4", [10, 4, 3]],
-  ["10{ω+1}4", [10, 4, 1, 2]], ["10{ω^2+ω·3+2}5", [10, 5, 2, 4, 2]], ["{3,3,2}", [3, 3, 2]], ["{10,10,{10,10,3}}", [10, 10, M.TEN.arrow(3)(10)]]].forEach(function (p) {
+  ["10{ω+1}4", [10, 4, 1, 2]], ["10{ω^2+ω×3+2}5", [10, 5, 2, 4, 2]], ["{3,3,2}", [3, 3, 2]], ["{10,10,{10,10,3}}", [10, 10, M.TEN.arrow(3)(10)]]].forEach(function (p) {
   is("reads " + p[0], M.parseNotation(p[0]).eq(M.BEAF.apply(M, p[1])), true);
 });
 ["10{{1}4", "{10,,3}", "{10,3", "10{{x}}3", "10{ω+}3", "{10,10(1)2}"].forEach((t) => is(t + " is NaN", M.parseNotation(t).isNaN(), true));
@@ -283,10 +295,10 @@ for (const options of [ordinal, beaf, braces, { notation: "arrow", layers: "ordi
 {
   const def = M.createFormatter(), precise = { ...braces, oneLevel: false };
   for (const [value, want] of [["10{{1}}10", "10{{1}}10"], ["10{{6}}4.472", "10{{6}}4.472"], ["10{{2}}64", "10{{2}}64"], ["10{{{8}}}10", "10{{{8}}}10"], ["{10,10,10,6}", "{10, 10, 10, 6}"],
-    ["10{ω^2}10", "10{ω^2·1.000}10"], ["7.204ω2", "10{ω^2·7.204}10"], ["10{ω^ω}10", "1.000ε2"], ["Aa79", "2.000Aa79"], ["Ab1000", "10{{1}}1,000"], ["Ab20", "10{{1}}20"], ["9.99Ab9", "9.990Ab9"], ["Ab6", "1.000Ab6"]])
+    ["10{ω^2}10", "10{ω^2×1.000}10"], ["7.204ω2", "10{ω^2×7.204}10"], ["10{ω^ω}10", "1.000ε2"], ["Aa79", "2.000Aa79"], ["Ab1000", "10{{1}}1,000"], ["Ab20", "10{{1}}20"], ["9.99Ab9", "9.990Ab9"], ["Ab6", "1.000Ab6"]])
     for (const [name, f] of [["format", def.format], ["x.format", (x) => x.format()]]) is("braces, " + name + ": " + value, f(M.parseNotation(value)), want);
   is("braces: below 0 and 1", ["-10{{6}}4.5", "1/10{{6}}4.5"].map((t) => M(t).format() + " " + def.format(t)).join(" "), "-10{{6}}4.500 -10{{6}}4.500 1/10{{6}}4.500 1/10{{6}}4.500");
-  is("the constructor reads them", ["10{{6}}4.5", "{10, 2.5, 5, 6}", "10{ω^2·6.309}10", "10{ω+1}{10, 3, 2}", "1/10{{6}}4.5"].every((t) => !M(t).isNaN() && M(t).eq(M.parseNotation(t))), true);
+  is("the constructor reads them", ["10{{6}}4.5", "{10, 2.5, 5, 6}", "10{ω^2×6.309}10", "10{ω+1}{10, 3, 2}", "1/10{{6}}4.5"].every((t) => !M(t).isNaN() && M(t).eq(M.parseNotation(t))), true);
   is("and not anything", ["10{ab}3", "{10, x}", "10{{2}}", "10{{2}3", "10{{2}}10{{x}}4", "{10, {10, x}, 3}"].map((t) => String(M(t))).join(), "NaN,NaN,NaN,NaN,NaN,NaN");
   const shown = ["10{{1}}1.5e11", "7.204ω2", "2.858ε8", "-10{ω^3}10", "1/1ε4", "F100"].map((t) => M.parseNotation(t)), plain = M.createFormatter({ ascii: true });
   is("ascii", shown.map(plain.format).join(" "), "10{{1}}1.500e11 10{w^2*7.204}10 2.858eps8 -10{w^3*1.000}10 1/1.000eps4 1.000F100");
@@ -308,8 +320,8 @@ for (const options of [ordinal, beaf, braces, { notation: "arrow", layers: "ordi
   is("score 32.4365 and 32.4366", [32.4365, 32.4366].map((s) => def.format(bands.fromScore(s))).join(" "), "H7.033e15 H7.581e16");
   is("the same as one level", text(bands.fromScore(32.4366), { oneLevel: true }) + " " + text(bands.fromScore(32.4366), { nesting: 1 }), "1.121I2 1.121I2");
   for (const [value, want] of [["Aa7e15", "Aa7.000e15"], ["AaF5", "Aa1.000F5"], ["Aa3.3M4", "Aa3.300M4"], ["AaAa10", "1.000Ab3"], ["10{{1}}1e17", "10{{1}}1.000e17"], ["10{{1}}5Ab7", "10{{1}}5.000Ab7"],
-    ["10{{5}}10{{3}}4.4", "10{{5}}10{{3}}4.400"], ["10{{5}}10{{5}}10", "10{{6}}3"], ["10{ω·2}F5", "10{{1.000F5}}10"], ["10{ω·3}10{{3}}4.4", "10{{{10{{3}}4.400}}}10"], ["10{ω·2}12345", "10{{12,345}}12,345"],
-    ["10{ω·5}F5", "{10, 10, 1.000F5, 5}"], ["{10, 1.5F1234567, 1, 6}", "{10, 2F1234567, 1, 6}"], ["{10, {10, 4, 1, 6}, 2, 6}", "{10, 2.205, 3, 6}"], ["10{ω·18}10", "{10, 10, 10, 18}"]]) {
+    ["10{{5}}10{{3}}4.4", "10{{5}}10{{3}}4.400"], ["10{{5}}10{{5}}10", "10{{6}}3"], ["10{ω×2}F5", "10{{1.000F5}}10"], ["10{ω×3}10{{3}}4.4", "10{{{10{{3}}4.400}}}10"], ["10{ω×2}12345", "10{{12,345}}12,345"],
+    ["10{ω×5}F5", "{10, 10, 1.000F5, 5}"], ["{10, 1.5F1234567, 1, 6}", "{10, 2F1234567, 1, 6}"], ["{10, {10, 4, 1, 6}, 2, 6}", "{10, 2.205, 3, 6}"], ["10{ω×18}10", "{10, 10, 10, 18}"]]) {
     is("two levels: " + value, def.format(M.parseNotation(value)), want);
     is("two levels: " + want + " reads back", def.format(M.parseNotation(want)) + " " + M(want).eq(M.parseNotation(want)), want + " true");
   }
@@ -324,8 +336,8 @@ for (const options of [ordinal, beaf, braces, { notation: "arrow", layers: "ordi
     is("two levels from " + from + " to " + to, wrong, "");
   }
   { let threw = 0; for (const nesting of [0, 3, "2"]) try { M.createFormatter({ nesting }); } catch (e) { threw++; } is("nesting is 1, 2 or Infinity", threw, 3); }
-  is("one level", text("10{ω·3}10{{{9}}}6.191", braces), "10{{{{1}}}}2.940"); // 10{ω·3}8.702, and 2 + log10(8.702)
-  is("every level", text("10{ω·3}10{{{9}}}6.191", precise), "10{{{10{{{9}}}6.191}}}10");
+  is("one level", text("10{ω×3}10{{{9}}}6.191", braces), "10{{{{1}}}}2.940"); // 10{ω×3}8.702, and 2 + log10(8.702)
+  is("every level", text("10{ω×3}10{{{9}}}6.191", precise), "10{{{10{{{9}}}6.191}}}10");
   // A level that is itself a big number stays in braces: 70.01 and 71.26 were arrays for three steps, between braces on both sides
   for (const [from, to] of [[51.2, 51.3], [69.98, 70.06], [71.23, 71.32]]) {
     let other = "";
@@ -335,7 +347,7 @@ for (const options of [ordinal, beaf, braces, { notation: "arrow", layers: "ordi
   for (const t of ["10{10{51}3.513}10", "10{{10{{1}}6}}10", "10{{{{10{{{{1}}}}4}}}}10"]) is("reads " + t, text(M(t), precise), t);
   is("10{F5}10", M("10{F5}10").eq(M("AaF5")), true);
   { let mixed = ""; for (let i = 0; i <= 200; i++) { const s = 72.5 + i / 500, t = def.format(bands.fromScore(s)); if (t[0] === "{" && t.includes("10{") || Math.abs(bands.score(def.parse(t)) - s) > 0.01) mixed = mixed || s + ": " + t; } is("no braces inside an array", mixed, ""); }
-  // from ω·4 on one level: no array in an array, unless every level is asked for
+  // from ω×4 on one level: no array in an array, unless every level is asked for
   { let nested = ""; for (let i = 0; i <= 1500; i++) { const s = 72.54 + i * 0.005, t = def.format(bands.fromScore(Math.min(s, 80))); if (/\{.*\{/.test(t) && t[0] === "{") nested = nested || s + ": " + t; } is("no array in an array", nested, ""); }
   is("score 72.76", [{}, { nesting: 1 }, { nesting: Infinity }].map((o) => text(bands.fromScore(72.76), o)).join(" "), "{10, 2.274, 3, 5} {10, 2.274, 3, 5} {10, {10, 7.610, 1, 5}, 2, 5}");
   is("score 72.76, x.format()", bands.fromScore(72.76).format(), "{10, 2.274, 3, 5}");
@@ -362,7 +374,7 @@ for (const options of [ordinal, beaf, braces, { notation: "arrow", layers: "ordi
 // 9. layers: "omega": one letter at most, never down, and it reads back
 {
   const f = M.createFormatter({ layers: "omega" }), bare = M.createFormatter({ layers: "omega", mantissa: false });
-  for (const [value, want, short] of [["GcaGca1.341Gbk5", "7.204ω2", "ω2.858"], ["~GcaGca1.341Gbk5", "2.858ε8", "ε8.456"], ["10{ω·2}10", "2.0000ω1", "ω1.3010"], ["10{ω^2}10", "1.000ω2", "ω2.000"],
+  for (const [value, want, short] of [["GcaGca1.341Gbk5", "7.204ω2", "ω2.858"], ["~GcaGca1.341Gbk5", "2.858ε8", "ε8.456"], ["10{ω×2}10", "2.0000ω1", "ω1.3010"], ["10{ω^2}10", "1.000ω2", "ω2.000"],
     ["10{ω^ω}10", "1.000ε2", "ε2.000"], ["Aa79", "2.000Aa79", "Aa79.000"], ["1.234M", "1.2340M", "1.2340M"]]) {
     is("omega: " + value, f.format(M.parseNotation(value)), want);
     is("omega without mantissa: " + value, bare.format(M.parseNotation(value)), short);

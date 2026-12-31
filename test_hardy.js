@@ -10,7 +10,7 @@ const H = (o, b, maxTerms = 64) => HR.text(HR.hereditary(o, b, maxTerms));
 const sup = (s) => s.replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]+/g, (d) => '^' + [...d].map((c) => '⁰¹²³⁴⁵⁶⁷⁸⁹'.indexOf(c)).join(''));
 for (const [n, b] of [[0, 10], [7, 10], [10, 10], [345, 10], [1e10 + 5, 10], [123456789, 10], [27, 3], [100, 3], [2 ** 40 + 3, 2], [9e15, 10]]) {
   const ours = H(n, b), lib = n === 0 ? '0' : sup(MetaNum.hereditaryOrdinal(n, b));
-  check('hereditary(' + n + ', ' + b + ') = hereditaryOrdinal', ours === lib.replace(/\(([^()+·]+)\)/g, '$1') || ours === lib, ours + ' vs ' + lib);
+  check('hereditary(' + n + ', ' + b + ') = hereditaryOrdinal', ours === lib.replace(/\(([^()+×]+)\)/g, '$1') || ours === lib, ours + ' vs ' + lib);
 }
 check('1e10 + 5 → ω^ω+5', H(1e10 + 5, 10) === 'ω^ω+5', H(1e10 + 5, 10));
 check('27 at b=3 → ω^ω', H(27, 3) === 'ω^ω');
@@ -49,12 +49,12 @@ check('10{ω}275 reads ω^ω+ω·4+7', HR.readHardy(new MetaNum(10).aperiote(275
 const show = (v, options) => MetaNum.format(MetaNum.parseNotation(String(v)), options);
 const HH = { notation: 'hh' }, FGH = { notation: 'fgh' };
 for (const [v, options, want] of [
-  ['F5', HH, 'H_{ω^2·4+ω+5.021}(10)'], ['F5', { ...HH, hierarchyFraction: false }, 'H_{ω^2·4+ω+5}(10)'],
-  ['F5', { ...HH, hierarchyForm: 'functions' }, 'H_{ω^2·4}(H_{ω}(15.021))'], ['F5', { ...HH, hierarchyForm: 'one' }, 'H_{ω^2·4}(30.042)'],
+  ['F5', HH, 'H_{ω^2×4+ω+5.021}(10)'], ['F5', { ...HH, hierarchyFraction: false }, 'H_{ω^2×4+ω+5}(10)'],
+  ['F5', { ...HH, hierarchyForm: 'functions' }, 'H_{ω^2×4}(H_{ω}(15.021))'], ['F5', { ...HH, hierarchyForm: 'one' }, 'H_{ω^2×4}(30.042)'],
   ['F5', FGH, 'f_{2}^4∘f_{1}(15.021)'], ['F5', { ...FGH, hierarchyFraction: false }, 'f_{2}^4∘f_{1}(15)'], ['F5', { ...FGH, hierarchyForm: 'one' }, 'f_{2}^4(30.042)'],
-  ['F5', { ...HH, precision: 1 }, 'H_{ω^2·4+ω+5}(10)'], [20, HH, 'H_{ω}(10)'], [20, FGH, 'f_{1}(10)'],
+  ['F5', { ...HH, precision: 1 }, 'H_{ω^2×4+ω+5}(10)'], [20, HH, 'H_{ω}(10)'], [20, FGH, 'f_{1}(10)'],
   [10, HH, 'H_{0}(10)'], [10, FGH, '10'], [10.5, HH, 'H_{0.500}(10)'], [12.219, FGH, '12.219'], [5.5, HH, '5.500'], [19.99999, HH, 'H_{9.999}(10)'],
-  ['-F5', FGH, '-f_{2}^4∘f_{1}(15.021)'], ['1/F500', FGH, '1/' + show('F500', FGH)], ['1e-20', HH, '1.000e-20'], [Infinity, HH, 'Infinity'], ['F5', { ...HH, reciprocal: 'power' }, 'H_{ω^2·4+ω+5.021}(10)'],
+  ['-F5', FGH, '-f_{2}^4∘f_{1}(15.021)'], ['1/F500', FGH, '1/' + show('F500', FGH)], ['1e-20', HH, '1.000e-20'], [Infinity, HH, 'Infinity'], ['F5', { ...HH, reciprocal: 'power' }, 'H_{ω^2×4+ω+5.021}(10)'],
 ]) check(v + ' ' + JSON.stringify(options), show(v, options) === want, show(v, options) + ' not ' + want);
 check('no fraction behind digits that are left out', !/\.\d+\+…|…\+/.test(show('Ab9', HH)), show('Ab9', HH));
 const bands = MetaNum.createBandScorer();
@@ -69,7 +69,7 @@ for (const options of [HH, FGH, { ...HH, hierarchyForm: 'functions' }, { ...HH, 
   }
 }
 for (const [text, want] of [['H_{ω+2}(10)', 24], ['f_1(12)', NaN], ['f_{1}(12)', 24], ['H_{ω}(12)', 24], ['f_{1}(f_{1}(12))', 48], ['f_{1}^2(12)', 48], ['f_{1}∘f_{1}(12)', 48], ['-H_{3}(10)', -13], ['1/H_{ω}(10)', 0.05],
-  ['H_{ω}(5)', NaN], ['H_{}(10)', NaN], ['H_{x}(10)', NaN], ['H_{ω^}(10)', NaN], ['f_{1}', NaN], ['f_{1}(', NaN], ['H_{ω', NaN], ['f_{ω·}(10)', NaN]]) {
+  ['H_{ω}(5)', NaN], ['H_{}(10)', NaN], ['H_{x}(10)', NaN], ['H_{ω^}(10)', NaN], ['f_{1}', NaN], ['f_{1}(', NaN], ['H_{ω', NaN], ['f_{ω×}(10)', NaN]]) {
   const got = MetaNum.parseNotation(text).toNumber();
   check('reads ' + text, Number.isNaN(want) ? Number.isNaN(got) : Math.abs(got - want) < 1e-9, String(got));
 }
@@ -92,7 +92,7 @@ for (const [text, want] of [['H_{ω+2}(10)', 24], ['f_1(12)', NaN], ['f_{1}(12)'
 }
 for (const [v, options, want] of [
   ['1ε10', FGH, 'f_{ω↑↑10}(10)'], ['1ε10', HH, 'H_{ω↑↑11}(10)'], ['2ε12345', { ...FGH, ordinals: { decimals: 0 } }, 'f_{ω↑↑12,345}(10)'], ['1ε10', { ...FGH, ordinals: { tower: 11 } }, /^f_\{ω\^\(/],
-  ['F5', { ...FGH, ordinals: { powers: false } }, 'f_{2}∘f_{2}∘f_{2}∘f_{2}∘f_{1}(15.021)'], ['F5', { ...FGH, ordinals: { powers: 5 } }, 'f_{2}∘f_{2}∘f_{2}∘f_{2}∘f_{1}(15.021)'], ['F5', { ...HH, ordinals: { decimals: 1 } }, 'H_{ω^2·4+ω+5}(10)'],
+  ['F5', { ...FGH, ordinals: { powers: false } }, 'f_{2}∘f_{2}∘f_{2}∘f_{2}∘f_{1}(15.021)'], ['F5', { ...FGH, ordinals: { powers: 5 } }, 'f_{2}∘f_{2}∘f_{2}∘f_{2}∘f_{1}(15.021)'], ['F5', { ...HH, ordinals: { decimals: 1 } }, 'H_{ω^2×4+ω+5}(10)'],
   ['K4.5', { ...HH, ordinals: { terms: 2 } }, /\+…\}/], ['K4.5', { ...HH, ordinals: { terms: 2, more: false } }, /^[^…]*$/], ['K4.5', { ...FGH, ordinals: { terms: 2, more: false } }, /\(10\)$/], ['K4.5', { ...HH, ordinals: { terms: 2, more: 'etc' } }, /\+etc\}/],
 ]) { const got = show(v, options); check(v + ' ' + JSON.stringify(options), want.test ? want.test(got) : got === want, got + ' not ' + want); }
 check('the same ordinal is not named twice', !/(f_\{[^}]*…\})(?:\^\d+)?∘\1/.test(MetaNum.format(bands.fromScore(91.6), FGH) + MetaNum.format(bands.fromScore(90.49), FGH)));
@@ -145,7 +145,7 @@ const SGH = { notation: 'sgh' }, ONE = { notation: 'sgh', hierarchyForm: 'one' }
 for (const [v, options, want] of [
   ['F10', SGH, 'g_{ε_0}(10)'], ['F10', PSI, 'g_{ψ(Ω)}(10)'], ['1e6', SGH, 'g_{ω^6}(10)'], ['10{{1}}10.5', { ...SGH, ordinals: { more: false } }, 'g_{Γ_0}(10)'], [0.5, SGH, '0.500'], ['-F10', SGH, '-g_{ε_0}(10)'], ['1/F100', { ...ONE, reciprocal: 'power' }, /⁻¹$/],
   ['1e3', ONE, 'g_{ψ(3)}(10)'], ['F6.5', ONE, 'g_{ψ^6(3.162)}(10)'], ['F6.5', { ...ONE, ordinals: { powers: false, decimals: 1 } }, 'g_{ψ(ψ(ψ(ψ(ψ(ψ(3.1))))))}(10)'], ['F6.5', { ...ONE, precision: 5 }, 'g_{ψ^6(3.16227)}(10)'],
-  ['316228', { ...SGH, ordinals: { terms: 2 } }, 'g_{ω^5·3 + ω^4 + …}(10)'], ['316228', { ...SGH, ordinals: { terms: 2, more: false } }, 'g_{ω^5·3 + ω^4}(10)'], ['F10', { ...PSI, ascii: true }, 'g_{psi(W)}(10)'],
+  ['316228', { ...SGH, ordinals: { terms: 2 } }, 'g_{ω^5×3 + ω^4 + …}(10)'], ['316228', { ...SGH, ordinals: { terms: 2, more: false } }, 'g_{ω^5×3 + ω^4}(10)'], ['F10', { ...PSI, ascii: true }, 'g_{psi(W)}(10)'],
 ]) { const got = show(v, options); check(v + ' ' + JSON.stringify(options), want.test ? want.test(got) : got === want, got + ' not ' + want); }
 for (const options of [SGH, PSI, ONE, { ...ONE, ascii: true }, { ...ONE, ordinals: { powers: false } }]) {
   const f = MetaNum.createFormatter(options);

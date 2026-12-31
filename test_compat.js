@@ -146,5 +146,11 @@ check("sumGeometricSeries(10, 100, 1.15, 5)", Decimal.sumGeometricSeries(10, 100
 check("sumArithmeticSeries(10, 100, 7, 5)", Decimal.sumArithmeticSeries(10, 100, 7, 5).toNumber(), 1665);
 check("affordGeometricSeries(1e80, 1e10, 1.5, 120)", Decimal.affordGeometricSeries("1e80", 1e10, 1.5, 120).toNumber(), 275);
 
+check("no field of a number is null", Object.values(new Decimal(5)).concat(Object.values(new Decimal("ee50"))).includes(null), false);
+check("the name of the class", new Decimal(5).constructor.name, "Decimal");
+check("Number.MAX_VALUE comes back", new Decimal("1.7976931348623157e+308").toNumber(), Number.MAX_VALUE);
+check("-Number.MAX_VALUE comes back", new Decimal(-Number.MAX_VALUE).toNumber(), -Number.MAX_VALUE);
+check("above it", new Decimal("1.8e308").toNumber(), Infinity);
+check("NaN in max and min", [new Decimal(1).max(NaN), new Decimal(1).min(NaN), new Decimal(1).clampMin(NaN), new Decimal(NaN).max(1)].join(" "), "1 1 1 NaN");
 console.log(passed + " passed, " + failed + " failed");
 process.exitCode = failed ? 1 : 0;

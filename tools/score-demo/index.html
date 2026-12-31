@@ -49,7 +49,7 @@
 <div id="demo">
   <div class="now">
     <div><span>Score</span><input id="s" type="number" min="0" max="110" step="0.01" aria-label="Score"></div>
-    <div><span>Number, rounded: x.format(). Or type one: 5000, 2.5 million, 1Qa, G1B, F1e6, (10^^)^3 5, 10{{1}}4, {10,3,2,2}, 10{ω·2+3}5, 1ε100</span><input id="v" type="text" spellcheck="false" autocomplete="off" aria-label="Number"></div>
+    <div><span>Number, rounded: x.format(). Or type one: 5000, 2.5 million, 1Qa, G1B, F1e6, (10^^)^3 5, 10{{1}}4, {10,3,2,2}, 10{ω×2+3}5, 1ε100</span><input id="v" type="text" spellcheck="false" autocomplete="off" aria-label="Number"></div>
   </div>
   <input id="r" type="range" min="0" max="110" step="0.01" value="23.7" aria-label="Score">
   <div class="row play"><button class="act" id="play">Play</button><button class="act" id="one">Step</button><label><input id="glide" type="checkbox" checked> Animate</label><label>every <input id="every" type="number" min="10" step="10" value="50"> ms</label><label>add <input id="step" type="number" step="0.01" value="0.01"></label><span class="dim">Score is between 0 and 110, and a negative add value goes backward. Step adds it once. With Animate the number glides to its new score instead of jumping there, also when you click a band.</span></div>
@@ -59,11 +59,11 @@
   <p class="dim note">"Every level" shows all the levels that are in a number. The default shows at most two, H1.000F9 for H applied to 1.000F9, and "one level" squeezes that into the next letter, 1.291I2. In arrays, from about score 72.5 to 80, the default has one level too. Only the last row is exact. From about score 100 it is JSON, since letters cannot write those numbers to the last digit.</p>
   <div class="scroll"><table class="names"><tbody id="names"></tbody></table></div>
   <h2>Where it stands in the hierarchies</h2>
-  <p class="dim note">The largest ordinal whose value at 10 is not above the number. H and f are the same reading: H<sub>ω^a·c</sub> is f<sub>a</sub> applied c times, and a constant only adds to the 10: H<sub>ω+2</sub>(10) = H<sub>ω</sub>(12). The usual ordinals are whole. A fraction, as in H<sub>ω+2.219</sub>(10) = H<sub>ω</sub>(12.219), shows how far the number is on the way to the next one. Long texts stay on one line; select one to see all of it.</p>
+  <p class="dim note">The largest ordinal whose value at 10 is not above the number. H and f are the same reading: H<sub>ω^a×c</sub> is f<sub>a</sub> applied c times, and a constant only adds to the 10: H<sub>ω+2</sub>(10) = H<sub>ω</sub>(12). The usual ordinals are whole. A fraction, as in H<sub>ω+2.219</sub>(10) = H<sub>ω</sub>(12.219), shows how far the number is on the way to the next one. Long texts stay on one line; select one to see all of it.</p>
   <p class="dim note">From ω↑↑4 on the ordinal is one tower with a real height: f<sub>ω↑↑9.896</sub>, and H has one ω more. Slow-growing: g<sub>α</sub>(10) is roughly α with every ω read as 10, so 10 is ω and a million is ω<sup>6</sup>. "SGH with ψ" is the same ordinal in Buchholz's collapsing function, where ψ(0) is 1, ψ(1) is ω, ψ(Ω) is ε<sub>0</sub> and ψ(Ω<sup>Ω</sup>) is Γ<sub>0</sub>. "One ψ" is short and has a fraction: 10<sup>a</sup> is ψ(a), and 10{1+k}10 is ψ(Ω<sup>k</sup>).</p>
   <div class="scroll"><table class="names"><tbody id="ord"></tbody></table></div>
   <h2>The bands</h2>
-  <p class="dim note">100 is far enough for a game. The last band goes on to the largest number MetaNum can hold. From ω on every band counts one thing up to 10. All of this is read at 10, so ω+10 is the same as ω·2, and ω·10 the same as ω².</p>
+  <p class="dim note">100 is far enough for a game. The last band goes on to the largest number MetaNum can hold. From ω on every band counts one thing up to 10. All of this is read at 10, so ω+10 is the same as ω×2, and ω×10 the same as ω².</p>
   <div class="scroll"><table><thead><tr><th>Score</th><th>Numbers</th><th>Steady progress means</th><th>Example</th></tr></thead><tbody id="bands"></tbody></table></div>
   <h2>How the pace changes at every ten</h2>
   <p class="dim note">Each band counts something coarser than the one before, so with a constant rate per band the numbers would suddenly change 9 to 350 times as fast at a ten. The scale starts a band at the pace of the one before and speeds up over three points instead. The curves show how far each band has come.</p>
@@ -85,8 +85,8 @@
     ["F1e10 to N10", "one more arrow"],
     ["N10 to 10{1e10}10", "one more digit in the number of arrows"],
     ["to 10{ω+1}10", "one more nesting: the number of arrows is itself written with arrows"],
-    ["to 10{ω+10}10", "ω+n: ω+1, ω+2 … ω+10, which is ω·2"],
-    ["to 10{ω·10}10", "ω·n: ω·2, ω·3 … ω·10, which is ω²"],
+    ["to 10{ω+10}10", "ω+n: ω+1, ω+2 … ω+10, which is ω×2"],
+    ["to 10{ω×10}10", "ω×n: ω×2, ω×3 … ω×10, which is ω²"],
     ["to 10{ω^10}10", "ω^n: ω², ω³ … ω^10, which is ω^ω"],
     ["to a tower of 10 ω", "one more ω in the tower ω^ω^…"],
     ["to MetaNum's limit", "one more digit in the height of that tower"]];

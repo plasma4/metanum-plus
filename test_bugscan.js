@@ -260,7 +260,7 @@ console.log("=== 2026-12-30 comprehensive scan fixes ===");
   check("P7: 1ω9.5 > 1ω9 and 1ω12 > 1ω10 at maxCols=10", Core("1\u03C99.5").gt(Core("1\u03C99")) && Core("1\u03C912").gt(Core("1\u03C910")), true);
   Core.maxCols = savedCols;
   check("P8: (-3).root(0.5) == 9", M(-3).root(0.5).eq(9), true);
-  check("P9: 10{ω^18}10 equals 10{ω^18·1.0}10", M.parseNotation("10{\u03C9^18}10").eq(M.parseNotation("10{\u03C9^18\u00B71.0}10")), true);
+  check("P9: 10{ω^18}10 equals 10{ω^18×1.0}10", M.parseNotation("10{\u03C9^18}10").eq(M.parseNotation("10{\u03C9^18\u00B71.0}10")), true);
   near("P10: compat (-0.5).layeradd(1.5,10)", new D(-0.5).layeradd(1.5, 10).toNumber(), 0.8613, 1e-3);
   near("P10: compat (0.5).layeradd(-1.5,10)", new D(0.5).layeradd(-1.5, 10).toNumber(), -1.08896, 1e-3);
 }

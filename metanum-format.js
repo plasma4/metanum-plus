@@ -45,10 +45,10 @@
   }
 
   // ascii: true. "10{w^2*6.309}10", "2.858eps8", "f_{3} o f_{1}^5(12.219)" and "1.000F100^-1", which parse() reads in every formatter
-  var ASCII = { "φ": "phi", "ψ": "psi", "Ω": "W", "ζ": "z", "η": "eta", "Γ": "G", "ω": "w", "·": "*", "ε": "eps", "⁻¹": "^-1", "∘": " o ", "…": "...", "↑": "^" };
+  var ASCII = { "φ": "phi", "ψ": "psi", "Ω": "W", "ζ": "z", "η": "eta", "Γ": "G", "ω": "w", "·": "*", "×": "*", "ε": "eps", "⁻¹": "^-1", "∘": " o ", "…": "...", "↑": "^" };
   function toAscii(text) {
-    if (text.indexOf("g_{") >= 0) return text.replace(/⁻¹|…|[φψΩζηΓω·ε]/g, function (sign) { return sign === "ε" ? "e" : ASCII[sign]; });
-    return text.replace(/⁻¹|[ω·ε∘…↑]/g, function (sign) { return ASCII[sign]; });
+    if (text.indexOf("g_{") >= 0) return text.replace(/⁻¹|…|[φψΩζηΓω·×ε]/g, function (sign) { return sign === "ε" ? "e" : ASCII[sign]; });
+    return text.replace(/⁻¹|[ω·×ε∘…↑]/g, function (sign) { return ASCII[sign]; });
   }
   function fromAscii(text) {
     if (/^-?(?:1\/)?g_\{/.test(text)) {
@@ -185,6 +185,9 @@
     var oneLevel = nesting <= 2, twoLevels = nesting === 2;
     // "e" or "E" in front of an exponent: 1.500e50
     var exponentLetter = choice(cfg, "exponentLetter", ["e", "E"], "e");
+    // The sign between ω and its coefficient: 10{ω^9×8.695}10. parse() reads ×, · and * in every formatter, and your own in this one
+    var times = cfg.times === undefined ? "×" : cfg.times;
+    if (typeof times !== "string" || !/^[^\w.,+\-^(){}\[\]ωΩ…@/]+$|^ ?x ?$/.test(times) || !times.trim()) throw new Error("[MetaNumFormat] times must be a sign like \"×\", \"·\" or \"*\", not " + JSON.stringify(times));
     // How "one divided by X" is written: "1/X", "X⁻¹", or by a function of the text of X
     var inverse = inverseRule(cfg.reciprocal), inverseAround = inverse.around;
     // Notations "hh", "fgh", "prss" (metanum-hardy.js) and "sgh" (metanum-sgh.js): how much is written as functions, whether
@@ -742,7 +745,7 @@
       if (at === null || at.layer === 0 && at.index < 100) {
         var levels = levelsOf(core, 2);
         if (levels === null) return letterFormat(core);
-        var name = function (c) { return "10{" + (c.length === 1 ? c[0] : "ω" + (c[1] > 1 ? "·" + c[1] : "") + (c[0] ? "+" + c[0] : "")) + "}"; };
+        var name = function (c) { return "10{" + (c.length === 1 ? c[0] : "ω" + (c[1] > 1 ? times + c[1] : "") + (c[0] ? "+" + c[0] : "")) + "}"; };
         return levels.front.map(name).join("") + (levels.level ? name(levels.level) + grouped(levelArgument(core, levels.front, levels.level, levels.x)) : countInside(levels.inner));
       }
       var alpha = Math.max(1, at.index), towers = at.layer;
@@ -752,7 +755,7 @@
       if (Number(c) >= 10) { c = trimFixed(1, nameDecimals); power++; }
       if (power === 10) { power = 1; towers++; }
       if (towers > 3) return tailText("ε", towers, "");
-      return "10{" + ["", "ω^(", "ω^ω^("][towers - 1] + (power === 1 ? "ω" : "ω^" + power) + "·" + c + (towers > 1 ? ")" : "") + "}10";
+      return "10{" + ["", "ω^(", "ω^ω^("][towers - 1] + (power === 1 ? "ω" : "ω^" + power) + times + c + (towers > 1 ? ")" : "") + "}10";
     }
 
     // layers: "braces". From 10{ω+1}10 to 10{ω^2}10, "10{{6}}4.472" and "{10, 2.587, 5, 6}"; from there "10{ω^2·6.309}10".
@@ -912,6 +915,7 @@
     function formatPositive(m) {
       if (hierarchy) {
         var small = m.tier !== 0 && m.inner.sign === 2, reading = (notation === "sgh" ? MetaNum._slowGrowing : MetaNum._hierarchy).write(small ? m.rec() : m, hierarchy);
+        if (reading !== null) reading = reading.replace(/·/g, times);
         if (reading !== null) return small ? inverse(reading) : reading;
       }
       if (m.tier === 0) {
@@ -1072,6 +1076,10 @@
       if (typeof str !== "string") return MetaNum.from(str);
       var text = str.trim().replace(/^[−–]/, "-"), auto = !checking && !(parseOpts && parseOpts.mode && parseOpts.mode !== "auto");
       if (auto && text.indexOf("↑") >= 0 && !/[HfgωψΩ]/.test(text)) text = text.replace(/↑/g, "^");
+      if (/[ωΩψφ{]|w[*×^+}]/.test(text)) {
+        if (times !== "·" && times !== "×") text = text.split(times).join("·");
+        text = text.replace(/ ?× ?/g, "·");
+      }
       // 1.234,5: a comma that groups nothing is not skipped over
       if (auto && /^[-+]?\d[\d.,]*$/.test(text) && /,/.test(text) && !/^[-+]?\d{1,3}(?:,\d{3})*(?:\.\d+)?$/.test(text) && !/^[-+]?\d+(?:\.\d+)?$/.test(text.replace(/,(?=\d{3}(?!\d))/g, ""))) return MetaNum.NaN;
       var value = parseText(text, parseOpts);

@@ -86,8 +86,8 @@ show("3. Ordinal arrows", MetaNum.createFormatter({ ...big, layers: "ordinal" })
   ["1.2345F6", "F6.091"],
   ["3.95Aa275", "10{ω}275.423"],
   ["2.024Ab6", "10{ω+1}6.306"],
-  ["2.619Bf8", "10{ω·2+5}8.418"],
-  ["!1.769K7", "10{ω^6·6.309}10"],
+  ["2.619Bf8", "10{ω×2+5}8.418"],
+  ["!1.769K7", "10{ω^6×6.309}10"],
   ["3ε12", "ε12.477"],
 ]);
 show("3. BEAF with braces", MetaNum.createFormatter({ notation: "beaf", beafStyle: "braces", decimals: { names: 2 } }), [

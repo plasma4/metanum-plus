@@ -6,7 +6,7 @@
  *
  * Architecture:
  *   - Main class/type remains `MetaNum` (branding is "MetaNum+" in docs only).
- *   - Tier 0 (tier === 0, inner === null): flat monomorphic break_eternity-style
+ *   - Tier 0 (tier === 0, inner undefined): flat monomorphic break_eternity-style
  *     f64 representation up to F(9e15) with zero array allocations, zero-alloc
  *     raw-number fast paths, and O(1) saturation.
  *   - Tier 1 (tier === 1, inner: CoreMetaNum): delegates seamlessly to the
@@ -668,12 +668,12 @@
         this.sign = 0;
         this.eLayer = 0;
         this.mag = 0;
-        this.inner = null;
+        this.inner = undefined; // not null: games walk the fields of a number and look into every "object"
         return;
       }
       if (typeof input === "number" && input2 === undefined) {
         this.tier = 0;
-        this.inner = null;
+        this.inner = undefined; // not null: games walk the fields of a number and look into every "object"
         if (input === 0) {
           this.sign = 0; this.eLayer = 0; this.mag = 0;
         } else if (isFinite(input)) {
@@ -702,7 +702,7 @@
       this.sign = res.sign;
       this.eLayer = res.eLayer;
       this.mag = res.mag;
-      this.inner = res.inner ? res.inner.clone() : null;
+      this.inner = res.inner ? res.inner.clone() : undefined;
     }
 
     static from(x) { return coerce(x); }
@@ -1457,9 +1457,10 @@
         if (!isFinite(this.mag)) return this.sign < 0 ? -Infinity : Infinity;
         if (this.eLayer === 0) return this.sign < 0 ? -this.mag : this.mag;
         if (this.eLayer === 1) {
-          if (this.mag > 308.2547155599167) return this.sign < 0 ? -Infinity : Infinity;
+          if (this.mag > 308.25471555991675) return this.sign < 0 ? -Infinity : Infinity;
           if (this.mag < -324) return 0;
-          return this.sign * Math.pow(10, this.mag);
+          var n = Math.pow(10, this.mag); // Infinity at 308.25471555991675, which is what Number.MAX_VALUE is stored as
+          return this.sign * (n === Infinity ? Number.MAX_VALUE : n);
         }
         return this.sign < 0 ? -Infinity : Infinity;
       }
