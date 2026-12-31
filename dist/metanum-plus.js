@@ -14235,6 +14235,7 @@ var MetaNum = (() => {
               return LETTERS[sign];
             });
           }
+          if (/^-?(?:1\/)?\(0,[\d.,e]*\)/.test(text)) return text.replace(/,\.\.\.(?=[,)])/, ",\u2026");
           if (text.indexOf("eps") >= 0) text = text.replace(/eps(?=[\d.eE])/, "\u03B5");
           if (/^-?(?:1\/)?(?:\d[\d,]*(?:\.\d+)?)?w\d/.test(text)) return text.replace(/w/, "\u03C9");
           if (!/^-?(?:1\/)?(?:[Hf]_\{|10\{)/.test(text)) return text;
@@ -14359,7 +14360,7 @@ var MetaNum = (() => {
           __name(nameOf, "nameOf");
           var eChainCutoff = cfg.eChainCutoff !== void 0 ? cfg.eChainCutoff : 4;
           var psiVariant = choice(cfg, "psiVariant", ["prefixed", "lazy", "rle"], "prefixed");
-          var notation = choice(cfg, "notation", ["auto", "suffix", "words", "scientific", "psi", "hypere", "beaf", "arrow", "letter", "full", "hh", "fgh", "sgh"], "auto");
+          var notation = choice(cfg, "notation", ["auto", "suffix", "words", "scientific", "psi", "hypere", "beaf", "arrow", "letter", "full", "hh", "fgh", "prss", "sgh"], "auto");
           var fullPrecision = cfg.fullPrecision === true || notation === "full";
           var rounding = choice(cfg, "rounding", ["floor", "round", "ceil"], "round");
           var significantDigits = cfg.significantDigits > 0 ? cfg.significantDigits : 0;
@@ -14371,12 +14372,13 @@ var MetaNum = (() => {
           var exponentLetter = choice(cfg, "exponentLetter", ["e", "E"], "e");
           var inverse = inverseRule(cfg.reciprocal), inverseAround = inverse.around;
           var hierarchy = null, hierarchyNumber = null;
-          if (notation === "hh" || notation === "fgh" || notation === "sgh") {
-            var sgh = notation === "sgh", form = choice(cfg, "hierarchyForm", sgh ? ["ordinal", "psi", "one"] : ["ordinal", "functions", "one"], notation === "fgh" ? "functions" : "ordinal");
+          if (notation === "hh" || notation === "fgh" || notation === "prss" || notation === "sgh") {
+            var sgh = notation === "sgh", prss = notation === "prss";
+            var form = choice(cfg, "hierarchyForm", sgh ? ["ordinal", "psi", "one"] : prss ? ["functions", "ordinal"] : ["ordinal", "functions", "one"], notation === "fgh" || prss ? "functions" : "ordinal");
             var fraction = cfg.hierarchyFraction !== false, detail = cfg.ordinals === void 0 ? {} : cfg.ordinals;
             if (detail === null || typeof detail !== "object") throw new Error("[MetaNumFormat] ordinals must be an object, like { terms: 4 }");
-            checkKeys("ordinals", detail, sgh ? ["terms", "depth", "powers", "decimals", "more"] : ["terms", "powers", "decimals", "more", "tower"]);
-            ["terms", "depth", "powers", "tower"].forEach(function(key) {
+            checkKeys("ordinals", detail, sgh ? ["terms", "depth", "powers", "decimals", "more"] : prss ? ["terms", "length", "decimals", "more", "tower"] : ["terms", "powers", "decimals", "more", "tower"]);
+            ["terms", "depth", "powers", "length", "tower"].forEach(function(key) {
               if (detail[key] !== void 0 && typeof detail[key] !== "boolean" && !(detail[key] >= 1)) throw new Error("[MetaNumFormat] ordinals." + key + " must be a number from 1 up, not " + detail[key]);
             });
             if (detail.decimals !== void 0 && !(detail.decimals >= 0 && detail.decimals <= 15)) throw new Error("[MetaNumFormat] ordinals.decimals must be a number from 0 to 15, not " + detail.decimals);
@@ -14390,6 +14392,7 @@ var MetaNum = (() => {
               places: !fraction ? 0 : detail.decimals !== void 0 ? detail.decimals : sgh && cfg.precision === void 0 && plainPlaces === precision ? void 0 : plainPlaces,
               terms: detail.terms,
               depth: detail.depth,
+              length: detail.length,
               tower: detail.tower === false ? Infinity : detail.tower === true ? void 0 : detail.tower,
               more: detail.more === void 0 || detail.more === true ? "\u2026" : detail.more || "",
               powers: repeats,
@@ -15388,7 +15391,7 @@ var MetaNum = (() => {
             if (s === "Infinity") return MetaNum.POSITIVE_INFINITY;
             if (s === "-Infinity") return MetaNum.NEGATIVE_INFINITY;
             if (s === "0") return MetaNum.ZERO;
-            if (MetaNum._hierarchy && /^-?[Hf]_\{/.test(s) && !(Parse && Parse.splitReciprocal(s).reciprocal)) {
+            if (MetaNum._hierarchy && /^-?(?:[Hf]_\{|\([\d.,e…]*\).*\]$)/.test(s) && !(Parse && Parse.splitReciprocal(s).reciprocal)) {
               var named = MetaNum._hierarchy.read(s.replace(/^-/, ""), function(inner) {
                 return parse(inner, parseOpts);
               });
@@ -16070,9 +16073,67 @@ var MetaNum = (() => {
         }
         __name(valueOf, "valueOf");
         const repeated = /* @__PURE__ */ __name((f, c, from, join) => c === null || c === 1 ? f : c >= from ? f + "^" + c : Array(c).fill(f).join(join), "repeated");
+        function entries(o, depth, out, length) {
+          const terms2 = o.k === "sum" ? o.terms : o.k === "n" ? [{ e: null, c: Math.floor(o.v + 1e-9) }] : [];
+          if (o.k === "tower") {
+            for (let i = 0, h = Math.floor(Number(o.h)); i < h; i++) {
+              if (out.length >= length) return false;
+              out.push(depth + i);
+            }
+            return true;
+          }
+          for (const t of terms2) {
+            for (let i = 0; i < (t.c === null ? 1 : t.c); i++) {
+              if (out.length >= length) return false;
+              out.push(depth);
+              if (t.e !== null && !entries(t.e, depth + 1, out, length)) return false;
+            }
+          }
+          return !o.trunc;
+        }
+        __name(entries, "entries");
+        function towerEntries(h, options) {
+          return "(0,1,2,\u2026," + (options.height ? options.height(options.fraction ? h - 1 : Math.floor(h - 1 + 1e-9)) : heightText(h - 1)).replace(/,/g, "") + ")[10]";
+        }
+        __name(towerEntries, "towerEntries");
+        function writeSequence(reading, options) {
+          const tower2 = options.tower === void 0 ? TOWER : options.tower;
+          if (reading.height >= tower2 + 1 - 1e-9 || reading.beta.k === "tower") return towerEntries(reading.height, options);
+          const s = split(reading.beta), out = [], zeros = options.form === "ordinal";
+          const c = options.fraction && !zeros ? s.constant : s.constant < 10 ? Math.min(9, Math.floor(s.constant + 1e-7)) : Math.floor(s.constant + 1e-7);
+          const terms2 = zeros && c > 0 && !s.trunc ? s.terms.concat({ e: null, c }) : s.terms;
+          const all = entries({ k: "sum", terms: terms2, trunc: s.trunc }, 0, out, options.length === void 0 ? 40 : options.length);
+          if (!all) return "(" + out.join(",") + (options.more === "" ? "" : "," + (options.more || "\u2026")) + ")[10]";
+          return "(" + out.join(",") + ")[" + (zeros ? "10" : constantText(10 + c, options.fraction ? options.places : 0)) + "]";
+        }
+        __name(writeSequence, "writeSequence");
+        function sequence(s) {
+          let m = /^0(?:,1)?(?:,2)?,…,(\d+(?:\.\d+)?(?:e\d+)?)$/.exec(s);
+          if (m) return Number(m[1]) <= 1e16 ? towerOf(Number(m[1]) + 1) : null;
+          const list = s.replace(/(,|^)…$/, "");
+          if (list === "") return new M(0);
+          if (!/^\d{1,4}(?:,\d{1,4})*$/.test(list)) return null;
+          const row = list.split(",").map(Number);
+          if (row[0] !== 0 || row.length > 5e3 || row.some((e, i) => i > 0 && e > row[i - 1] + 1)) return null;
+          const value = /* @__PURE__ */ __name((from, to, depth) => {
+            const terms2 = [];
+            for (let i = from; i < to; ) {
+              let end = i + 1;
+              while (end < to && row[end] > depth) end++;
+              const e = end > i + 1 ? value(i + 1, end, depth + 1) : new M(0);
+              if (e === null || terms2.length && terms2[terms2.length - 1].lt(e)) return null;
+              terms2.push(e);
+              i = end;
+            }
+            return terms2.reduceRight((sum, e) => sum.add(new M(10).pow(e)), new M(0));
+          }, "value");
+          return value(0, row.length, 0);
+        }
+        __name(sequence, "sequence");
         function write(x, options) {
           const reading = readHardy(x, options.terms);
           if (reading === null) return null;
+          if (options.hierarchy === "prss") return writeSequence(reading, options);
           const hh = options.hierarchy === "hh", more = options.more === void 0 ? "\u2026" : options.more;
           const from = options.powers === void 0 ? 2 : options.powers, tower2 = options.tower === void 0 ? TOWER : options.tower;
           if (reading.height >= tower2 + 1 - 1e-9 || reading.beta.k === "tower") {
@@ -16119,6 +16180,12 @@ var MetaNum = (() => {
         }
         __name(read, "read");
         function index(s, number) {
+          const row = /^((?:\([\d.,e…]*\))+)\[(.*)\]$/.exec(s);
+          if (row) {
+            const y = sequence(row[1].replace(/\)\(/g, ",").slice(1, -1)), inner = number(row[2]);
+            if (y === null || !inner.gte(10)) return null;
+            return y.add(readHardy(inner).y);
+          }
           const m = /^([Hf])_\{/.exec(s);
           if (!m) {
             if (s === "\u2026") return new M(0);

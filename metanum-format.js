@@ -55,6 +55,7 @@
       var LETTERS = { phi: "φ", psi: "ψ", W: "Ω", z: "ζ", eta: "η", G: "Γ", w: "ω", "*": "·", "...": "…", e: "ε" };
       return text.replace(/phi|psi|eta|\.\.\.|[Wzwe*G]/g, function (sign) { return LETTERS[sign]; });
     }
+    if (/^-?(?:1\/)?\(0,[\d.,e]*\)/.test(text)) return text.replace(/,\.\.\.(?=[,)])/, ",…");
     if (text.indexOf("eps") >= 0) text = text.replace(/eps(?=[\d.eE])/, "ε");
     if (/^-?(?:1\/)?(?:\d[\d,]*(?:\.\d+)?)?w\d/.test(text)) return text.replace(/w/, "ω");
     if (!/^-?(?:1\/)?(?:[Hf]_\{|10\{)/.test(text)) return text;
@@ -168,7 +169,7 @@
     function nameOf(i) { return !words ? suffixes[i] || "" : i < 1 || i > 3e15 ? "" : i === 1 ? " thousand" : " " + Words.illion(i - 1); }
     var eChainCutoff = cfg.eChainCutoff !== undefined ? cfg.eChainCutoff : 4; // so many e's at most: eee9.999e9, and then 1.000F5
     var psiVariant = choice(cfg, "psiVariant", ["prefixed", "lazy", "rle"], "prefixed");
-    var notation = choice(cfg, "notation", ["auto", "suffix", "words", "scientific", "psi", "hypere", "beaf", "arrow", "letter", "full", "hh", "fgh", "sgh"], "auto");
+    var notation = choice(cfg, "notation", ["auto", "suffix", "words", "scientific", "psi", "hypere", "beaf", "arrow", "letter", "full", "hh", "fgh", "prss", "sgh"], "auto");
     var fullPrecision = cfg.fullPrecision === true || notation === "full";
     var rounding = choice(cfg, "rounding", ["floor", "round", "ceil"], "round");
     var significantDigits = cfg.significantDigits > 0 ? cfg.significantDigits : 0;
@@ -186,15 +187,16 @@
     var exponentLetter = choice(cfg, "exponentLetter", ["e", "E"], "e");
     // How "one divided by X" is written: "1/X", "X⁻¹", or by a function of the text of X
     var inverse = inverseRule(cfg.reciprocal), inverseAround = inverse.around;
-    // Notations "hh", "fgh" (metanum-hardy.js) and "sgh" (metanum-sgh.js): how much is written as functions, whether
+    // Notations "hh", "fgh", "prss" (metanum-hardy.js) and "sgh" (metanum-sgh.js): how much is written as functions, whether
     // constants have a fraction, and in `ordinals` how long an ordinal gets
     var hierarchy = null, hierarchyNumber = null;
-    if (notation === "hh" || notation === "fgh" || notation === "sgh") {
-      var sgh = notation === "sgh", form = choice(cfg, "hierarchyForm", sgh ? ["ordinal", "psi", "one"] : ["ordinal", "functions", "one"], notation === "fgh" ? "functions" : "ordinal");
+    if (notation === "hh" || notation === "fgh" || notation === "prss" || notation === "sgh") {
+      var sgh = notation === "sgh", prss = notation === "prss";
+      var form = choice(cfg, "hierarchyForm", sgh ? ["ordinal", "psi", "one"] : prss ? ["functions", "ordinal"] : ["ordinal", "functions", "one"], notation === "fgh" || prss ? "functions" : "ordinal");
       var fraction = cfg.hierarchyFraction !== false, detail = cfg.ordinals === undefined ? {} : cfg.ordinals;
       if (detail === null || typeof detail !== "object") throw new Error("[MetaNumFormat] ordinals must be an object, like { terms: 4 }");
-      checkKeys("ordinals", detail, sgh ? ["terms", "depth", "powers", "decimals", "more"] : ["terms", "powers", "decimals", "more", "tower"]);
-      ["terms", "depth", "powers", "tower"].forEach(function (key) {
+      checkKeys("ordinals", detail, sgh ? ["terms", "depth", "powers", "decimals", "more"] : prss ? ["terms", "length", "decimals", "more", "tower"] : ["terms", "powers", "decimals", "more", "tower"]);
+      ["terms", "depth", "powers", "length", "tower"].forEach(function (key) {
         if (detail[key] !== undefined && typeof detail[key] !== "boolean" && !(detail[key] >= 1)) throw new Error("[MetaNumFormat] ordinals." + key + " must be a number from 1 up, not " + detail[key]);
       });
       if (detail.decimals !== undefined && !(detail.decimals >= 0 && detail.decimals <= 15)) throw new Error("[MetaNumFormat] ordinals.decimals must be a number from 0 to 15, not " + detail.decimals);
@@ -204,7 +206,7 @@
       hierarchy = {
         hierarchy: notation, form: form, fraction: fraction,
         places: !fraction ? 0 : detail.decimals !== undefined ? detail.decimals : sgh && cfg.precision === undefined && plainPlaces === precision ? undefined : plainPlaces,
-        terms: detail.terms, depth: detail.depth, tower: detail.tower === false ? Infinity : detail.tower === true ? undefined : detail.tower,
+        terms: detail.terms, depth: detail.depth, length: detail.length, tower: detail.tower === false ? Infinity : detail.tower === true ? undefined : detail.tower,
         more: detail.more === undefined || detail.more === true ? "…" : detail.more || "", powers: repeats,
         number: function (value) { return hierarchyNumber.format(value); },
         height: function (h) { // of ω↑↑h: cut, with fewer decimals where it is long
@@ -1087,7 +1089,7 @@
       if (s === "0") return MetaNum.ZERO;
 
       // 0. "H_{ω^3+2.5}(10)", "f_{3}∘f_{1}^5(12.5)" (let step 1b strip any trailing reciprocal suffix first)
-      if (MetaNum._hierarchy && /^-?[Hf]_\{/.test(s) && !(Parse && Parse.splitReciprocal(s).reciprocal)) {
+      if (MetaNum._hierarchy && /^-?(?:[Hf]_\{|\([\d.,e…]*\).*\]$)/.test(s) && !(Parse && Parse.splitReciprocal(s).reciprocal)) {
         var named = MetaNum._hierarchy.read(s.replace(/^-/, ""), function (inner) { return parse(inner, parseOpts); });
         return named === null ? MetaNum.NaN : s[0] === "-" ? named.neg() : named;
       }

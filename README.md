@@ -65,7 +65,7 @@ The formatter takes one options object ([written out in full below](#the-default
   - `words` writes the names out, `1.2346 million` and `1.5000 centillion`, up to `999.99 millinillion` (raise `sciCutoffExp` to go on)
   - `suffix`, `scientific`, `psi`, `hypere`, `beaf`, and `arrow` force one style
   - `letter` uses base MetaNum's letter notation for every value
-  - `hh` and `fgh` write the number in the Hardy or the fast-growing hierarchy: `H_{ω^3+ω·5+2.219}(10)`, `f_{3}∘f_{1}^5(12.219)`. `sgh` does it in the slow-growing one: `g_{ε_0}(10)`. See [Hardy, fast-growing and slow-growing](#hardy-fast-growing-and-slow-growing).
+  - `hh` and `fgh` write the number in the Hardy or the fast-growing hierarchy: `H_{ω^3+ω·5+2.219}(10)`, `f_{3}∘f_{1}^5(12.219)`. `prss` writes the same ordinal as a primitive sequence, `(0,1,1,1,0,1)[12.219]`. `sgh` does it in the slow-growing one: `g_{ε_0}(10)`. See [Hardy, fast-growing and slow-growing](#hardy-fast-growing-and-slow-growing).
   - `full` prints the exact canonical string (`M0:1:98:10000000000` for `F100`)
 - `precision` (default `3`) is the number of decimals shown, and `decimals` sets it by kind of number: `{ plain, suffix, scientific, letters, names, epsilon }`. Each is a number, a list by length or a function: `suffix: [4, 3, 2]` is the default, `1.2346M`, `12.346M` and `123.46M`. See [Decimals and commas](#decimals-and-commas).
 - `significantDigits` (off by default) shows that many digits in all instead: with 4, `1.234K`, `12.35K` and `123.5K`. Digits before the point are never cut.
@@ -166,7 +166,7 @@ const defaults = MetaNum.createFormatter({
   // Only for one notation
   psiVariant: "prefixed",    // notation "psi": 3.162F100; or "lazy" (F100.500), "rle" (G{4}FFe{5}20)
   beafStyle: "array",        // notation "beaf": {10, 4.5, 2, 3}; or "braces" (10{{{2}}}4.500)
-  hierarchyFraction: true,   // notations "hh" and "fgh": H_{ω+2.219}(10); false gives H_{ω+2}(10)
+  hierarchyFraction: true,   // notations "hh", "fgh" and "prss": H_{ω+2.219}(10); false gives H_{ω+2}(10)
   // hierarchyForm: "one",   // also theirs: the largest function only, f_{2}^4(30.042)
   // ordinals: { terms: 3 }, // also theirs: how many terms, and more. See "Hardy, fast-growing and slow-growing"
   fullPrecision: false,      // true is notation "full"
@@ -366,7 +366,7 @@ With this pair, something that looks affordable is. The other way round it can l
 
 ### Hardy, fast-growing and slow-growing
 
-`notation: "hh"`, `"fgh"` and `"sgh"` say where a number stands in these hierarchies. 10^^5 (`F5`) is:
+`notation: "hh"`, `"fgh"`, `"prss"` and `"sgh"` say where a number stands in these hierarchies. 10^^5 (`F5`) is:
 
 | `notation` | `hierarchyForm` | |
 |---|---|---|
@@ -375,12 +375,16 @@ With this pair, something that looks affordable is. The other way round it can l
 | `"hh"` | `"one"` | `H_{ω^2·4}(30.042)` |
 | `"fgh"` | `"functions"` (default) | `f_{2}^4∘f_{1}(15.021)` |
 | `"fgh"` | `"one"` | `f_{2}^4(30.042)` |
+| `"prss"` | `"functions"` (default) | `(0,1,1,0,1,1,0,1,1,0,1,1,0,1)[15.021]` |
+| `"prss"` | `"ordinal"` | `(0,1,1,0,1,1,0,1,1,0,1,1,0,1,0,0,0,0,0)[10]` |
 
 These all say the same, by two rules: H of a sum is one function after the other, `H_{α+β}(n) = H_α(H_β(n))`, and `H_{ω^α}` is `f_α`. A plain constant only adds to the 10 first: `H_{ω+5}(10)` is `H_ω(15)`.
 
 An ordinal is always whole, so the fraction in `5.021` is not part of the usual definition. It is added to the 10 like the rest of the constant, `H_ω(15.021)`, and shows how far the number is on its way to `H_{…+6}`. With `hierarchyFraction: false` you get the largest whole ordinal that is not above the number.
 
 **Very tall ordinals are one tower with a real height.** `1.000ε10` is `f_{ω↑↑10}(10)`, and `H_{ω↑↑11}(10)`: since `f_α` is `H_{ω^α}`, H always has one ω more. `ω↑↑9.896` is ω^ω^…^(a number between 1 and 10), read with 10 for ω like `10^^9.896`. This starts at `f_{ω↑↑4}`.
+
+**Primitive sequences (PrSS)** are Bashicu matrices with one row. Each 0 begins a term of the ordinal, and the entries behind it are the exponent, one higher: `(0)` is 1, `(0,1)` is ω, `(0,1,1)` is ω², `(0,1,2)` is ω^ω. `(S)[n]` is `H_β(n)`. All of them together reach ε₀, which is as far as these readings go, so a second row is never needed. A tall ordinal is `(0,1,2,…,10)[10]` = `H_{ω↑↑11}(10)`; a fraction in the last entry is that of the height. `(0)(1)(2)[10]` is read too, and a sequence that is not standard, like `(0,0,1)`, is NaN.
 
 **Slow-growing** is the other direction: `g_α(10)` is roughly α with every ω read as 10, so it takes huge ordinals. `hierarchyForm` picks how they are written, here for F10, 10^^316 and `10{{8}}6.570`:
 
@@ -392,15 +396,16 @@ An ordinal is always whole, so the fraction in `5.021` is not part of the usual 
 
 From the large Veblen ordinal on (score 90) `"ordinal"` can be written but not read back. `MetaNum.sgh` has the engine itself, for any base: `MetaNum.sgh.g("z_0", 10).value`, `MetaNum.sgh.read(x, 3).text`. See [docs/sgh.md](docs/sgh.md).
 
-`ordinals` tunes the length of all three:
+`ordinals` tunes the length of all four:
 
 | `ordinals: { … }` | For | Default | |
 |---|---|---|---|
-| `terms` | all | 6 (`sgh`: all of them, `"one"`: 3) | terms of a sum: `ω^9·4+ω^8·8+…` with 2. At most 16 for `hh` and `fgh` |
+| `terms` | all | 6 (`sgh`: all of them, `"one"`: 3) | terms of a sum: `ω^9·4+ω^8·8+…` with 2. At most 16 for `hh`, `fgh` and `prss` |
+| `length` | `prss` | 40 | entries of a sequence: `(0,1,1,0,1,1,…)[10]` with 6 |
 | `more` | all | `true` | the mark for what is left out. `false` leaves it out, and any text without digits replaces it (`parse()` knows `…` and `...`) |
 | `decimals` | all | `decimals.plain`, or `precision` | of the fraction: `f_{2}^4∘f_{1}(15.0211)` with 4, `ψ(Ω^1.0436)` |
 | `powers` | `fgh`, `sgh` | `true` | `f_{2}^4` for `f_{2}∘f_{2}∘f_{2}∘f_{2}`, and `ψ^6(3.162)` for six ψ's in each other. `false` writes them out, and a number is how many it takes (2 for f, 4 for ψ) |
-| `tower` | `hh`, `fgh` | 4 | from which height `f_{ω↑↑h}` is used. `false` never |
+| `tower` | `hh`, `fgh`, `prss` | 4 | from which height `f_{ω↑↑h}` is used. `false` never |
 | `depth` | `sgh` | no limit | brackets inside each other: `{ terms: 2, depth: 4 }` keeps a ψ text under about 200 characters |
 
 Numbers below 10 stay plain (below 1 in `"sgh"`), and so do 10 to 20 in `"fgh"`. Long ordinals end in `…`. `parseNotation()` reads all of it back, and typed ones like `f_{1}(f_{2}(12))`. A text takes 1 to 5 ms, about a hundred times as long as other notations, so this is for a detail view and not for every number on a page. `MetaNum.readHardy(x)` gives the ordinal in parts.

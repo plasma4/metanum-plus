@@ -1,4 +1,4 @@
-// node test_hardy.js — metanum-hardy.js: readHardy(), and the notations "hh" and "fgh"
+// node test_hardy.js — metanum-hardy.js: readHardy(), and the notations "hh", "fgh", "prss" and "sgh"
 'use strict';
 const MetaNum = require('./index.js');
 const HR = require('./metanum-hardy.js');
@@ -98,6 +98,46 @@ for (const [v, options, want] of [
 check('the same ordinal is not named twice', !/(f_\{[^}]*…\})(?:\^\d+)?∘\1/.test(MetaNum.format(bands.fromScore(91.6), FGH) + MetaNum.format(bands.fromScore(90.49), FGH)));
 for (const bad of [{ notation: 'fgh', ordinals: { depth: 3 } }, { notation: 'hh', ordinals: { terms: 0 } }, { notation: 'hh', ordinals: { more: '3' } }, { notation: 'sgh', hierarchyForm: 'functions' }]) {
   let threw = false; try { MetaNum.createFormatter(bad); } catch (e) { threw = true; } check(JSON.stringify(bad) + ' is an error', threw);
+}
+
+// "prss"
+{
+  const PRSS = { notation: 'prss' }, ZEROS = { notation: 'prss', hierarchyForm: 'ordinal' }, read = (t) => MetaNum.parseNotation(t);
+  // By the definition, without any ordinal: a last 0 is taken off and n grows by 1; otherwise the part from the last
+  // smaller entry on is written n times, without the last entry
+  const run = (row, n) => {
+    row = row.slice();
+    while (row.length) {
+      const last = row.pop();
+      if (last === 0) { n++; continue; }
+      let root = row.length - 1;
+      while (row[root] >= last) root--;
+      const part = row.slice(root);
+      for (let i = 1; i < n; i++) row.push(...part);
+    }
+    return n;
+  };
+  for (const [row, n] of [[[], 10], [[0], 10], [[0, 0, 0], 11], [[0, 1], 10], [[0, 1, 0, 0], 10], [[0, 1, 0, 1], 10], [[0, 1, 0, 1, 0, 1, 0], 12], [[0, 1, 1], 10], [[0, 1, 1, 0, 1], 10]]) {
+    const text = '(' + row + ')[' + n + ']', want = run(row, n);
+    check(text + ' is ' + want, read(text).eq(want), read(text).toString());
+  }
+  for (const [v, options, want] of [
+    ['F5', PRSS, '(0,1,1,0,1,1,0,1,1,0,1,1,0,1)[15.021]'], ['F5', { ...PRSS, hierarchyFraction: false }, '(0,1,1,0,1,1,0,1,1,0,1,1,0,1)[15]'], ['F5', ZEROS, '(0,1,1,0,1,1,0,1,1,0,1,1,0,1,0,0,0,0,0)[10]'],
+    ['F5', { ...PRSS, ordinals: { length: 6 } }, '(0,1,1,0,1,1,…)[10]'], ['F5', { ...PRSS, ascii: true, ordinals: { length: 6 } }, '(0,1,1,0,1,1,...)[10]'], ['F5', { ...PRSS, ordinals: { length: 6, more: false } }, '(0,1,1,0,1,1)[10]'],
+    ['1ε10', PRSS, '(0,1,2,…,10)[10]'], ['2ε12345', { ...PRSS, ordinals: { decimals: 0 } }, '(0,1,2,…,12345)[10]'], [5, PRSS, '5'], ['1/F5', PRSS, /^1\/\(0,1,1.*\)\[15\.021\]$/], ['-F5', PRSS, /^-\(0,1,1/],
+  ]) { const got = show(v, options); check(v + ' ' + JSON.stringify(options), want.test ? want.test(got) : got === want, got + ' not ' + want); }
+  for (const t of ['(0,2)[10]', '(1)[10]', '(0,1)', '(0,1', '(0,1)[9]', '(0,,1)[10]', '(0,1)[x]', '(0,0,1)[10]', '(0,1,1,2)[10]']) check(t + ' is no number', read(t).isNaN(), read(t).toString());
+  for (const [a, b] of [['(0)(1)(2)[10]', '(0,1,2)[10]'], ['(0,1,2,…,6)[10]', 'H_{ω↑↑7}(10)'], ['(0,1,2)[10]', 'H_{ω^ω}(10)'], ['(0,1,2,1)[12.5]', 'H_{ω^(ω+1)+2.5}(10)'], ['(0,1)[(0,1)[10]]', '40']]) check(a + ' = ' + b, read(a).eq(read(b)));
+  // the same ordinal as "hh", and never down
+  const all = MetaNum.createFormatter({ ...PRSS, ordinals: { length: 3000 } }), f = MetaNum.createFormatter(PRSS), g = MetaNum.createFormatter({ ...PRSS, ascii: true }), hh = MetaNum.createFormatter(HH);
+  for (let score = 1.05, last = -1; score < 110; score += 0.37) {
+    const x = bands.fromScore(score), text = f.format(x), at = bands.score(f.parse(text));
+    check(text + ' at ' + score.toFixed(2) + ' not below the one before', at >= last - 1e-6, at + ' < ' + last);
+    check('ascii at ' + score.toFixed(2), f.parse(g.format(x)).eq(f.parse(text)), g.format(x));
+    check('as "hh" at ' + score.toFixed(2), Math.abs(bands.score(all.parse(all.format(x))) - bands.score(hh.parse(hh.format(x)))) < 1e-6, hh.format(x));
+    last = at;
+  }
+  for (const bad of [{ hierarchyForm: 'one' }, { ordinals: { powers: 3 } }, { ordinals: { length: 0 } }]) { let threw = false; try { MetaNum.createFormatter({ ...PRSS, ...bad }); } catch (e) { threw = true; } check(JSON.stringify(bad) + ' is an error', threw); }
 }
 
 // "sgh"

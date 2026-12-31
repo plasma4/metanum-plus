@@ -3,6 +3,7 @@
 //   MetaNum.readHardy(MetaNum('ee100')).text   // the ordinal β with H_β(10) ≈ x
 //   MetaNum.format(x, { notation: 'hh' })      // H_{ω^3+ω·5+2.219}(10)
 //   MetaNum.format(x, { notation: 'fgh' })     // f_{3}∘f_{1}^5(12.219)
+//   MetaNum.format(x, { notation: 'prss' })    // (0,1,1,1,0,1,0,1,0,1,0,1,0,1)[12.219], the same β as a primitive sequence
 //   MetaNum.format('1ε10', { notation: 'fgh' }) // f_{ω↑↑10.000}(10), and in "hh" H_{ω↑↑11.000}(10)
 //
 // MetaNum.hardy(y) is H_{ord(y)}(10), where ord(y) reads y's decimal digits hereditarily
@@ -133,12 +134,73 @@
   // f written c times: f^4, or f∘f∘f∘f below `from` (Infinity: always)
   const repeated = (f, c, from, join) => (c === null || c === 1 ? f : c >= from ? f + '^' + c : Array(c).fill(f).join(join));
 
-  // x >= 10 as text. options: { hierarchy: 'hh' | 'fgh', form: 'ordinal' | 'functions' | 'one', fraction, places,
-  // number(value) for a large argument, terms, tower, more, powers, height(h) }. Null below 10 = H_0(10).
+  // ── Primitive sequences (PrSS) ────────────────────────────────────────
+  // One row of a Bashicu matrix. Every 0 begins a term, and the entries behind it are the exponent, one higher:
+  // () = 0, (0) = 1, (0,1) = ω, (0,1,0) = ω+1, (0,1,1) = ω², (0,1,2) = ω^ω. With all of them one gets to ε₀, like β.
+  // (S)[n] is H_β(n). So the constant can go to the argument, where it may have a fraction: (0,1,0,0)[10] = (0,1)[12].
+
+  // The entries of the CNF tree o at `depth`, onto `out`. False: there are more than `length`.
+  function entries(o, depth, out, length) {
+    const terms = o.k === 'sum' ? o.terms : o.k === 'n' ? [{ e: null, c: Math.floor(o.v + 1e-9) }] : [];
+    if (o.k === 'tower') { // ω↑↑h is depth, depth + 1, … depth + h - 1
+      for (let i = 0, h = Math.floor(Number(o.h)); i < h; i++) { if (out.length >= length) return false; out.push(depth + i); }
+      return true;
+    }
+    for (const t of terms) {
+      for (let i = 0; i < (t.c === null ? 1 : t.c); i++) {
+        if (out.length >= length) return false;
+        out.push(depth);
+        if (t.e !== null && !entries(t.e, depth + 1, out, length)) return false;
+      }
+    }
+    return !o.trunc;
+  }
+  // ω↑↑h as (0,1,2,…,h-1). The last entry has the fraction of h.
+  function towerEntries(h, options) {
+    return '(0,1,2,…,' + (options.height ? options.height(options.fraction ? h - 1 : Math.floor(h - 1 + 1e-9)) : heightText(h - 1)).replace(/,/g, '') + ')[10]';
+  }
+  function writeSequence(reading, options) {
+    const tower = options.tower === undefined ? TOWER : options.tower;
+    if (reading.height >= tower + 1 - 1e-9 || reading.beta.k === 'tower') return towerEntries(reading.height, options);
+    const s = split(reading.beta), out = [], zeros = options.form === 'ordinal';
+    const c = options.fraction && !zeros ? s.constant : (s.constant < 10 ? Math.min(9, Math.floor(s.constant + 1e-7)) : Math.floor(s.constant + 1e-7));
+    const terms = zeros && c > 0 && !s.trunc ? s.terms.concat({ e: null, c }) : s.terms;
+    const all = entries({ k: 'sum', terms, trunc: s.trunc }, 0, out, options.length === undefined ? 40 : options.length);
+    if (!all) return '(' + out.join(',') + (options.more === '' ? '' : ',' + (options.more || '…')) + ')[10]';
+    return '(' + out.join(',') + ')[' + (zeros ? '10' : constantText(10 + c, options.fraction ? options.places : 0)) + ']';
+  }
+  // The y of a sequence, with 10 for ω: (0,1,2) is 10^10. Null for what is none.
+  function sequence(s) {
+    let m = /^0(?:,1)?(?:,2)?,…,(\d+(?:\.\d+)?(?:e\d+)?)$/.exec(s);
+    if (m) return Number(m[1]) <= 1e16 ? towerOf(Number(m[1]) + 1) : null;
+    const list = s.replace(/(,|^)…$/, '');
+    if (list === '') return new M(0);
+    if (!/^\d{1,4}(?:,\d{1,4})*$/.test(list)) return null;
+    const row = list.split(',').map(Number);
+    if (row[0] !== 0 || row.length > 5000 || row.some((e, i) => i > 0 && e > row[i - 1] + 1)) return null;
+    // Only standard sequences, whose terms never rise. (0,0,1)[10] is 21 by its own rule, between H_ω(10) and H_{ω+1}(10).
+    const value = (from, to, depth) => {
+      const terms = [];
+      for (let i = from; i < to;) {
+        let end = i + 1;
+        while (end < to && row[end] > depth) end++;
+        const e = end > i + 1 ? value(i + 1, end, depth + 1) : new M(0);
+        if (e === null || terms.length && terms[terms.length - 1].lt(e)) return null;
+        terms.push(e);
+        i = end;
+      }
+      return terms.reduceRight((sum, e) => sum.add(new M(10).pow(e)), new M(0));
+    };
+    return value(0, row.length, 0);
+  }
+
+  // x >= 10 as text. options: { hierarchy: 'hh' | 'fgh' | 'prss', form: 'ordinal' | 'functions' | 'one', fraction, places,
+  // number(value) for a large argument, terms, tower, more, powers, length, height(h) }. Null below 10 = H_0(10).
   // f_α is H_{ω^α}. So where α is ω↑↑4 or more it is written ω↑↑h with a real h, and H has ω↑↑(h+1), at the same numbers.
   function write(x, options) {
     const reading = readHardy(x, options.terms);
     if (reading === null) return null;
+    if (options.hierarchy === 'prss') return writeSequence(reading, options);
     const hh = options.hierarchy === 'hh', more = options.more === undefined ? '…' : options.more;
     const from = options.powers === undefined ? 2 : options.powers, tower = options.tower === undefined ? TOWER : options.tower;
     if (reading.height >= tower + 1 - 1e-9 || reading.beta.k === 'tower') {
@@ -183,6 +245,12 @@
     return y === null || y.isNaN() ? null : M.hardy(y);
   }
   function index(s, number) { // the y of H_{ord(y)}(10)
+    const row = /^((?:\([\d.,e…]*\))+)\[(.*)\]$/.exec(s);
+    if (row) { // (0,1,2)[10], and as a matrix of one row (0)(1)(2)[10]
+      const y = sequence(row[1].replace(/\)\(/g, ',').slice(1, -1)), inner = number(row[2]);
+      if (y === null || !inner.gte(10)) return null;
+      return y.add(readHardy(inner).y);
+    }
     const m = /^([Hf])_\{/.exec(s);
     if (!m) {
       if (s === '…') return new M(0);

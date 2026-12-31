@@ -96,7 +96,7 @@
     ["BEAF, arrays", { notation: "beaf" }], ["BEAF, braces", { notation: "beaf", beafStyle: "braces" }], ["BEAF, every level", { notation: "beaf", beafStyle: "braces", oneLevel: false }]];
   var HIER = [["Fast-growing (FGH)", { notation: "fgh" }], ["FGH, whole ordinal", { notation: "fgh", hierarchyFraction: false }], ["FGH, one function", { notation: "fgh", hierarchyForm: "one" }],
     ["Hardy (HH)", { notation: "hh" }], ["HH, whole ordinal", { notation: "hh", hierarchyFraction: false }], ["HH, as functions", { notation: "hh", hierarchyForm: "functions" }]];
-  var SLOW = [["Slow-growing (SGH)", { notation: "sgh" }], ["SGH with ψ", { notation: "sgh", hierarchyForm: "psi" }], ["SGH with ψ, short", { notation: "sgh", hierarchyForm: "psi", ordinals: { terms: 2, depth: 4 } }], ["SGH, one ψ", { notation: "sgh", hierarchyForm: "one" }]];
+  var SLOW = [["Primitive sequence (PrSS)", { notation: "prss" }], ["Slow-growing (SGH)", { notation: "sgh" }], ["SGH with ψ", { notation: "sgh", hierarchyForm: "psi" }], ["SGH with ψ, short", { notation: "sgh", hierarchyForm: "psi", ordinals: { terms: 2, depth: 4 } }], ["SGH, one ψ", { notation: "sgh", hierarchyForm: "one" }]];
   var ascii = false, styles, hier, slow; // the formatters, made again when the box "Plain ASCII" changes
   function formatters() {
     var make = function (p) { return MetaNum.createFormatter(Object.assign({ ascii: ascii }, p[1])); };
