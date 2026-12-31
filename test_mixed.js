@@ -6672,6 +6672,14 @@ console.log("\n=== G10.88: fractions past ω+25 and at heights in the millions =
 // ───────────────────────────────────────────────────────────────────────────
 // G10.66: lambertw of negative and tiny values
 // ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.96: BEAF(a, b, c) with non-integer or negative c terminates via arrow() ===");
+{
+  checkBool("G10.96 BEAF(10,3,2.5) > BEAF(10,3,2)", MetaNum.BEAF(10, 3, 2.5).gt(MetaNum.BEAF(10, 3, 2)), true);
+  checkBool("G10.96 BEAF(10,3,2.5) < BEAF(10,3,3)", MetaNum.BEAF(10, 3, 2.5).lt(MetaNum.BEAF(10, 3, 3)), true);
+  checkBool("G10.96 BEAF(10,3,0.5) is NaN", MetaNum.BEAF(10, 3, 0.5).isNaN(), true);
+  checkBool("G10.96 BEAF(10,3,-1) is NaN", MetaNum.BEAF(10, 3, -1).isNaN(), true);
+}
+
 console.log("\n=== G10.66: lambertw of negative and tiny values ===");
 (function () {
   // The main branch dropped the sign (lambertw(-0.3) was W(0.3)) and threw for most
@@ -6695,6 +6703,14 @@ console.log("\n=== G10.66: lambertw of negative and tiny values ===");
 // ───────────────────────────────────────────────────────────────────────────
 // G10.44: floor / ceil / round on negative and sub-unit values
 // ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.102: sub-unit heights 0 < y < 1 in marker ordinal methods ===");
+{
+  checkBool("G10.102 10.epsilonate(0.001) < 10", MetaNum(10).epsilonate(0.001).lt(10), true);
+  checkBool("G10.102 10.iterate(0.001) < 10", MetaNum(10).iterate(0.001).lt(10), true);
+  checkBool("G10.102 10.cuboiter(0.5) == sqrt(10)", Math.abs(MetaNum(10).cuboiter(0.5).toNumber() - Math.sqrt(10)) < 1e-12, true);
+  checkBool("G10.102 10.itermult(0.5) < 10", MetaNum(10).itermult(0.5).lt(10), true);
+}
+
 console.log("\n=== G10.44: floor / ceil / round sign and sub-unit semantics ===");
 (function () {
   var cases = [-3.9, -3.1, -3, -0.7, -0.5, -0.3, 0, 0.3, 0.5, 0.7, 3, 3.1, 3.9];
@@ -6906,6 +6922,14 @@ console.log("\n=== G10.50: toString() reciprocal form parses back ===");
 // ───────────────────────────────────────────────────────────────────────────
 // G10.69: format() of arrow levels in the billions
 // ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.97: fgh(x, y) stays monotone past y^x > 2^53 and x >= maxCols ===");
+{
+  checkBool("G10.97 fgh(10,51) < fgh(10,100)", MetaNum.fgh(10, 51).lt(MetaNum.fgh(10, 100)), true);
+  checkBool("G10.97 fgh(100,2) < fgh(100,3)", MetaNum.fgh(100, 2).lt(MetaNum.fgh(100, 3)), true);
+  checkBool("G10.97 fgh(20,5) < fgh(21,5)", MetaNum.fgh(20, 5).lt(MetaNum.fgh(21, 5)), true);
+  checkBool("G10.97 fgh(0,5) == 6", MetaNum.fgh(0, 5).eq(6), true);
+}
+
 console.log("\n=== G10.69: format() of arrow levels in the billions ===");
 (function () {
   // The display climbed one arrow level at a time: 10{10^10}10 took 10 seconds.
@@ -6919,6 +6943,15 @@ console.log("\n=== G10.69: format() of arrow levels in the billions ===");
 // ───────────────────────────────────────────────────────────────────────────
 // G10.47 follow-up to #43: iteraperiate must not decrease past 2^53
 // ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.103: readDisplayText handles @3Aa2, @5Aa3, #3Aa2 ===");
+{
+  checkBool("G10.103 @3Aa2 reads", !MetaNum("@3Aa2").isNaN(), true);
+  checkBool("G10.103 @5Aa3 reads", !MetaNum("@5Aa3").isNaN(), true);
+  checkBool("G10.103 #3Aa2 reads", !MetaNum("#3Aa2").isNaN(), true);
+  checkBool("G10.103 @3Aa2 > @2Aa2", MetaNum("@3Aa2").gt(MetaNum("@2Aa2")), true);
+  checkBool("G10.103 @1.000Aa5 == @Aa5 (unchanged)", MetaNum("@1.000Aa5").eq(MetaNum("@Aa5")), true);
+}
+
 console.log("\n=== G10.47 iteraperiate with y or x beyond MAX_SAFE_INTEGER ===");
 (function () {
   var ys = [1e15, 9e15, 9007199254740991, 1e16, 1e17, "1e100", "ee10", "F100"];
@@ -6939,6 +6972,14 @@ console.log("\n=== G10.47 iteraperiate with y or x beyond MAX_SAFE_INTEGER ===")
 // ───────────────────────────────────────────────────────────────────────────
 // G10.63 affordGeometricSeries / affordArithmeticSeries with large resources
 // ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.98: toNumber() and metaFiniteCount() stay monotone across 2^53 ===");
+{
+  checkBool("G10.98 toNumber(2^53-1) <= toNumber(2^53)", MetaNum(9007199254740991).toNumber() <= MetaNum(9007199254740992).toNumber(), true);
+  checkBool("G10.98 arrow(20) monotone across 2^53", !MetaNum(10).arrow(20)(9007199254740991).gt(MetaNum(10).arrow(20)(9007199254740992)), true);
+  checkBool("G10.98 expande monotone across 2^53", !MetaNum(10).expande(9007199254740991).gt(MetaNum(10).expande(9007199254740992)), true);
+  checkBool("G10.98 iterate monotone across 2^53", !MetaNum(10).iterate(9007199254740991).gt(MetaNum(10).iterate(9007199254740992)), true);
+}
+
 console.log("\n=== G10.63: affordGeometricSeries ===");
 (function () {
   // The binary search started from 0 and ran out of range for large answers
@@ -6974,6 +7015,15 @@ console.log("\n=== G10.63: affordGeometricSeries ===");
 // ───────────────────────────────────────────────────────────────────────────
 // G10.50: one spelling for sub-unit values whose reciprocal is past 2^53
 // ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.104: epsilonate(y) ends its tower in y and displays past y=20 ===");
+{
+  checkBool("G10.104 10.epsilonate(10) > 10.epsilonate(9)", MetaNum(10).epsilonate(10).gt(MetaNum(10).epsilonate(9)), true);
+  checkBool("G10.104 10.epsilonate(20) > 10.epsilonate(19)", MetaNum(10).epsilonate(20).gt(MetaNum(10).epsilonate(19)), true);
+  checkBool("G10.104 inv_epsilonate(10.epsilonate(10)) == 10", MetaNum(10).epsilonate(10).inv_epsilonate(10).eq(10), true);
+  checkBool("G10.104 inv_epsilonate(10.epsilonate(25)) == 25", MetaNum(10).epsilonate(25).inv_epsilonate(10).eq(25), true);
+  checkBool("G10.104 format(10.epsilonate(20)) != format(10.epsilonate(19))", format(MetaNum(10).epsilonate(20)) !== format(MetaNum(10).epsilonate(19)), true);
+}
+
 console.log("\n=== G10.50: sub-unit values past 2^53 have one spelling ===");
 (function () {
   [1e16, 3e16, 2.939e16, 1e20, 1e100, 1e300].forEach(function (v) {
@@ -7040,6 +7090,15 @@ console.log("\n=== G10.92: format() of 10{ω^5 + ...}10 ===");
 // ───────────────────────────────────────────────────────────────────────────
 // G10.67: comparisons with a tolerance
 // ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.99: fromString() handles 1/0, 1/Infinity, and 1/-Infinity ===");
+{
+  checkBool("G10.99 fromString('1/0') is +Infinity", MetaNum("1/0").isInfinite() && MetaNum("1/0").sign === 1, true);
+  checkBool("G10.99 fromString('-1/0') is -Infinity", MetaNum("-1/0").isInfinite() && MetaNum("-1/0").sign === -1, true);
+  checkBool("G10.99 fromString('1/Infinity') == 0", MetaNum("1/Infinity").eq(0), true);
+  checkBool("G10.99 fromString('1/-Infinity') == 0", MetaNum("1/-Infinity").eq(0), true);
+  checkBool("G10.99 fromString('1/10^^5') still reciprocal", MetaNum("1/10^^5").sign, 2);
+}
+
 console.log("\n=== G10.67: comparisons with a tolerance ===");
 (function () {
   // eq_tolerance looked only at the first stored number, without its E levels or
@@ -7079,6 +7138,15 @@ console.log("\n=== G10.80: fromString() and fromNumber() store values below 1 li
 // ───────────────────────────────────────────────────────────────────────────
 // G10.58: x.format() under Node without a global MetaNum
 // ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.100: tetr() convergent sub-unit bases and payload edge cases ===");
+{
+  checkBool("G10.100 0.5^^Infinity converges near 0.641186", Math.abs(MetaNum(0.5).tetr(Infinity).toNumber() - 0.6411857445) < 1e-6, true);
+  checkBool("G10.100 0.5^^1e20 converges near 0.641186", Math.abs(MetaNum(0.5).tetr(1e20).toNumber() - 0.6411857445) < 1e-6, true);
+  checkBool("G10.100 0.05^^Infinity oscillates (NaN)", MetaNum(0.05).tetr(Infinity).isNaN(), true);
+  checkBool("G10.100 1^^5(10) == 1", MetaNum(1).tetr(5, 10).eq(1), true);
+  checkBool("G10.100 10^^2(-1) == 10^(10^-1)", Math.abs(MetaNum(10).tetr(2, -1).toNumber() - Math.pow(10, 0.1)) < 1e-9, true);
+}
+
 console.log("\n=== G10.58: format() under Node without a global MetaNum ===");
 (function () {
   // This file assigns the global on line 1, so the plain-require case needs a fresh process.
@@ -7102,6 +7170,13 @@ console.log("\n=== G10.58: format() under Node without a global MetaNum ===");
 // ───────────────────────────────────────────────────────────────────────────
 // G10.62 iteratedlog past the simple range, and iteratedlog(base, times)
 // ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.101: hardy(NaN) returns NaN ===");
+{
+  checkBool("G10.101 hardy(NaN) is NaN", MetaNum.hardy(NaN).isNaN(), true);
+  checkBool("G10.101 hardy(MetaNum.NaN) is NaN", MetaNum.hardy(MetaNum.NaN).isNaN(), true);
+  checkBool("G10.101 hardy(NaN, 3) is NaN", MetaNum.hardy(NaN, 3).isNaN(), true);
+}
+
 console.log("\n=== G10.62: iteratedlog ===");
 (function () {
   // iteratedlog returned its input unchanged for anything but base 10 with a
