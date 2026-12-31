@@ -195,8 +195,9 @@
   }
 
   // ── Band scorer (docs/scorer.md) ───────────────────────────────────────────
-  // Ten points per band, 0 to 110, and 110 is the largest value MetaNum can hold. 100 is a tower of 9 w's,
-  // more than a game needs.
+  // Ten points per band, 0 to 110, and 110 is the largest value MetaNum can hold. 100 is a tower of 10 w's,
+  // more than a game needs. From w up each band counts one thing to 10: w+n, w*n, w^n, w^^n. With w read as 10,
+  // w+10 is w*2 and w*10 is w^2, so each ends where the next begins.
   // Every score is a value: fromScore(23.7) works for any fraction. Each band has a
   // coordinate that would be called steady progress there:
   //    0..10   1       .. 1e10        digits:              log10 x
@@ -205,10 +206,10 @@
   //   30..40           .. 10{10}10    arrow level:         L(x)
   //   40..50   N10     .. 10{1e10}10  digits of level:     log10 L(x)
   //   50..60           .. 10{w+1}10   nesting of 10{w}y:   n + score(y), x = Aa^n(y)
-  //   60..70           .. 10{w2}10    ordinal level:       n of w+n
-  //   70..80           .. 10{w^2}10   ordinal level:       log10 of the level, w read as 10
-  //   80..90           .. 10{w^w}10   ordinal level:       the same
-  //   90..100                         height of the ordinal tower w^w^...
+  //   60..70           .. 10{w+10}10  ordinal level:       n of w+n
+  //   70..80           .. 10{w*10}10  ordinal level:       n of w*n
+  //   80..90           .. 10{w^10}10  ordinal level:       n of w^n
+  //   90..100          .. 10{w^^10}10 height of the ordinal tower w^w^...
   //   100..110         .. the limit   digits of that height
   var LN5 = Math.log(5);
 
@@ -284,7 +285,8 @@
       } },
     { label: "ordinal level up to w2", from: 11, to: 20, near: true, inverse: function (c) { return atLevel(c); },
       func: function (x) { var at = ordinalPosition(x.toCore()); return at === null ? NaN : at.index; } },
-    { label: "ordinal level up to w^2", from: Math.log10(20), to: 2, near: true, func: indexDigits, inverse: function (c) { return atLevel(Math.pow(10, c)); } },
+    { label: "ordinal level up to w^2", from: 2, to: 10, near: true, inverse: function (c) { return atLevel(10 * c); },
+      func: function (x) { var at = ordinalPosition(x.toCore()); return at === null ? NaN : at.index / 10; } },
     { label: "ordinal level up to w^w", from: 2, to: 10, near: true, func: indexDigits, inverse: function (c) { return atLevel(Math.pow(10, c)); } },
     { label: "height of the ordinal tower", from: 2, to: 10, func: towerOf, inverse: fromTower },
     { label: "digits of that height", from: 1, to: Math.log10(TOP), func: function (x) { return Math.log10(towerOf(x)); },

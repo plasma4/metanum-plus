@@ -92,7 +92,8 @@ var require_format_metanum = __commonJS({
       significantDigits: 0,
       //0~15: above 0, this many digits in all replace the decimal places above
       layerStyle: "symbols"
-      //"symbols" (!2.000Aa4) or "epsilon" (4.000ε1) for levels past the letters
+      //"symbols" (!2.000Aa4) or "epsilon" (4.000ε1) for levels past the letters, or "omega" (1.000ω4)
+      //for every level from ω+1 up, in place of stacked names too (MetaNum+: "omega")
     };
     [["sciSignificantDigits", "sciDecimalPlaces"], ["epsilonSignificantDigits", "epsilonDecimalPlaces"]].forEach(function(names) {
       Object.defineProperty(FORMAT_OPTIONS2, names[0], {
@@ -615,7 +616,9 @@ var require_format_metanum = __commonJS({
           rows = rows.slice(1);
         }
         if (rows.length === 0 && r0.length === 1 && finiteRows.length === 0 && r0[0] <= 10) return n + Math.log10(r0[0]);
-        return n + 1 + Math.log10(Math.min(10, Math.max(1, letterArgument(P, rows, r0, finiteRows))));
+        let y = letterArgument(P, rows, r0, finiteRows);
+        if (y >= 1e10 && y < Infinity) return n + 1 + letterArgument(A, [], [y], []);
+        return n + 1 + Math.log10(Math.min(10, Math.max(1, y)));
       }
       let z = 1;
       while (!A[z]) z++;
@@ -944,6 +947,39 @@ var require_format_metanum = __commonJS({
       return regularFormat(alpha, places) + "\u03B5" + commaFormat(beta);
     }
     __name(epsilonText, "epsilonText");
+    function omegaText(num, precision, small) {
+      let at = num.layer > 0 || num.array.length > 1 ? ordinalPosition(num) : null;
+      if (at === null || num.layer === 0 && num.array.length === 2 && num.array[0].length === 1 && num.array[1].join() === "1,0,1") return null;
+      if (num.layer > 0 || at.index >= 1e10) return tidyTail(epsilonText(num));
+      if (num.array[num.array.length - 1].some(function(count) {
+        return count >= 9;
+      })) {
+        let one = /^(\d[\d.]*)?[A-Z][a-z]+(\d[\d,]*|\d(?:\.\d+)?E[\d,]+)$/.exec(formatCanonical(num, precision, small));
+        if (one !== null && (/E/.test(one[2]) || Number(one[2].replace(/,/g, "")) > 10)) return null;
+      }
+      let digits = FORMAT_OPTIONS2.multiLetterDigits | 0, name = "Ab", x = 2 * Math.pow(5, at.index - 10), beta = Math.floor(x + 1e-9), alpha = Math.pow(10, Math.max(0, x - beta));
+      if (at.index >= 11) {
+        let build = (MetaNum2.Core || MetaNum2)._atLevel, low = at.index, high = low + 0.05;
+        if (build && low < 100 && low % 1 < 0.05 && build(low, 0).lt(num) && build(high, 0).gt(num)) {
+          for (let i = 0; i < 12; i++) {
+            let middle = (low + high) / 2;
+            if (build(middle, 0).lte(num)) low = middle;
+            else high = middle;
+          }
+          at.index = low;
+        }
+        name = "\u03C9";
+        beta = Math.floor(Math.log10(at.index) + 1e-12);
+        alpha = Math.max(1, at.index / Math.pow(10, beta));
+        if (beta === 1) digits++;
+      }
+      let few = beta === (name === "\u03C9" ? 1 : 2), significant = FORMAT_OPTIONS2.significantDigits | 0;
+      let text = few && (digits < 1 || significant === 1) ? roundDecimals2(alpha, 1, roundingMode(), significant && 2, roundingNoise) : regularFormat(alpha, digits);
+      if (Number(text) < 10) return text + name + beta;
+      if (name === "\u03C9" && beta === 9) return regularFormat(1, FORMAT_OPTIONS2.epsilonDecimalPlaces | 0) + "\u03B52";
+      return regularFormat(1, FORMAT_OPTIONS2.multiLetterDigits | 0) + name + (beta + 1);
+    }
+    __name(omegaText, "omegaText");
     function formatLayer(num, precision, precision2, precision3, precision4) {
       let sym = symbolName(num.layer);
       let inner = num.clone();
@@ -1542,6 +1578,8 @@ var require_format_metanum = __commonJS({
       if (v.layer > 0 || v.array.length > 1) roundingNoise = 3e-6;
       else roundingNoise = v.array[0].length > 1 ? Math.min(3e-6, 3e-11 + 1e-12 * largest) : 3e-14;
       try {
+        let level = FORMAT_OPTIONS2.layerStyle === "omega" && v.sign === 1 ? omegaText(v, p, small) : null;
+        if (level !== null) return level;
         let text = formatCanonical(v, p, small);
         if (FORMAT_OPTIONS2.gradualLetters) text = shortenLetter(text, v, p, small);
         if (FORMAT_OPTIONS2.layerStyle !== "epsilon" || v.sign !== 1 || !/[!@#$%&~<>?]/.test(text)) return text;
@@ -8993,6 +9031,12 @@ var require_metanum = __commonJS({
           }
           return x.normalize();
         }
+        var omegaLetter = s.match(/^(\d+(?:\.\d+)?)?\u03C9(\d+(?:\.\d+)?)$/);
+        if (omegaLetter) {
+          var omegaLevel = Number((Math.pow(10, Number(omegaLetter[2])) * (omegaLetter[1] === void 0 ? 1 : Number(omegaLetter[1]))).toPrecision(15));
+          var omegaValue = omegaLevel > 0 ? Q._atLevel(omegaLevel, 0) : MetaNum2.NaN.clone();
+          return negateIt ? omegaValue.neg() : omegaValue;
+        }
         var epsilonText = s.match(/^(\d[\d,]*(?:\.\d+)?)?\u03B5(\d[\d,]*(?:\.\d+)?)(?:e(\d[\d,]*))?$/i);
         if (epsilonText) {
           var epsPlain = /* @__PURE__ */ __name(function(text) {
@@ -13613,9 +13657,19 @@ var require_metanum_scorer = __commonJS({
             return at === null ? NaN : at.index;
           }, "func")
         },
-        { label: "ordinal level up to w^2", from: Math.log10(20), to: 2, near: true, func: indexDigits, inverse: /* @__PURE__ */ __name(function(c) {
-          return atLevel(Math.pow(10, c));
-        }, "inverse") },
+        {
+          label: "ordinal level up to w^2",
+          from: 2,
+          to: 10,
+          near: true,
+          inverse: /* @__PURE__ */ __name(function(c) {
+            return atLevel(10 * c);
+          }, "inverse"),
+          func: /* @__PURE__ */ __name(function(x) {
+            var at = ordinalPosition(x.toCore());
+            return at === null ? NaN : at.index / 10;
+          }, "func")
+        },
         { label: "ordinal level up to w^w", from: 2, to: 10, near: true, func: indexDigits, inverse: /* @__PURE__ */ __name(function(c) {
           return atLevel(Math.pow(10, c));
         }, "inverse") },
@@ -13873,7 +13927,7 @@ var require_metanum_format = __commonJS({
         var fullPrecision = cfg.fullPrecision === true || notation === "full";
         var rounding = choice(cfg, "rounding", ["floor", "round", "ceil"], "round");
         var significantDigits = cfg.significantDigits > 0 ? cfg.significantDigits : 0;
-        var layers = choice(cfg, "layers", ["symbols", "epsilon", "ordinal", "omega"], "symbols");
+        var layers = choice(cfg, "layers", ["omega", "symbols", "epsilon", "ordinal"], "omega");
         var beafStyle = choice(cfg, "beafStyle", ["array", "braces"], "array");
         var exponentLetter = choice(cfg, "exponentLetter", ["e", "E"], "e");
         var inverse = inverseRule(cfg.reciprocal), inverseAround = inverse.around;
@@ -13951,7 +14005,7 @@ var require_metanum_format = __commonJS({
           return text;
         }
         __name(grouped, "grouped");
-        var letterOpts = { epsilonDecimalPlaces: epsilonDecimals, layerStyle: layers === "symbols" ? "symbols" : "epsilon", significantDigits };
+        var letterOpts = { epsilonDecimalPlaces: epsilonDecimals, layerStyle: layers === "ordinal" ? "epsilon" : layers, significantDigits };
         if (cfg.precision !== void 0 || cfg.decimals) {
           letterOpts.decimalPlaces = plainDecimals;
           letterOpts.sciDecimalPlaces = sciDecimals;
@@ -13973,7 +14027,7 @@ var require_metanum_format = __commonJS({
         function letterFormat(core) {
           var text = engineText(core);
           if (!withMantissa) return text;
-          var TAIL = /(\d[\d.,]*)([A-Z][a-z]*|ε)(-?)(\d[\d,]*)$/, tail = TAIL.exec(text);
+          var TAIL = /(\d[\d.,]*)([A-Z][a-z]*|[εω])(-?)(\d[\d,]*)$/, tail = TAIL.exec(text);
           if (tail === null || withMantissa(tail[2])) return text;
           var before = letterOpts, way = direction, exact;
           letterOpts = Object.assign({}, letterOpts, EXACT_DIGITS);
@@ -14007,6 +14061,8 @@ var require_metanum_format = __commonJS({
         function tailText(letter, x, minus) {
           var region = regionOf(letter), rule = region === "scientific" ? gradual : region === "epsilon" ? gradualEpsilon : gradualLetters;
           var decimals = region === "scientific" ? sciDecimals : region === "letters" ? letterDecimals : region === "names" ? nameDecimals : epsilonDecimals;
+          if (letter === "\u03C9" && x < 2) decimals = Math.max(2, decimals + 1);
+          if (letter === "Ab" && x < 3 && layers === "omega") decimals = Math.max(2, decimals);
           var places = /* @__PURE__ */ __name(function(n) {
             return rule ? rule(String(Math.floor(n)).length, decimals, region) : decimals;
           }, "places");
@@ -14305,25 +14361,6 @@ var require_metanum_format = __commonJS({
           return "10{" + ["", "\u03C9^(", "\u03C9^\u03C9^("][towers - 1] + (power === 1 ? "\u03C9" : "\u03C9^" + power) + "\xB7" + c + (towers > 1 ? ")" : "") + "}10";
         }
         __name(ordinalFormat, "ordinalFormat");
-        function omegaFormat(core) {
-          var eng = letterEngine(), at = core.layer === 0 && core.array.length > 1 && eng ? eng.ordinalPosition(core) : null;
-          if (at === null || at.index >= 1e10 || core.array.length === 2 && core.array[0].length === 1 && core.array[1].join() === "1,0,1") return letterFormat(core);
-          if (at.index < 11) {
-            var height = 2 * Math.pow(5, at.index - 10);
-            if (withMantissa && !withMantissa("Ab")) return "Ab" + trimFixed(height, nameDecimals);
-            var whole = Math.floor(height + 1e-9), alpha = trimFixed(Math.pow(10, Math.max(0, height - whole)), nameDecimals, 1);
-            return Number(alpha) >= 10 ? trimFixed(1, nameDecimals) + "Ab" + (whole + 1) : alpha + "Ab" + whole;
-          }
-          var power = Math.max(1, Math.floor(Math.log10(at.index) + 1e-12)), places = power === 1 ? nameDecimals + 1 : nameDecimals;
-          if (withMantissa && !withMantissa("\u03C9")) return "\u03C9" + trimFixed(Math.log10(at.index), places);
-          var c = trimFixed(Math.max(1, at.index / Math.pow(10, power)), places, 1);
-          if (Number(c) >= 10) {
-            c = trimFixed(1, nameDecimals);
-            power++;
-          }
-          return power >= 10 ? tailText("\u03B5", 2, "") : c + "\u03C9" + power;
-        }
-        __name(omegaFormat, "omegaFormat");
         var insideArray = false;
         function beafText(level, b) {
           if (beafStyle === "braces" && !insideArray && level.length <= 2 && (level[1] || 0) < 4) {
@@ -14404,9 +14441,8 @@ var require_metanum_format = __commonJS({
             }
             var array = notation === "beaf" ? beafFormat(core) : null;
             if (array !== null) return array;
-            return layers === "ordinal" ? ordinalFormat(core) : layers === "omega" ? omegaFormat(core) : letterFormat(core);
+            return layers === "ordinal" ? ordinalFormat(core) : letterFormat(core);
           }
-          if (layers === "omega") return omegaFormat(core);
           if (layers === "ordinal" && notation !== "letter" && (core.layer > 0 || core.array.length > 1)) return ordinalFormat(core);
           if (psiVariant === "rle" && notation !== "letter" && core.layer === 0 && core.array.length === 1) {
             var r0 = core.array[0];
@@ -14578,13 +14614,6 @@ var require_metanum_format = __commonJS({
             });
             return named === null ? MetaNum2.NaN : s[0] === "-" ? named.neg() : named;
           }
-          var omega = /^(-?)(1\/)?(\d+(?:\.\d+)?)?ω(\d+(?:\.\d+)?)$/.exec(s);
-          if (omega) {
-            var level = Math.pow(10, Number(omega[4])) * (omega[3] === void 0 ? 1 : Number(omega[3]));
-            var omegaValue = level > 0 ? MetaNum2.fromCore(MetaNum2.Core._atLevel(Number(level.toPrecision(15)), 0)) : MetaNum2.NaN;
-            if (omega[2]) omegaValue = omegaValue.rec();
-            return omega[1] ? omegaValue.neg() : omegaValue;
-          }
           if (mode === "canonical" || s.indexOf("M0:") === 0 || s.indexOf("M1:") === 0) {
             return Codec.fromCanonicalString(s);
           }
@@ -14734,6 +14763,7 @@ var require_metanum_format = __commonJS({
       if (engineOptions && engineOptions.exponentLetter === void 0) {
         engineOptions.exponentLetter = "e";
         engineOptions.gradualPlain = engineOptions.gradualEpsilon = engineOptions.gradualLetters = true;
+        engineOptions.layerStyle = "omega";
         engineOptions.epsilonDecimalPlaces = 3;
       }
       MetaNum2.prototype.format = function(arg, small) {

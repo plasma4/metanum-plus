@@ -8003,6 +8003,14 @@
       return x.normalize();
     }
 
+    // αωβ: 10{ω^β·α}10 with the digits of α on the lower powers of ω, and ωx is ω with β + log10 α = x, as for αεβ below
+    var omegaLetter = s.match(/^(\d+(?:\.\d+)?)?\u03C9(\d+(?:\.\d+)?)$/);
+    if (omegaLetter) {
+      var omegaLevel = Number((Math.pow(10, Number(omegaLetter[2])) * (omegaLetter[1] === undefined ? 1 : Number(omegaLetter[1]))).toPrecision(15));
+      var omegaValue = omegaLevel > 0 ? Q._atLevel(omegaLevel, 0) : MetaNum.NaN.clone();
+      return negateIt ? omegaValue.neg() : omegaValue;
+    }
+
     // αεβ (README): a tower of β ω's topped by α, 10{ω^...^ω^α}10. With αεβ = ε(β + log10 α), as αFβ is F(β + log10 α)
     // for tens, εx is 10{ω^^x}10 for a real x. ({m}ε{n} above is the stored form [1, 0.., 1] at layer n, one ω higher.)
     var epsilonText = s.match(/^(\d[\d,]*(?:\.\d+)?)?\u03B5(\d[\d,]*(?:\.\d+)?)(?:e(\d[\d,]*))?$/i);

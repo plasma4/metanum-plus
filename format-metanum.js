@@ -50,7 +50,8 @@ const FORMAT_OPTIONS = {
   rounding: "default",          //"floor", "round" or "ceil", of the value: the floor of -1.5 is -2.
                                 //"default" is "round", but numbers shown without decimals are cut (1,234 for 1234.9)
   significantDigits: 0,         //0~15: above 0, this many digits in all replace the decimal places above
-  layerStyle: "symbols"         //"symbols" (!2.000Aa4) or "epsilon" (4.000ε1) for levels past the letters
+  layerStyle: "symbols"         //"symbols" (!2.000Aa4) or "epsilon" (4.000ε1) for levels past the letters, or "omega" (1.000ω4)
+                                //for every level from ω+1 up, in place of stacked names too (MetaNum+: "omega")
 }
 // The names before 2026-12-30: both options always counted decimals, not significant digits.
 ;[["sciSignificantDigits", "sciDecimalPlaces"], ["epsilonSignificantDigits", "epsilonDecimalPlaces"]].forEach(function (names) {
@@ -643,7 +644,10 @@ function letterArgument(A, rows, r0, finiteRows) {
         if (rows.length > 0 && sameLevel(rows[0].A, P)) { n = rows[0].n; rows = rows.slice(1) }
         if (rows.length === 0 && r0.length === 1 && finiteRows.length === 0 && r0[0] <= 10) return n + Math.log10(r0[0])
         // (past 10 the argument is itself a plain number, which every letter from Aa up puts at 1)
-        return n + 1 + Math.log10(Math.min(10, Math.max(1, letterArgument(P, rows, r0, finiteRows))))
+        // but from 1e10 = 10{1}10 on it is a level of its own again: 10{A}(1+z) = 10{P}y with 10{A}z = y
+        let y = letterArgument(P, rows, r0, finiteRows)
+        if (y >= 1e10 && y < Infinity) return n + 1 + letterArgument(A, [], [y], [])
+        return n + 1 + Math.log10(Math.min(10, Math.max(1, y)))
     }
     let z = 1
     while (!A[z]) z++
@@ -1022,6 +1026,38 @@ function epsilonText(num) {
     let places = FORMAT_OPTIONS.epsilonDecimalPlaces | 0
     if (FORMAT_OPTIONS.gradualEpsilon) places = gradualPlaces(String(beta).length, places, FORMAT_OPTIONS.sciDecimalThreshold | 0, "epsilon")
     return regularFormat(alpha, places) + "ε" + commaFormat(beta)
+}
+
+// αωβ = 10{ω^β·α}10, the digits of α going to the lower powers of ω: 2.500ω3 is 10{ω^3·2 + ω^2·5}10. Then αεβ from ω^ω.
+// Null for one name on a number past 10, which stays as it is: Aa79 and Ab12,345 count something the level does not show.
+function omegaText(num, precision, small) {
+    let at = num.layer > 0 || num.array.length > 1 ? ordinalPosition(num) : null
+    if (at === null || num.layer === 0 && num.array.length === 2 && num.array[0].length === 1 && num.array[1].join() === "1,0,1") return null
+    if (num.layer > 0 || at.index >= 1e10) return tidyTail(epsilonText(num))
+    if (num.array[num.array.length - 1].some(function (count) { return count >= 9 })) {
+        let one = /^(\d[\d.]*)?[A-Z][a-z]+(\d[\d,]*|\d(?:\.\d+)?E[\d,]+)$/.exec(formatCanonical(num, precision, small))
+        if (one !== null && (/E/.test(one[2]) || Number(one[2].replace(/,/g, "")) > 10)) return null
+    }
+    let digits = FORMAT_OPTIONS.multiLetterDigits | 0, name = "Ab", x = 2 * Math.pow(5, at.index - 10), beta = Math.floor(x + 1e-9), alpha = Math.pow(10, Math.max(0, x - beta))
+    // Below ω+1 the level hardly moves, so there it is one Ab: 10{ω+f}10 = 10{ω+1}(2·5^f)
+    if (at.index >= 11) {
+        // Just past a whole level the engine's fractions run a little behind: take the level that reads back as this value
+        let build = (MetaNum.Core || MetaNum)._atLevel, low = at.index, high = low + 0.05
+        if (build && low < 100 && low % 1 < 0.05 && build(low, 0).lt(num) && build(high, 0).gt(num)) {
+            for (let i = 0; i < 12; i++) { let middle = (low + high) / 2; if (build(middle, 0).lte(num)) low = middle; else high = middle }
+            at.index = low
+        }
+        name = "ω"
+        beta = Math.floor(Math.log10(at.index) + 1e-12)
+        alpha = Math.max(1, at.index / Math.pow(10, beta))
+        if (beta === 1) digits++                    // ω·2+3.45 is 2.3450ω1
+    }
+    // 1.05Ab2 and 1.1ω1 are just past 10{ω}10, and 1Ab2 or 1ω1 would be 10{ω}10 itself: two digits there at least
+    let few = beta === (name === "ω" ? 1 : 2), significant = FORMAT_OPTIONS.significantDigits | 0
+    let text = few && (digits < 1 || significant === 1) ? roundDecimals(alpha, 1, roundingMode(), significant && 2, roundingNoise) : regularFormat(alpha, digits)
+    if (Number(text) < 10) return text + name + beta
+    if (name === "ω" && beta === 9) return regularFormat(1, FORMAT_OPTIONS.epsilonDecimalPlaces | 0) + "ε2"
+    return regularFormat(1, FORMAT_OPTIONS.multiLetterDigits | 0) + name + (beta + 1)
 }
 
 // ─── Format with Layer (symbol notation) ─────────────────────────
@@ -1734,6 +1770,8 @@ function format(num, precision, small) {
     if (v.layer > 0 || v.array.length > 1) roundingNoise = 3e-6
     else roundingNoise = v.array[0].length > 1 ? Math.min(3e-6, 3e-11 + 1e-12 * largest) : 3e-14
     try {
+        let level = FORMAT_OPTIONS.layerStyle === "omega" && v.sign === 1 ? omegaText(v, p, small) : null
+        if (level !== null) return level
         let text = formatCanonical(v, p, small)
         if (FORMAT_OPTIONS.gradualLetters) text = shortenLetter(text, v, p, small)
         if (FORMAT_OPTIONS.layerStyle !== "epsilon" || v.sign !== 1 || !/[!@#$%&~<>?]/.test(text)) return text

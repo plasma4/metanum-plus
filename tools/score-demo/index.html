@@ -16,7 +16,7 @@
   #demo .now > :last-child { flex: 1; min-width: 0; }
   #demo #s, #demo #v { font: 600 30px/1.5 var(--font-sans, system-ui, sans-serif); font-variant-numeric: tabular-nums; }
   #demo #s, #demo #v { box-sizing: border-box; color: inherit; background: transparent; border: 1px solid var(--d-line); border-radius: var(--d-r); padding: 0 10px; }
-  #demo #s { box-sizing: content-box; width: 6ch; appearance: textfield; -moz-appearance: textfield; } #demo #v { width: 100%; }
+  #demo #s { box-sizing: content-box; width: 7ch; appearance: textfield; -moz-appearance: textfield; } #demo #v { width: 100%; }
   #demo #v.bad { border-color: #d03b3b; }
   #demo #s::-webkit-inner-spin-button, #demo #s::-webkit-outer-spin-button { appearance: none; margin: 0; }
   @media (max-width: 700px) { #demo .now { flex-direction: column; } }
@@ -61,7 +61,7 @@
   <p class="dim note">The largest ordinal whose value at 10 is not above the number. H and f are the same reading: H<sub>ω^a·c</sub> is f<sub>a</sub> applied c times, and a constant only adds to the 10: H<sub>ω+2</sub>(10) = H<sub>ω</sub>(12). The usual ordinals are whole. A fraction, as in H<sub>ω+2.219</sub>(10) = H<sub>ω</sub>(12.219), shows how far the number is on the way to the next one. Long texts stay on one line; select one to see all of it.</p>
   <div class="scroll"><table class="names"><tbody id="ord"></tbody></table></div>
   <h2>The bands</h2>
-  <p class="dim note">100 is far enough for a game. The last band goes on to the largest number MetaNum can hold.</p>
+  <p class="dim note">100 is far enough for a game. The last band goes on to the largest number MetaNum can hold. From ω on every band counts one thing up to 10. All of this is read at 10, so ω+10 is the same as ω·2, and ω·10 the same as ω².</p>
   <div class="scroll"><table><thead><tr><th>Score</th><th>Numbers</th><th>Steady progress means</th><th>Example</th></tr></thead><tbody id="bands"></tbody></table></div>
   <h2>Straight or curved: how the score rises in the first five bands</h2>
   <div class="key"><span><i style="border-color:var(--d-hue)"></i>Curved: the rate matches at the joins, but each band slows down toward its end</span><span class="dim"><i style="border-top-style:dashed"></i>Straight (the default)</span></div>
@@ -86,15 +86,15 @@
     ["F1e10 to N10", "one more arrow"],
     ["N10 to 10{1e10}10", "one more digit in the number of arrows"],
     ["to 10{ω+1}10", "one more nesting: the number of arrows is itself written with arrows"],
-    ["to 10{ω·2}10", "the next ordinal level: ω+1, ω+2 … ω·2"],
-    ["to 10{ω²}10", "one more ω in the level: ω·2, ω·3 … ω²"],
-    ["to 10{ω^ω}10", "a higher power of ω"],
-    ["to a tower of 9 ω", "one more ω in the tower ω^ω^…"],
+    ["to 10{ω+10}10", "ω+n: ω+1, ω+2 … ω+10, which is ω·2"],
+    ["to 10{ω·10}10", "ω·n: ω·2, ω·3 … ω·10, which is ω²"],
+    ["to 10{ω^10}10", "ω^n: ω², ω³ … ω^10, which is ω^ω"],
+    ["to a tower of 10 ω", "one more ω in the tower ω^ω^…"],
     ["to MetaNum's limit", "one more digit in the height of that tower"]];
   var AXIS = [["1", "1e10"], ["1e10", "F10"], ["F10", "F1e10"], ["F1e10", "N10"], ["N10", "10{1e10}10"]];
   var esc = function (t) { return String(t).replace(/[&<>]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]; }); };
   $("strip").innerHTML = INFO.map(function (b, i) { return '<button data-i="' + i + '">' + i * 10 + "–" + (i * 10 + 10) + "<span>" + b[0] + "</span></button>"; }).join("");
-  var STYLES = [["Default: MetaNum.format(x)", {}], ["Letters", { notation: "letter" }], ["Letters, no mantissa", { notation: "letter", mantissa: false }], ["Letters, then ω and ε", { layers: "omega" }], ["Letters, then ε", { notation: "letter", layers: "epsilon" }], ["Ordinal arrows", { layers: "ordinal" }],
+  var STYLES = [["Default: MetaNum.format(x)", {}], ["Letters", { notation: "letter" }], ["Letters, no mantissa", { notation: "letter", mantissa: false }], ["Base MetaNum: names, symbols", { notation: "letter", layers: "symbols" }], ["Names, then ε", { notation: "letter", layers: "epsilon" }], ["Ordinal arrows", { layers: "ordinal" }],
     ["BEAF, arrays", { notation: "beaf" }], ["BEAF, braces", { notation: "beaf", beafStyle: "braces" }]].map(function (p) { return [p[0], MetaNum.createFormatter(p[1])]; });
   var HIER = [["Fast-growing (FGH)", { notation: "fgh" }], ["FGH, whole ordinal", { notation: "fgh", hierarchyFraction: false }], ["FGH, one function", { notation: "fgh", hierarchyForm: "one" }],
     ["Hardy (HH)", { notation: "hh" }], ["HH, whole ordinal", { notation: "hh", hierarchyFraction: false }], ["HH, as functions", { notation: "hh", hierarchyForm: "functions" }]].map(function (p) { return [p[0], MetaNum.createFormatter(p[1])]; });
@@ -125,12 +125,13 @@
   var MAX = scale.maxScore, score = 23.7, current, timer = 0, due = 0, held = false;
   var clamp = function (s) { return Math.min(MAX, Math.max(0, Math.round(s * 1e6) / 1e6)); };
   var amount = function () { return Number($("step").value) || 0; };
-  function show(s) { put(clamp(s), scale.fromScore(clamp(s))); }
+  function show(s, how) { put(clamp(s), scale.fromScore(clamp(s)), how); }
   function put(s, x, typing) { // typing: the field that is being typed in, which keeps its text
     score = s; current = x; $("r").value = s;
     var places = Math.min(6, Math.max(2, ($("step").value.split(".")[1] || "").length));
-    $("s").style.width = 4 + places + "ch";
-    if (typing !== "s") $("s").value = s.toFixed(places);
+    $("s").style.width = Math.max(7, 4 + places) + "ch";
+    // a score of its own shows up to 6 digits, 10.3761; while it plays, as many decimals as the step has
+    if (typing !== "s") $("s").value = s.toFixed(typing === "play" ? places : Math.max(places, (String(Number(s.toPrecision(6))).split(".")[1] || "").length));
     if (typing !== "v") $("v").value = x.format();
     $("v").className = "";
     names(STYLES.map(function (p) { return p[1].format(x); }).concat(x.toString()));
@@ -142,7 +143,7 @@
   function run() { $("play").textContent = "Pause"; due = performance.now(); tick(); }
   function tick() {
     var next = clamp(score + amount());
-    show(next);
+    show(next, "play");
     if (next === (amount() < 0 ? 0 : MAX) || amount() === 0) return stop();
     due = Math.max(performance.now(), due + Math.max(10, Number($("every").value) || 50));
     timer = setTimeout(tick, due - performance.now());

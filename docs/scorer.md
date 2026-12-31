@@ -24,14 +24,17 @@ bands.fromScore(110);         // the largest layer
 | 30–40 | F1e10 to N10 = `10{10}10` | arrow level: `L(x)` below |
 | 40–50 | N10 to `10{1e10}10` | digits of the level: `log10 L(x)` |
 | 50–60 | to about `10{ω+1}10` | how often `10{ω}y` is nested: x = Aa(Aa(…y)), y from the bands before |
-| 60–70 | to `10{ω·2}10` | ordinal level ω+n: `n`, from 1 to 10 |
-| 70–80 | to `10{ω²}10` | ordinal level read with ω = 10: `log10 N` for x = `10{N}10`, N from 20 to 100 |
-| 80–90 | to `10{ω^ω}10` | ordinal level, as before |
-| 90–100 | to a tower of 9 ω | height of the ordinal tower: `slog N` |
+| 60–70 | to `10{ω+10}10` = `10{ω·2}10` | `n` of the level ω+n |
+| 70–80 | to `10{ω·10}10` = `10{ω²}10` | `n` of ω·n |
+| 80–90 | to `10{ω^10}10`, about `10{ω^ω}10` | `n` of ω^n |
+| 90–100 | to a tower of 10 ω, `1ε10` | `n` of ω^^n |
 | 100–110 | to `ε9.007e15` | digits of that height |
 
 - 100 is a practical end for a game; the last band is only there so that every number has a score. The band to ω·2 was added on
   2026-12-30, and moved everything from ω² on up by 10.
+- **Why ω·2 has a band although ω+1 to ω² looks small.** With ω read as 10 the levels ω+1, ω·2 and ω² are 11, 20 and 100, close together next to
+  1e10 for ω^ω. But differences between levels say little: each step from ω+n to ω+n+1 is a whole new operation. What the bands go by is what is
+  counted to 10: ω+n (adding), ω·n (multiplying), ω^n (powers), ω^^n (towers). Without the split one band would first add and then multiply.
 - Above 60 the coordinate is the level itself, read with ω = 10 (`ω·3 + 4.5` is 34.5, `ω²` is 100), so one
   ordinary number indexes every ordinal level and fractions move the value. Until 2026-12-30 it went through
   `hardy(n)`, which reads whole digits: levels up to ω^ω moved in whole-number steps.

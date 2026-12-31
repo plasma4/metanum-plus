@@ -136,7 +136,7 @@
     var fullPrecision = cfg.fullPrecision === true || notation === "full";
     var rounding = choice(cfg, "rounding", ["floor", "round", "ceil"], "round");
     var significantDigits = cfg.significantDigits > 0 ? cfg.significantDigits : 0;
-    var layers = choice(cfg, "layers", ["symbols", "epsilon", "ordinal", "omega"], "symbols");
+    var layers = choice(cfg, "layers", ["omega", "symbols", "epsilon", "ordinal"], "omega");
     var beafStyle = choice(cfg, "beafStyle", ["array", "braces"], "array");
     // "e" or "E" in front of an exponent: 1.500e50
     var exponentLetter = choice(cfg, "exponentLetter", ["e", "E"], "e");
@@ -215,7 +215,7 @@
     // `cfg.letter` overrides any FORMAT_OPTIONS key (useCommas, sciThreshold, …).
     // They are applied around each call and restored, so formatters with
     // different settings do not disturb each other or the global defaults.
-    var letterOpts = { epsilonDecimalPlaces: epsilonDecimals, layerStyle: layers === "symbols" ? "symbols" : "epsilon", significantDigits: significantDigits };
+    var letterOpts = { epsilonDecimalPlaces: epsilonDecimals, layerStyle: layers === "ordinal" ? "epsilon" : layers, significantDigits: significantDigits };
     if (cfg.precision !== undefined || cfg.decimals) {
       letterOpts.decimalPlaces = plainDecimals;
       letterOpts.sciDecimalPlaces = sciDecimals;
@@ -236,7 +236,7 @@
       var text = engineText(core);
       if (!withMantissa) return text;
       // Rewrite the αΓβ at the end from its argument x = β + log α, read off 12 decimals
-      var TAIL = /(\d[\d.,]*)([A-Z][a-z]*|ε)(-?)(\d[\d,]*)$/, tail = TAIL.exec(text);
+      var TAIL = /(\d[\d.,]*)([A-Z][a-z]*|[εω])(-?)(\d[\d,]*)$/, tail = TAIL.exec(text);
       if (tail === null || withMantissa(tail[2])) return text;
       var before = letterOpts, way = direction, exact;
       letterOpts = Object.assign({}, letterOpts, EXACT_DIGITS);
@@ -255,6 +255,8 @@
     function tailText(letter, x, minus) {
       var region = regionOf(letter), rule = region === "scientific" ? gradual : region === "epsilon" ? gradualEpsilon : gradualLetters;
       var decimals = region === "scientific" ? sciDecimals : region === "letters" ? letterDecimals : region === "names" ? nameDecimals : epsilonDecimals;
+      if (letter === "ω" && x < 2) decimals = Math.max(2, decimals + 1); // below ω^2, as in the engine
+      if (letter === "Ab" && x < 3 && layers === "omega") decimals = Math.max(2, decimals);
       var places = function (n) { return rule ? rule(String(Math.floor(n)).length, decimals, region) : decimals; };
       if (withMantissa && !withMantissa(letter)) {
         // x carries an error of about 3e-11, more for a large count or a name: that much is not a reason to round
@@ -519,24 +521,6 @@
       return "10{" + ["", "ω^(", "ω^ω^("][towers - 1] + (power === 1 ? "ω" : "ω^" + power) + "·" + c + (towers > 1 ? ")" : "") + "}10";
     }
 
-    // layers: "omega". From 10{ω+1}10 to ω^ω one number says it all: αωβ = 10{ω^β·α}10, digits read with ω as 10, so 2.500ω3 is
-    // 10{ω^3·2 + ω^2·5}10. It follows the rule of the other letters, αωβ = ω(β + log α). Then αεβ, as 1.000ω10 = 1.000ε2.
-    function omegaFormat(core) {
-      var eng = letterEngine(), at = core.layer === 0 && core.array.length > 1 && eng ? eng.ordinalPosition(core) : null;
-      if (at === null || at.index >= 1e10 || core.array.length === 2 && core.array[0].length === 1 && core.array[1].join() === "1,0,1") return letterFormat(core);
-      if (at.index < 11) { // below 10{ω+1}10 the level hardly moves: one name, 2.084Ab3 for Aa(Aa(…))
-        var height = 2 * Math.pow(5, at.index - 10); // 10{ω+f}10 = 10{ω+1}(2·5^f)
-        if (withMantissa && !withMantissa("Ab")) return "Ab" + trimFixed(height, nameDecimals);
-        var whole = Math.floor(height + 1e-9), alpha = trimFixed(Math.pow(10, Math.max(0, height - whole)), nameDecimals, 1);
-        return Number(alpha) >= 10 ? trimFixed(1, nameDecimals) + "Ab" + (whole + 1) : alpha + "Ab" + whole;
-      }
-      var power = Math.max(1, Math.floor(Math.log10(at.index) + 1e-12)), places = power === 1 ? nameDecimals + 1 : nameDecimals; // ω+0.01 is the unit below ω^2
-      if (withMantissa && !withMantissa("ω")) return "ω" + trimFixed(Math.log10(at.index), places);
-      var c = trimFixed(Math.max(1, at.index / Math.pow(10, power)), places, 1);
-      if (Number(c) >= 10) { c = trimFixed(1, nameDecimals); power++; }
-      return power >= 10 ? tailText("ε", 2, "") : c + "ω" + power;
-    }
-
     // {10, b, c, d, e…} is 10{c + ω(d-1) + ω²(e-1) + …}b, and with d-1 = 1, 2… it is also written 10{{c}}b, 10{{{c}}}b.
     var insideArray = false;
     function beafText(level, b) {
@@ -608,9 +592,8 @@
         // other notation rather than a made-up one.
         var array = notation === "beaf" ? beafFormat(core) : null;
         if (array !== null) return array;
-        return layers === "ordinal" ? ordinalFormat(core) : layers === "omega" ? omegaFormat(core) : letterFormat(core);
+        return layers === "ordinal" ? ordinalFormat(core) : letterFormat(core);
       }
-      if (layers === "omega") return omegaFormat(core);
       if (layers === "ordinal" && notation !== "letter" && (core.layer > 0 || core.array.length > 1)) return ordinalFormat(core);
       if (psiVariant === "rle" && notation !== "letter" && core.layer === 0 && core.array.length === 1) {
         var r0 = core.array[0];
@@ -761,15 +744,6 @@
       if (MetaNum._hierarchy && /^-?[Hf]_\{/.test(s)) {
         var named = MetaNum._hierarchy.read(s.replace(/^-/, ""), function (inner) { return parse(inner, parseOpts); });
         return named === null ? MetaNum.NaN : s[0] === "-" ? named.neg() : named;
-      }
-
-      // 0b. "2.500ω3" is 10{ω^3·2.5}10, "ω3.398" the same
-      var omega = /^(-?)(1\/)?(\d+(?:\.\d+)?)?ω(\d+(?:\.\d+)?)$/.exec(s);
-      if (omega) {
-        var level = Math.pow(10, Number(omega[4])) * (omega[3] === undefined ? 1 : Number(omega[3]));
-        var omegaValue = level > 0 ? MetaNum.fromCore(MetaNum.Core._atLevel(Number(level.toPrecision(15)), 0)) : MetaNum.NaN;
-        if (omega[2]) omegaValue = omegaValue.rec();
-        return omega[1] ? omegaValue.neg() : omegaValue;
       }
 
       // 1. Lossless canonical strings
@@ -974,6 +948,7 @@
   if (engineOptions && engineOptions.exponentLetter === undefined) { // what x.format() does differently from base MetaNum
     engineOptions.exponentLetter = "e";
     engineOptions.gradualPlain = engineOptions.gradualEpsilon = engineOptions.gradualLetters = true;
+    engineOptions.layerStyle = "omega";     // 1.096ω5 where base MetaNum has !IG8.194G1
     engineOptions.epsilonDecimalPlaces = 3; // (the sixth decimal is already noise: 1.499997ε12,345)
   }
   MetaNum.prototype.format = function (arg, small) {

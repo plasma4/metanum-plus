@@ -53,11 +53,17 @@ for (const bad of [{ decimals: { sufix: 2 } }, { mantissa: "leters" }, { mantiss
 // 2b. mantissa: "3.162F5" or "F5.500", by kind of number
 const many = ["1.5e50", "1.5e-50", "ee1234.5", "1.2345F6", "3.95Aa275", "2.024Ab6", "!1.769K7", "3ε12"];
 const each = (options) => many.map((v) => text(v, options)).join(" ");
-is("mantissa everywhere", each({}), "1.500e50 1.500e-50 ee1,234.500 1.235F6 3.950Aa275 2.024Ab6 !1.769K7 3.000ε12");
-is("mantissa for e", each({ mantissa: "scientific" }), "1.500e50 1.500e-50 ee1,234.500 F6.091 Aa275.423 Ab6.306 !K7.248 ε12.477");
-is("no mantissa", each({ mantissa: false }), "e50.176 e-49.824 ee1,234.500 F6.091 Aa275.423 Ab6.306 !K7.248 ε12.477");
-is("mantissa: names off", each({ mantissa: { names: false } }), "1.500e50 1.500e-50 ee1,234.500 1.235F6 Aa275.423 Ab6.306 !K7.248 3.000ε12".replace("!K7.248", "!1.769K7"));
-is("mantissa: function", each({ mantissa: (letter) => letter !== "Ab" }), "1.500e50 1.500e-50 ee1,234.500 1.235F6 3.950Aa275 Ab6.306 !1.769K7 3.000ε12");
+const symbols = { layers: "symbols" };
+is("mantissa everywhere", each({}), "1.500e50 1.500e-50 ee1,234.500 1.235F6 3.950Aa275 2.024Ab6 6.309ω6 3.000ε12");
+is("mantissa for e", each({ mantissa: "scientific" }), "1.500e50 1.500e-50 ee1,234.500 F6.091 Aa275.423 Ab6.306 ω6.800 ε12.477");
+is("no mantissa", each({ mantissa: false }), "e50.176 e-49.824 ee1,234.500 F6.091 Aa275.423 Ab6.306 ω6.800 ε12.477");
+is("mantissa: names off", each({ mantissa: { names: false } }), "1.500e50 1.500e-50 ee1,234.500 1.235F6 Aa275.423 Ab6.306 ω6.800 3.000ε12");
+is("mantissa: function", each({ mantissa: (letter) => letter !== "Ab" }), "1.500e50 1.500e-50 ee1,234.500 1.235F6 3.950Aa275 Ab6.306 6.309ω6 3.000ε12");
+is("symbols: mantissa everywhere", each(symbols), "1.500e50 1.500e-50 ee1,234.500 1.235F6 3.950Aa275 2.024Ab6 !1.769K7 3.000ε12");
+is("symbols: mantissa for e", each({ ...symbols, mantissa: "scientific" }), "1.500e50 1.500e-50 ee1,234.500 F6.091 Aa275.423 Ab6.306 !K7.248 ε12.477");
+is("symbols: no mantissa", each({ ...symbols, mantissa: false }), "e50.176 e-49.824 ee1,234.500 F6.091 Aa275.423 Ab6.306 !K7.248 ε12.477");
+is("symbols: mantissa: names off", each({ ...symbols, mantissa: { names: false } }), "1.500e50 1.500e-50 ee1,234.500 1.235F6 Aa275.423 Ab6.306 !K7.248 3.000ε12".replace("!K7.248", "!1.769K7"));
+is("symbols: mantissa: function", each({ ...symbols, mantissa: (letter) => letter !== "Ab" }), "1.500e50 1.500e-50 ee1,234.500 1.235F6 3.950Aa275 Ab6.306 !1.769K7 3.000ε12");
 is("letter notation", text("1.5e50", { notation: "letter", mantissa: false }) + " " + text("1.5e12345", { notation: "letter", mantissa: false }), "e50.176 e12,345.18");
 is("floor of a long argument", text("5F1234567", { mantissa: false, precision: 2, rounding: "floor", ...every }), "F1,234,567.69");
 is("floor of a long argument, gradual", text("5F1234567", { mantissa: false, precision: 2, rounding: "floor" }), "F1,234,567");
@@ -132,7 +138,8 @@ for (const base of [{}, { notation: "letter", letter: { smallNotationUseE: false
   }
 }
 const inverse = (reciprocal, more) => tiny.map((v) => text(v, Object.assign({ reciprocal }, more))).join(" ");
-is("power", inverse("power"), "1.500e-5 -1.500e-5 ee1.235e10⁻¹ 1.000F100⁻¹ -1.000F100⁻¹ 1.000Ab6⁻¹ !1.769K7⁻¹");
+is("power", inverse("power"), "1.500e-5 -1.500e-5 ee1.235e10⁻¹ 1.000F100⁻¹ -1.000F100⁻¹ 1.000Ab6⁻¹ 6.309ω6⁻¹");
+is("power, symbols", inverse("power", symbols), "1.500e-5 -1.500e-5 ee1.235e10⁻¹ 1.000F100⁻¹ -1.000F100⁻¹ 1.000Ab6⁻¹ !1.769K7⁻¹");
 is("letters with a slash", inverse("slash", { notation: "letter", letter: { smallNotationUseE: false } }).slice(0, 23), "1/66,666.7 -1/66,666.7 ");
 for (const reciprocal of ["auto", (x) => x, () => "tiny", (x) => x + x]) {
   let threw = false;
@@ -180,9 +187,10 @@ const eps = ["1.5ε12", "1.2345ε9999", "1.2345ε12345", "1.2345ε123456", "1.23
 is("epsilon", line(eps, {}), "1.500ε12 1.234ε9,999 1.23ε12,345 1.2ε123,456 1ε1,000,000 ε1.000e9");
 is("epsilon, x.format()", line(eps), line(eps, {}));
 const counts = ["2.919F9999", "2.9149F12345", "9.99F999999", "2.919F277332010", "9.99Aa9999999", "AaAa3.469Aa188961260", "9.7e1234567", "1/9.7e1234567"].map((v) => M.parseNotation(v));
-const longText = "2.919F9,999 2.91F12,345 1F1,000,000 3F277,332,010 2Aa10,000,000 AaAa3Aa188,961,260 1e1,234,568 1e-1,234,568";
+const longText = "2.919F9,999 2.91F12,345 1F1,000,000 3F277,332,010 2Aa10,000,000 1.000Ab4 1e1,234,568 1e-1,234,568";
 is("letters", line(counts, {}), longText);
 is("letters, x.format()", line(counts), longText);
+is("letters, symbols", line(counts, symbols), longText.replace("1.000Ab4", "AaAa3Aa188,961,260"));
 is("letters: false", line(counts.slice(1, 4), { gradualDecimals: { letters: false } }), "2.915F12,345 9.990F999,999 2.919F277,332,010");
 is("letters, no mantissa", line(counts.slice(0, 4), { mantissa: false }), "F9,999.465 F12,345.46 F1,000,000 F277,332,010");
 is("letters, Hyper-E and arrows", line(counts.slice(1, 2), { notation: "hypere" }) + " " + line(counts.slice(1, 2), { notation: "arrow" }), "E1#12,345.46 10{2}12,345.46");
@@ -194,7 +202,7 @@ for (let score = 8; score < bands.maxScore; score += 0.13) { // the two defaults
 }
 is("epsilon: false", line(eps.slice(2, 4), { gradualDecimals: { epsilon: false } }), "1.234ε12,345 1.234ε123,456");
 { let last = 0; for (let v = 990; v < 2e6; v = v * 1.00037 + 0.0137) { const n = Number(M(v).format().replace(/,/g, "")); checks++; if (n < last && failed++ < 15) console.log("FAIL | goes down at " + v); last = n; } }
-is("the name Ee keeps its E", M("1/EeEe1.366Eb3").format(), "E-EeEe1.366Eb3");
+is("the name Ee keeps its E", M("1/EeEe1.366Eb3").format({ notation: "letter", layers: "symbols" }), "E-EeEe1.366Eb3");
 is("!I5 is !1.000I5", ["I5", "K12", "J5000"].map((t) => M("!" + t).eq("!1.000" + t)).join(), "true,true,true");
 for (let i = 0; i < 300; i++) { // 10{level}10 with up to nine digits in the level
   const level = Array.from({ length: 2 + (i % 8) }, (_, k) => (i * 7919 + k * 104729 + ((i * k) ^ 5)) % 10); level[level.length - 1] ||= 1;
@@ -243,13 +251,13 @@ const digits = "1".repeat(400); // past the range of a double: not Infinity
 is("400 digits", M("1.000Ab" + digits).isNaN(), true);
 
 // 4. Over the whole range: every text reads back near its value, and a larger value never reads lower
-for (const options of [ordinal, beaf, braces, { notation: "arrow", layers: "ordinal" }, { mantissa: false }, { mantissa: "scientific", rounding: "floor" }, { notation: "letter", layers: "epsilon", mantissa: false }]) {
-  const f = M.createFormatter(options);
+for (const options of [ordinal, beaf, braces, { notation: "arrow", layers: "ordinal" }, { mantissa: false }, { mantissa: "scientific", rounding: "floor" }, { mantissa: "scientific", rounding: "floor", layers: "symbols" }, { notation: "letter", layers: "epsilon", mantissa: false }]) {
+  const f = M.createFormatter(options), room = options.rounding && !options.layers ? 0.06 : 0.05; // (Ab2.317 is 2.3179 with the rest cut)
   let last = 0;
   for (let score = 1; score <= bands.maxScore; score += step) {
     const t = f.format(bands.fromScore(score)), back = bands.score(f.parse(t));
     checks++;
-    if (!(Math.abs(back - score) < 0.05 && back >= last - 1e-3) && failed++ < 15) console.log("FAIL | " + JSON.stringify(options) + " at " + score.toFixed(2) + ": " + t + " reads as " + back);
+    if (!(Math.abs(back - score) < room && back >= last - 1e-3) && failed++ < 15) console.log("FAIL | " + JSON.stringify(options) + " at " + score.toFixed(2) + ": " + t + " reads as " + back);
     last = back;
   }
 }
@@ -269,7 +277,7 @@ for (const options of [ordinal, beaf, braces, { notation: "arrow", layers: "ordi
       const score = +(40 + i * 0.01).toFixed(2), text = formatter.format(bands.fromScore(score)), at = bands.score(formatter.parse(text));
       if (!(Math.abs(at - score) < 0.12)) is("omega: " + text + " at " + score + " reads back", at, score);
       if (last !== null && at < last - 1e-3) is("omega: down at " + score + " to " + text, at, last);
-      if (score >= 50 && !/^[\d.]*(Ab|ω|ε)[\d.,eE]+$|^AaE?[\d.e]+$/.test(text)) is("omega: one letter", text, "");
+      if (score >= 50 && !/^[\d.]*(ω|ε|[A-Z][a-z]+)[\d.,eE]+$/.test(text)) is("omega: one letter", text, "");
       last = at;
     }
   }
