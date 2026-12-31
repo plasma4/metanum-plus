@@ -83,7 +83,7 @@ The formatter takes one options object ([written out in full below](#the-default
 
   See [Above the letters](#above-the-letters).
 - `ascii` (default `false`) writes plain characters only: `10{w^2*6.309}10` for `10{ω^2·6.309}10`, `2.858eps8` for `2.858ε8`. `parse()` reads these whatever the setting.
-- `oneLevel` (default `true` for braces, BEAF and ordinals) writes a number with its highest level only, so the text changes evenly as the number grows. `false` writes every level that is in the number, which is closer but keeps changing shape. For letters it is off, and `true` turns `FEE1.147e19` into `4.107G2`. See [One level or all of them](#one-level-or-all-of-them).
+- `oneLevel` (default `true`) writes a number with its highest level only, `4.107G2` or `10{{6}}4.472`, so the text changes evenly as the number grows. `false` writes every level that is in the number (`FEE1.147e19`), which is closer but keeps changing shape. With base MetaNum's own names (`layers: "symbols"` or `"epsilon"`) the default is `false`. See [One level or all of them](#one-level-or-all-of-them).
 - `beafStyle` (default `"array"`) is how `notation: "beaf"` writes levels: `"array"` gives `{10, 4.5, 2, 3}`, `"braces"` gives `10{{{2}}}4.500`.
 - `suffixes` (default `["", "K", "M", "B", "T", "Qa", ...]`) names each power of 1000 (see [Suffixes and reading them back](#suffixes-and-reading-them-back)), and `suffixCutoff` (default `1000`) is where they start; anything below prints plainly.
 - `sciCutoffExp` (default `suffixes.length * 3`) is the exponent where suffixes give way to `e` notation.
@@ -150,9 +150,10 @@ const defaults = MetaNum.createFormatter({
   // layers: "omega",        // 1.5500ω1, 1.096ω5: one letter for the level
   // layers: "symbols",      // !IG8.194G1, base MetaNum's names and symbols. Also "epsilon" (5.040ε1) and "ordinal" (10{ω·2+3}4.500)
   // ascii: true,            // 10{w^5*1.096}10 and 2.858eps8, without ω, · and ε
-  // oneLevel: true,         // one letter and one number: 4.107G2 instead of FEE1.147e19. false: every level, also in BEAF
+  oneLevel: true,            // one letter and one number: 4.107G2
+  // oneLevel: false,        // every level that is in the number: FEE1.147e19, and nested BEAF arrays
   letter: {                  // the engine that writes G and later
-    repeatLetterThreshold: 3,      // G1.000G5 for two G's, 5.000H3 for three
+    repeatLetterThreshold: 3,      // with oneLevel: false, G1.000G5 for two G's, 5.000H3 for three
     multiLetterRepeatThreshold: 3, // the same for names, from Aa on
     multiLetterLimit: 4,           // names of up to 4 letters, then symbols or ε (with layers: "symbols" or "epsilon")
   },
@@ -187,7 +188,7 @@ const letters = MetaNum.createFormatter({
   // rounding: "floor",
   // mantissa: false,                // e12.176 and F6.091 instead of 1.500e12 and 1.235F6
   // layers: "symbols",              // !2.000Aa4 instead of 10{ω^4·1.000}10
-  // oneLevel: true,                 // 4.107G2 instead of FEE1.147e19
+  // oneLevel: false,                // FEE1.147e19 instead of 4.107G2
   // reciprocal: "power",            // 66,666.7⁻¹ instead of 1/66,666.7 (see smallNotationUseE)
   letter: {
     smallNotationUseE: true,         // 0.000015 is 1.500e-5
@@ -402,9 +403,16 @@ A number like `10{ω·3}(10{ω·2+9}6.191)` has more than one level in it. BEAF 
 | `oneLevel: false` | `{10, 10, {10, 6.191, 9, 3}, 3}` | `10{{{{1}}}}3.112` |
 | `oneLevel: true` | `10{{{{1}}}}2.940` | `10{{{{1}}}}3.112` |
 
-The first is closer to the number, the second is what you want on a screen where the number moves. Over the whole range of the scorer in steps of 0.01, BEAF with braces changes its shape 386 times with `false` and 8 times with `true`. So `true` is the default for braces, arrays and ordinals.
+The first is closer to the number, the second is what you want on a screen where the number moves. Over the whole range of the scorer in steps of 0.01, BEAF with braces changes its shape 386 times with `false` and 8 times with `true`.
 
-Letters nest in the same way, `G3G261,714,728` and `JJII2.418e250`. Their default is still to show it all. `oneLevel: true` gives them one letter up to `Ab`, `4.107G2` for `FEE1.147e19`, and takes the changes from 398 to 25. Both forms read back.
+Letters nest in the same way, `G3G261,714,728` and `JJII2.418e250`. One letter up to `Ab` takes the changes from 398 to 25:
+
+| `oneLevel: false` | `oneLevel: true` | Read it as |
+|---|---|---|
+| `FEE1.147e19` | `4.107G2` | F(F 4.107), so `10{3}2.614` |
+| `G3G261,714,728` | `1.284H3` | G(G(G 1.284)), so `10{4}3.109` |
+
+`αGβ` is the letter below, β times, on α. Both forms read back. The default is `true`, except with base MetaNum's own names (`layers: "symbols"` and `"epsilon"`), and `x.format()` without options follows it.
 
 ### BEAF
 

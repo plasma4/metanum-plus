@@ -88,7 +88,9 @@ check("letters are applied in the order written", () => {
 check("a mantissa before a letter adds log10 to that letter's height", () => {
   // format() prints FF10 as "F1.000F10", which read as 0
   const ff = new MetaNum("FF10");
-  assert.strictEqual(ff.format(), "F1.000F10");
+  assert.strictEqual(ff.format({ oneLevel: false }), "F1.000F10");
+  assert.strictEqual(ff.format(), "1.000G3"); // 10^^10^^10 = 10^^^3
+  assert.ok(MetaNum.parseNotation("1.000G3").eq(ff));
   assert.ok(MetaNum.parseNotation("F1.000F10").eq(ff));
   assert.ok(MetaNum.parseNotation("3.162G5").eq(MetaNum.TEN.arrow(3)(5 + Math.log10(3.162))));
   const g = MetaNum.TEN.arrow(3)(5 + Math.log10(3.3));

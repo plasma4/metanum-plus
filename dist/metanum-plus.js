@@ -75,7 +75,8 @@ var MetaNum = (() => {
         //0~15: above 0, this many digits in all replace the decimal places above
         layerStyle: "symbols"
         //"symbols" (!2.000Aa4) or "epsilon" (4.000ε1) for levels past the letters, or "omega" (1.000ω4),
-        //or a function (value, digits) that writes the levels from ω+1 up to ω^ω
+        //or a function (value, digits, letterDigits) that writes the levels from ω+1 up to ω^ω. It is asked
+        //with letterDigits for every value first, and gives null there for the usual text
         //for every level from ω+1 up, in place of stacked names too (MetaNum+: "omega")
       };
       [["sciSignificantDigits", "sciDecimalPlaces"], ["epsilonSignificantDigits", "epsilonDecimalPlaces"]].forEach(function(names) {
@@ -939,6 +940,10 @@ var MetaNum = (() => {
       }
       __name(epsilonText, "epsilonText");
       function omegaText(num, precision, small) {
+        if (typeof FORMAT_OPTIONS2.layerStyle === "function") {
+          let one = FORMAT_OPTIONS2.layerStyle(num, FORMAT_OPTIONS2.multiLetterDigits | 0, FORMAT_OPTIONS2.singleLetterDigits | 0);
+          if (one !== null) return one;
+        }
         let at = num.layer > 0 || num.array.length > 1 ? ordinalPosition2(num) : null;
         if (at === null || num.layer === 0 && num.array.length === 2 && num.array[0].length === 1 && num.array[1].join() === "1,0,1") return null;
         if (num.layer > 0 || at.index >= 1e10) return tidyTail(epsilonText(num));
@@ -5670,14 +5675,21 @@ var MetaNum = (() => {
             for (var ei = 1; ei < target.array.length; ei++) {
               var er = target.array[ei];
               if (er.length === 3 && er[0] === 1 && er[2] === 1 && (er[1] || 0) >= 2) matched = true;
-              if (er.length === 5 && er[0] === 1 && er[1] === 0 && er[2] === 0 && er[3] === 0 && er[4] === 1) {
+              if (er.length === target.layer + 4 && er[0] === 1 && er[er.length - 1] === 1 && er.slice(1, -1).every(function(d) {
+                return d === 0;
+              })) {
                 matched = true;
                 fsOffset = 2;
               }
+              if (er.length === 2 && er[0] === 1 && er[1] === target.layer + 1) matched = true;
             }
+            var top = target.array[0];
+            if (target.array.length === 1 && top.length === target.layer + 2 && top[top.length - 1] === 1 && top.slice(1, -1).every(function(d) {
+              return d === 0;
+            })) matched = true;
             if (matched) {
               var fraction = 0;
-              if (target.array[0].length === 1 && isFinite(target.array[0][0])) {
+              if ((target.array[0].length === 1 || target.array.length === 1) && isFinite(target.array[0][0])) {
                 var stored = target.array[0][0];
                 if (stored > 0 && stored < 1) fraction = stored;
                 else {
@@ -7746,7 +7758,7 @@ var MetaNum = (() => {
               return marker;
             }
             var m = Math.min(Math.floor(yc), MAX_SAFE_INTEGER);
-            var marker = Q._layerMarker([10], m - 2, [[1, 0, 0, 0, 1]]);
+            var marker = Q._layerMarker([m], m, []);
             var mf = Number((yc - Math.floor(yc)).toPrecision(15));
             if (isFinite(mf) && mf > 0) marker.array[0][0] = 10 + mf;
             return marker;
@@ -10185,8 +10197,10 @@ var MetaNum = (() => {
                       var tv = Math.max(1, Math.round((hNum - 3) * 1e6));
                       return Q._layerMarker(Q._hardyBaseR0(), 1, [[1, tv, 1]]);
                     }
-                    return MetaNum.TEN.epsilonate(
-                      kc > 1e15 ? kc - 2 : kc - 2 + kFrac
+                    return Q._layerMarker(
+                      [kc > 1e15 || kFrac < 1e-15 ? 10 : 10 + Number((kc - 2 + kFrac - (kc - 2)).toPrecision(15))],
+                      kc - 4,
+                      [[1, 0, 0, 0, 1]]
                     ).normalize();
                   }
                 }
@@ -13940,7 +13954,7 @@ var MetaNum = (() => {
           var significantDigits = cfg.significantDigits > 0 ? cfg.significantDigits : 0;
           var layers = choice(cfg, "layers", ["braces", "omega", "symbols", "epsilon", "ordinal"], "braces");
           var beafStyle = choice(cfg, "beafStyle", ["array", "braces"], "array");
-          var oneLevel = cfg.oneLevel !== void 0 ? cfg.oneLevel === true : notation !== "letter";
+          var oneLevel = cfg.oneLevel !== void 0 ? cfg.oneLevel === true : layers !== "symbols" && layers !== "epsilon";
           var exponentLetter = choice(cfg, "exponentLetter", ["e", "E"], "e");
           var inverse = inverseRule(cfg.reciprocal), inverseAround = inverse.around;
           var hierarchy = notation === "hh" || notation === "fgh" ? {
@@ -14037,7 +14051,7 @@ var MetaNum = (() => {
             for (var lk in cfg.letter) if (Object.prototype.hasOwnProperty.call(cfg.letter, lk)) letterOpts[lk] = cfg.letter[lk];
           }
           function letterFormat(core) {
-            var one = oneLevel && cfg.oneLevel ? oneLetter(core) : null;
+            var one = oneLevel ? oneLetter(core) : null;
             if (one !== null) return one;
             var text = engineText(core);
             if (!withMantissa) return text;
@@ -14067,6 +14081,7 @@ var MetaNum = (() => {
             if (top && top.level > 2 && top.level <= 10 && top.height <= 1e9) return tailText(letterForLevel(top.level), top.height, "");
             var height = top && top.level > 10 ? finiteLevel(core) : 0;
             if (height > 10 && height <= 1e9) return tailText("Aa", nearWhole(height), "");
+            if (layers !== "symbols" && layers !== "epsilon") return null;
             if (at === null || at.level.length !== 2 || at.level[1] !== 1 || at.level[0] !== 1 || at.x > 10) return null;
             return tailText("Ab", nearWhole(at.x), "");
           }
@@ -14389,7 +14404,19 @@ var MetaNum = (() => {
             return "10{" + ["", "\u03C9^(", "\u03C9^\u03C9^("][towers - 1] + (power === 1 ? "\u03C9" : "\u03C9^" + power) + "\xB7" + c + (towers > 1 ? ")" : "") + "}10";
           }
           __name(ordinalFormat, "ordinalFormat");
-          function braceLevel(core, digits) {
+          function braceLevel(core, digits, letterDigits) {
+            if (letterDigits !== void 0) {
+              if (!oneLevel) return null;
+              var both = [letterDecimals, nameDecimals];
+              letterDecimals = letterDigits;
+              nameDecimals = digits;
+              try {
+                return oneLetter(core);
+              } finally {
+                letterDecimals = both[0];
+                nameDecimals = both[1];
+              }
+            }
             var before = nameDecimals, style = beafStyle, one = oneLevel, eng = letterEngine();
             nameDecimals = digits;
             oneLevel = cfg.oneLevel !== false;
@@ -14430,8 +14457,10 @@ var MetaNum = (() => {
           __name(beafFormat, "beafFormat");
           function beafLevels(levels) {
             var text, i, z, level;
-            if (levels.inner) text = formatPositive(levels.inner);
-            else {
+            if (levels.inner) {
+              text = formatPositive(levels.inner);
+              if (beafStyle === "braces" && !insideArray && levels.inner.gte(1e9) && levels.inner.lt(1e36)) text = exponentText(levels.inner.log10().toNumber());
+            } else {
               level = levels.level.slice();
               var x = levels.x;
               if (level[0] === 0) {
@@ -14822,10 +14851,10 @@ var MetaNum = (() => {
           engineOptions.exponentLetter = "e";
           engineOptions.gradualPlain = engineOptions.gradualEpsilon = engineOptions.gradualLetters = true;
           var levelWriters = {};
-          engineOptions.layerStyle = function(value, digits) {
+          engineOptions.layerStyle = function(value, digits, letterDigits) {
             var way = engineOptions.rounding === "floor" || engineOptions.rounding === "ceil" ? engineOptions.rounding : "round", key = way + engineOptions.significantDigits;
             var writer = levelWriters[key] || (levelWriters[key] = createFormatter({ rounding: way, significantDigits: engineOptions.significantDigits }));
-            return writer._levels(value, digits);
+            return writer._levels(value, digits, letterDigits);
           };
           engineOptions.epsilonDecimalPlaces = 3;
         }

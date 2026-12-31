@@ -85,10 +85,9 @@ default: `1.568E9,999`, `1.57E10,000`, `1.6E100,000`; upstream goes from `1.500E
 Open:
 
 - `%Aa1.9` compares above `%Aa2`: a symbol with a fraction is the letter token (`!Aa2.5` = `Aaa2.5`, decision 1B). `1.9ε5` does not have this.
-- **`epsilonate(y)` ends its tower in 3 for every y ≥ 3 (confirmed 2026-12-30, not changed, needs a decision).** By the README's rule x{ε₀}y = x{ω^…^ω^y}y with
-  y-1 ω's, so y = 4, 6, 10 should store `4ε3`, `6ε5`, `1ε10`; they store `3ε3`, `3ε5`, `3ε9` (score 94.35 and not 94.7 for y = 6). y = 3 is right. The 3 is
-  written into `P.epsilonate` ("5c") and pinned in `test_mixed.js`; the inverse, `hardy()` of a fractional tower and the cap at y = MSI read that form, so
-  they have to change with it, and saved numbers keep the old value. It is a stored form in the shared core: ask upstream first.
+- **Fixed in MetaNum+ 2026-12-30, upstream issue to follow:** `epsilonate(y)` ended its tower in 3 for every y ≥ 3. By the README's rule x{ε₀}y = x{ω^…^ω^y}y with y-1 ω's:
+  `4ε3`, `6ε5` and `1.000ε10` for y = 4, 6, 10, where it stored `3ε3`, `3ε5`, `3ε9`. The inverse reads the new form; `hardy()` keeps its own marker and its values.
+  Numbers saved before keep their old value, and `inv_epsilonate` does not take those for whole heights any more.
 - `iteraperiate(5.5)` equals `iteraperiate(5)`; `epsilonate(5.5)` keeps the fraction in the first entry only (#40).
 - Borders that are a matter of taste: `x.format()` writes F5 as `EEE1.000E10` and
   `createFormatter()` as `1.000F5`; `5` but `5.000` for 5.0001 in `createFormatter()`; `1.000e-999999999` to `1 / e1.000B`.
@@ -119,8 +118,8 @@ Open:
 - MetaNum+ style, decided 2026-12-30: `e` in exponents, `1/X`, fewer decimals for longer plain numbers and in front of ε. The engine
   options `gradualPlain`, `gradualEpsilon` and `gradualLetters` (F and later, towers, arguments) are off in the shared file and switched on by `metanum-format.js`.
 - **Default since 2026-12-30 (the user's decision):** `layers: "braces"`: BEAF with braces or as an array from ω+1 to ω², `10{ω^β·α}10` to ω^ω, then ε; also for
-  `x.format()`, by a function in `layerStyle`. With `oneLevel` (on for braces, BEAF and ordinals) only the highest level is written. **Open:** `oneLevel` for letters
-  (`4.107G2` for `FEE1.147e19`) is a trial, off by default.
+  `x.format()`, by a function in `layerStyle`. With `oneLevel` (on for braces, BEAF and ordinals) only the highest level is written. Since
+  the same day (the user's decision) letters have one level by default too, `4.107G2` for `FEE1.147e19`, except with `layers: "symbols"` and `"epsilon"`.
 - For a few hours before that the default was `layers: "omega"`, also for `x.format()`: one letter `αωβ` = `10{ω^β·α}10` in place of stacked
   names and symbols up to ω^ω, then `αεβ`. It is `layerStyle: "omega"` in the shared engine, off there. The suggestion to limit repeated names to two
   is moot with it. Longest text over scores 40 to 110: 14 characters.

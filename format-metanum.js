@@ -51,7 +51,8 @@ const FORMAT_OPTIONS = {
                                 //"default" is "round", but numbers shown without decimals are cut (1,234 for 1234.9)
   significantDigits: 0,         //0~15: above 0, this many digits in all replace the decimal places above
   layerStyle: "symbols"         //"symbols" (!2.000Aa4) or "epsilon" (4.000ε1) for levels past the letters, or "omega" (1.000ω4),
-                                //or a function (value, digits) that writes the levels from ω+1 up to ω^ω
+                                //or a function (value, digits, letterDigits) that writes the levels from ω+1 up to ω^ω. It is asked
+                                //with letterDigits for every value first, and gives null there for the usual text
                                 //for every level from ω+1 up, in place of stacked names too (MetaNum+: "omega")
 }
 // The names before 2026-12-30: both options always counted decimals, not significant digits.
@@ -1042,6 +1043,10 @@ function epsilonText(num) {
 // αωβ = 10{ω^β·α}10, the digits of α going to the lower powers of ω: 2.500ω3 is 10{ω^3·2 + ω^2·5}10. Then αεβ from ω^ω.
 // Null for one name on a number past 10, which stays as it is: Aa79 and Ab12,345 count something the level does not show.
 function omegaText(num, precision, small) {
+    if (typeof FORMAT_OPTIONS.layerStyle === "function") { // it may have one letter for the whole number, too
+        let one = FORMAT_OPTIONS.layerStyle(num, FORMAT_OPTIONS.multiLetterDigits | 0, FORMAT_OPTIONS.singleLetterDigits | 0)
+        if (one !== null) return one
+    }
     let at = num.layer > 0 || num.array.length > 1 ? ordinalPosition(num) : null
     if (at === null || num.layer === 0 && num.array.length === 2 && num.array[0].length === 1 && num.array[1].join() === "1,0,1") return null
     if (num.layer > 0 || at.index >= 1e10) return tidyTail(epsilonText(num))

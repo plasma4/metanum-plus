@@ -73,7 +73,7 @@ for (const b of [10, 3, 2]) {
 // ── D. above level ω^ω: markers are named, never mis-ordered against the region below ──
 {
   const inv = I.forBase(10), X = M(10);
-  for (const [n, v, want] of [['iterate(1e20)', X.iterate(1e20), /Ω\^ω|Ω\^\(ω/], ['aperixxate(5)', X.aperixxate(5), /Ω\^4·ω/], ['epsilonate(3)', X.epsilonate(3), /Ω\^2·ω/], ['epsilonate(10)', X.epsilonate(10), /^ψ\((Ω\^\(){9}Ω\^2·ω\)+$/], ['epsilonate(9e15)', X.epsilonate(9e15), /^ψ\(\(Ω\^\)\^8999999999999999 \(Ω\^2·ω\)\)$/]]) {
+  for (const [n, v, want] of [['iterate(1e20)', X.iterate(1e20), /Ω\^ω|Ω\^\(ω/], ['aperixxate(5)', X.aperixxate(5), /Ω\^4·ω/], ['epsilonate(3)', X.epsilonate(3), /Ω\^2·ω/], ['epsilonate(10)', X.epsilonate(10), /^ψ\((Ω\^\(){9}Ω\^9·ω\)+$/], ['epsilonate(9e15)', X.epsilonate(9e15), /^ψ\(\(Ω\^\)\^8999999999999999 \(Ω\^\(ω\^\(ω \+ 5\)·8 \+ .* \+ 9\)·ω\)\)$/]]) {
     const r = inv.read(v);
     check('D ' + n + ' is named by its level', r.kind === 'level' && want.test(r.psi), r.psi);
   }
@@ -131,7 +131,7 @@ for (const b of [10, 3, 2]) {
       const r = name(a, l);
       check('E ' + JSON.stringify(a) + ' L' + l + ' is ' + at, r.text === at && r.psi === psi, r.text + ' | ' + r.psi);
     }
-    check('E epsilonate(4) nests the positions', inv.read(X.epsilonate(4)).text === 'φ(1@(1@(ω,0,0)))', inv.read(X.epsilonate(4)).text);
+    check('E epsilonate(4) nests the positions', inv.read(X.epsilonate(4)).text === 'φ(1@(1@(ω,0,0,0)))', inv.read(X.epsilonate(4)).text);
     check('E the marker of φ(1@ε₀) reads back as φ(1@ε₀)', inv.read(g('phi(1@e_0)').value).text === 'φ(1@ε_0)', inv.read(g('phi(1@e_0)').value).text);
   }
 }

@@ -156,11 +156,15 @@ for (const reciprocal of ["auto", (x) => x, () => "tiny", (x) => x + x]) {
 // The exponent has a small e, behind a letter E (Fe is a name), and exponentLetter: "E" makes them all capital
 const powers = ["1.5e50", "1.5e-50", "ee1234.5", "FEE1.147E19", "F2463.2", "Ab5000000000", "1e1319000000", "1/ee12345678901"].map((v) => M.parseNotation(v));
 const row2 = (options) => powers.map((v) => text(v, options)).join(" ");
-is("small e", row2({}), "1.500e50 1.500e-50 ee1,234.500 FEE1.147e19 1.585F2,463 10{{1}}5.000e9 e1.319B 1/ee1.235e10");
-is("omega: small e", row2({ layers: "omega" }), "1.500e50 1.500e-50 ee1,234.500 FEE1.147e19 1.585F2,463 Ab5.000e9 e1.319B 1/ee1.235e10");
-is("capital E", row2({ exponentLetter: "E" }), "1.500E50 1.500E-50 EE1,234.500 FEE1.147E19 1.585F2,463 10{{1}}5.000E9 E1.319B 1/EE1.235E10");
-is("omega: capital E", row2({ layers: "omega", exponentLetter: "E" }), "1.500E50 1.500E-50 EE1,234.500 FEE1.147E19 1.585F2,463 Ab5.000E9 E1.319B 1/EE1.235E10");
-is("x.format()", powers.map((v) => v.format()).join(" "), "1.500e50 1.500e-50 EE1.000E1,234".replace("EE1.000E1,234", M("ee1234.5").format()) + " FEE1.147e19 1.585F2,463 10{{1}}5.000e9 e1.319e9 E-E1.235e10");
+is("small e", row2({}), "1.500e50 1.500e-50 ee1,234.500 4.107G2 1.585F2,463 10{{1}}5.000e9 e1.319B 1/ee1.235e10");
+is("every level, small e", row2({ oneLevel: false }), "1.500e50 1.500e-50 ee1,234.500 FEE1.147e19 1.585F2,463 10{{1}}5.000e9 e1.319B 1/ee1.235e10");
+is("omega: small e", row2({ layers: "omega" }), "1.500e50 1.500e-50 ee1,234.500 4.107G2 1.585F2,463 Ab5.000e9 e1.319B 1/ee1.235e10");
+is("every level, omega: small e", row2({ oneLevel: false, layers: "omega" }), "1.500e50 1.500e-50 ee1,234.500 FEE1.147e19 1.585F2,463 Ab5.000e9 e1.319B 1/ee1.235e10");
+is("capital E", row2({ exponentLetter: "E" }), "1.500E50 1.500E-50 EE1,234.500 4.107G2 1.585F2,463 10{{1}}5.000E9 E1.319B 1/EE1.235E10");
+is("every level, capital E", row2({ oneLevel: false, exponentLetter: "E" }), "1.500E50 1.500E-50 EE1,234.500 FEE1.147E19 1.585F2,463 10{{1}}5.000E9 E1.319B 1/EE1.235E10");
+is("omega: capital E", row2({ layers: "omega", exponentLetter: "E" }), "1.500E50 1.500E-50 EE1,234.500 4.107G2 1.585F2,463 Ab5.000E9 E1.319B 1/EE1.235E10");
+is("every level, omega: capital E", row2({ oneLevel: false, layers: "omega", exponentLetter: "E" }), "1.500E50 1.500E-50 EE1,234.500 FEE1.147E19 1.585F2,463 Ab5.000E9 E1.319B 1/EE1.235E10");
+is("x.format()", powers.map((v) => v.format()).join(" "), "1.500e50 1.500e-50 EE1.000E1,234".replace("EE1.000E1,234", M("ee1234.5").format()) + " 4.107G2 1.585F2,463 10{{1}}5.000e9 e1.319e9 E-E1.235e10");
 { const o = require("./format-metanum.js").FORMAT_OPTIONS; o.exponentLetter = "E"; try { is("x.format(), capital", M("1.5e50").format(), "1.500E50"); } finally { o.exponentLetter = "e"; } }
 for (const [name, f, end] of [["default", (x) => M.format(x), 100], ["capital", (x) => M.format(x, { exponentLetter: "E" }), 100], ["x.format()", (x) => x.format(), 100]]) {
   for (let score = 3.03; score <= end; score += step * 2) for (const small of [false, true]) {
@@ -295,7 +299,7 @@ for (const options of [ordinal, beaf, braces, { notation: "arrow", layers: "ordi
   is("whole levels", ["10{ω^2}10", "10{ω^3}10"].map((t) => text(t, braces) + " " + text(t, precise)).join(" "), "{10, 10, 10, 10} {10, 10, 10, 10} {10, 10, 10, 10, 10} {10, 10, 10, 10, 10}");
   is("one letter", ["F20", "G5.5", "FEE1.147e19", "4.472Aa11", "AaAa5F341,995,678"].map((t) => text(t, { oneLevel: true })).join(" "), "1.000F20 3.162G5 4.107G2 4.472Aa11 2.083Ab3");
   const shape = (t) => t.replace(/[\d.,]+/g, "#").replace(/(#[ ]?)+/g, "#");
-  for (const [options, most, from] of [[braces, 8, 0], [{}, 12, 48], [{ oneLevel: true }, 40, 0]]) {
+  for (const [options, most, from] of [[braces, 8, 0], [{}, 40, 0], [{ notation: "letter" }, 40, 0]]) {
     const f = M.createFormatter(options);
     let last = null, before = "", changes = 0;
     for (let i = from * 20; i <= 2200; i++) {

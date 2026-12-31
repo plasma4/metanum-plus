@@ -1188,9 +1188,26 @@ for (var wi = 0; wi < wOps.length; wi++) {
     (wexp.rows === null || JSON.stringify(wv.array) === wexp.rows);
   checkBool(wf + "(3,5) λ[5] marker (layer " + wexp.layer + ")", wok, true);
 }
-checkBool("epsl(3,5) = 10{ω^ω^ω^ω^ω}10 → FS position layer 3 over the ω³ row [1,0,0,0,1] (5c)",
+checkBool("epsl(3,5) = 3{ω^ω^ω^ω^ω}5 = 3{ω^ω^ω^ω^5}5 → layer 3 over the ω⁵ row [1,0,0,0,0,0,1]",
   m3.epsilonate(5).layer === 3 &&
-  JSON.stringify(m3.epsilonate(5).array) === "[[10],[1,0,0,0,1]]", true);
+  JSON.stringify(m3.epsilonate(5).array) === "[[10],[1,0,0,0,0,0,1]]", true);
+// The top of the tower is y for every y (it was 3), through all three stored shapes: a row, r0, [1,y]
+(function () {
+  var ten = new MetaNum(10), MSI = 9007199254740991, last = ten.epsilonate(2), bad = [];
+  [2.5, 3, 3.5, 4, 5, 6, 9, 10, 11, 17, 18, 18.5, 19, 19.5, 20, 20.5, 21, 100, 12345, 1e10, 1e15, MSI - 1, MSI].forEach(function (y) {
+    var v = ten.epsilonate(y);
+    if (!v.gt(last)) bad.push(y + " is not above the one before");
+    if (!v.inv_epsilonate(10).eq(y)) bad.push(y + " comes back as " + v.inv_epsilonate(10));
+    if (!MetaNum(v.toString()).eq(v)) bad.push(y + " as text");
+    last = v;
+  });
+  checkBool("epsl(10,y) rises with y, and its inverse is y", bad.length === 0, true, bad.join("; "));
+  checkBool("epsl(10,4) = 10{ω^ω^ω^4}4 is 4ε3, epsl(10,6) is 6ε5 and epsl(10,10) is 10ε9", [4, 6, 10].every(function (y) {
+    var v = ten.epsilonate(y);
+    return v.gt(MetaNum((y - 0.1) + "ε" + (y - 1))) && v.lt(MetaNum((y + 0.1) + "ε" + (y - 1)));
+  }), true);
+  checkBool("epsl(10,3) = apix(10,3) = 10{ω^ω^3}3", ten.epsilonate(3).eq(ten.aperixxate(3)), true);
+})();
 checkBool("epsl(3,2) = 3{ε₀[2]}3 = 3{ω^ω}3 = itmu(3,2)",
   m3.epsilonate(2).eq(m3.itermult(2)), true);
 // the ordinal levels grow with the operation, for every y

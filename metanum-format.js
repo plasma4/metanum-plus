@@ -151,8 +151,9 @@
     var layers = choice(cfg, "layers", ["braces", "omega", "symbols", "epsilon", "ordinal"], "braces");
     var beafStyle = choice(cfg, "beafStyle", ["array", "braces"], "array");
     // One level with one argument, 10{ω·3+1}2.992, which moves evenly while a number grows. false: every level that is in the
-    // number, 10{ω·3}10{ω·2+9}6.191, which is closer. In letters false is the usual text and true is the trial: 4.112G2 for FEE1.147e19
-    var oneLevel = cfg.oneLevel !== undefined ? cfg.oneLevel === true : notation !== "letter";
+    // number, 10{ω·3}10{ω·2+9}6.191, which is closer. The same for letters, 4.107G2 and FEE1.147e19, but not with base MetaNum's
+    // own names and symbols.
+    var oneLevel = cfg.oneLevel !== undefined ? cfg.oneLevel === true : layers !== "symbols" && layers !== "epsilon";
     // "e" or "E" in front of an exponent: 1.500e50
     var exponentLetter = choice(cfg, "exponentLetter", ["e", "E"], "e");
     // How "one divided by X" is written: "1/X", "X⁻¹", or by a function of the text of X
@@ -248,7 +249,7 @@
       for (var lk in cfg.letter) if (Object.prototype.hasOwnProperty.call(cfg.letter, lk)) letterOpts[lk] = cfg.letter[lk];
     }
     function letterFormat(core) {
-      var one = oneLevel && cfg.oneLevel ? oneLetter(core) : null;
+      var one = oneLevel ? oneLetter(core) : null;
       if (one !== null) return one;
       var text = engineText(core);
       if (!withMantissa) return text;
@@ -273,6 +274,7 @@
       if (top && top.level > 2 && top.level <= 10 && top.height <= 1e9) return tailText(letterForLevel(top.level), top.height, "");
       var height = top && top.level > 10 ? finiteLevel(core) : 0; // 10{11.5}10 is Aa at 11.5
       if (height > 10 && height <= 1e9) return tailText("Aa", nearWhole(height), "");
+      if (layers !== "symbols" && layers !== "epsilon") return null; // the other styles have one Ab there already
       if (at === null || at.level.length !== 2 || at.level[1] !== 1 || at.level[0] !== 1 || at.x > 10) return null;
       return tailText("Ab", nearWhole(at.x), "");
     }
@@ -556,7 +558,14 @@
 
     // layers: "braces". From 10{ω+1}10 to 10{ω^2}10, "10{{6}}4.472" and "{10, 2.587, 5, 6}"; from there "10{ω^2·6.309}10".
     // The letter engine calls it for the levels it has no one name for.
-    function braceLevel(core, digits) {
+    function braceLevel(core, digits, letterDigits) {
+      if (letterDigits !== undefined) {
+        if (!oneLevel) return null;
+        var both = [letterDecimals, nameDecimals];
+        letterDecimals = letterDigits;
+        nameDecimals = digits;
+        try { return oneLetter(core); } finally { letterDecimals = both[0]; nameDecimals = both[1]; }
+      }
       var before = nameDecimals, style = beafStyle, one = oneLevel, eng = letterEngine();
       nameDecimals = digits;
       oneLevel = cfg.oneLevel !== false;
@@ -584,8 +593,10 @@
     }
     function beafLevels(levels) {
       var text, i, z, level;
-      if (levels.inner) text = formatPositive(levels.inner);
-      else {
+      if (levels.inner) {
+        text = formatPositive(levels.inner);
+        if (beafStyle === "braces" && !insideArray && levels.inner.gte(1e9) && levels.inner.lt(1e36)) text = exponentText(levels.inner.log10().toNumber()); // 5.000e9 and not 5.000B
+      } else {
         level = levels.level.slice();
         var x = levels.x;
         if (level[0] === 0) { // 10{ω·2}4.5 is 10{ω+4.5}10, and 10{α+f}10 is 10{α+1}(2·5^f)
@@ -1004,10 +1015,10 @@
     engineOptions.gradualPlain = engineOptions.gradualEpsilon = engineOptions.gradualLetters = true;
     // 10{{6}}4.472 where base MetaNum has 2.966Ag4
     var levelWriters = {};
-    engineOptions.layerStyle = function (value, digits) {
+    engineOptions.layerStyle = function (value, digits, letterDigits) {
       var way = engineOptions.rounding === "floor" || engineOptions.rounding === "ceil" ? engineOptions.rounding : "round", key = way + engineOptions.significantDigits;
       var writer = levelWriters[key] || (levelWriters[key] = createFormatter({ rounding: way, significantDigits: engineOptions.significantDigits }));
-      return writer._levels(value, digits);
+      return writer._levels(value, digits, letterDigits);
     };
     engineOptions.epsilonDecimalPlaces = 3; // (the sixth decimal is already noise: 1.499997ε12,345)
   }
