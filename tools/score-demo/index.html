@@ -56,7 +56,7 @@
   <div class="strip" id="strip"></div>
   <h2>The same number in each notation</h2>
   <div class="row"><label><input id="ascii" type="checkbox"> Plain ASCII: w, W, eps, phi() and psi() for ω, Ω, ε, φ and ψ</label></div>
-  <p class="dim note">"Every level" shows all the levels that are in a number. Most other rows show only the highest one, which changes more evenly. Only the last row is exact. From about score 100 it is JSON, since letters cannot write those numbers to the last digit.</p>
+  <p class="dim note">"Every level" shows all the levels that are in a number. The default shows at most two, H1.000F9 for H applied to 1.000F9, and "one level" squeezes that into the next letter, 1.291I2. Only the last row is exact. From about score 100 it is JSON, since letters cannot write those numbers to the last digit.</p>
   <div class="scroll"><table class="names"><tbody id="names"></tbody></table></div>
   <h2>Where it stands in the hierarchies</h2>
   <p class="dim note">The largest ordinal whose value at 10 is not above the number. H and f are the same reading: H<sub>ω^a·c</sub> is f<sub>a</sub> applied c times, and a constant only adds to the 10: H<sub>ω+2</sub>(10) = H<sub>ω</sub>(12). The usual ordinals are whole. A fraction, as in H<sub>ω+2.219</sub>(10) = H<sub>ω</sub>(12.219), shows how far the number is on the way to the next one. Long texts stay on one line; select one to see all of it.</p>
@@ -96,7 +96,7 @@
   var AXIS = [["1", "1e10"], ["1e10", "F10"], ["F10", "F1e10"], ["F1e10", "N10"], ["N10", "10{1e10}10"]];
   var esc = function (t) { return String(t).replace(/[&<>]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]; }); };
   $("strip").innerHTML = INFO.map(function (b, i) { return '<button data-i="' + i + '">' + i * 10 + "–" + (i * 10 + 10) + "<span>" + b[0] + "</span></button>"; }).join("");
-  var STYLES = [["Default: MetaNum.format(x)", {}], ["Default, every level", { oneLevel: false }], ["Letters", { notation: "letter" }], ["Letters, no mantissa", { notation: "letter", mantissa: false }], ["Names, then ω", { notation: "letter", layers: "omega" }], ["Names, then ε", { notation: "letter", layers: "epsilon" }], ["Base MetaNum: names, symbols", { notation: "letter", layers: "symbols" }], ["Ordinal arrows", { layers: "ordinal" }],
+  var STYLES = [["Default: MetaNum.format(x)", {}], ["Default, one level", { nesting: 1 }], ["Default, every level", { nesting: Infinity }], ["Letters", { notation: "letter" }], ["Letters, no mantissa", { notation: "letter", mantissa: false }], ["Names, then ω", { notation: "letter", layers: "omega" }], ["Names, then ε", { notation: "letter", layers: "epsilon" }], ["Base MetaNum: names, symbols", { notation: "letter", layers: "symbols" }], ["Ordinal arrows", { layers: "ordinal" }],
     ["BEAF, arrays", { notation: "beaf" }], ["BEAF, braces", { notation: "beaf", beafStyle: "braces" }], ["BEAF, every level", { notation: "beaf", beafStyle: "braces", oneLevel: false }]];
   var HIER = [["Fast-growing (FGH)", { notation: "fgh" }], ["FGH, whole ordinal", { notation: "fgh", hierarchyFraction: false }], ["FGH, one function", { notation: "fgh", hierarchyForm: "one" }],
     ["Hardy (HH)", { notation: "hh" }], ["HH, whole ordinal", { notation: "hh", hierarchyFraction: false }], ["HH, as functions", { notation: "hh", hierarchyForm: "functions" }]];

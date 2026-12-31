@@ -150,10 +150,14 @@
     var significantDigits = cfg.significantDigits > 0 ? cfg.significantDigits : 0;
     var layers = choice(cfg, "layers", ["braces", "omega", "symbols", "epsilon", "ordinal"], "braces");
     var beafStyle = choice(cfg, "beafStyle", ["array", "braces"], "array");
-    // One level with one argument, 10{ω·3+1}2.992, which moves evenly while a number grows. false: every level that is in the
-    // number, 10{ω·3}10{ω·2+9}6.191, which is closer. The same for letters, 4.107G2 and FEE1.147e19, but not with base MetaNum's
-    // own names and symbols.
-    var oneLevel = cfg.oneLevel !== undefined ? cfg.oneLevel === true : layers !== "symbols" && layers !== "epsilon";
+    // How many levels of a number are written. 1: one letter, brace or array with one number behind it, 10{ω·3+1}2.992 and
+    // 4.107G2. 2: also the level below where the first one is applied once: H1.000F9 and 10{{5}}10{{3}}4.4. With 1 that is
+    // 1.291I2, and the text would go from H7.033e15 to 1.121I2, at the largest count that is stored and not at a round number.
+    // Infinity: every level that is in the number, GGFF3.763e1,189. BEAF, arrows and ordinals have 1 or all, and "omega" has 1.
+    // oneLevel: true and false are 1 and Infinity.
+    var nesting = cfg.oneLevel === true ? 1 : cfg.oneLevel === false ? Infinity : cfg.nesting !== undefined ? cfg.nesting : layers === "symbols" || layers === "epsilon" ? Infinity : layers === "omega" ? 1 : 2;
+    if (nesting !== 1 && nesting !== 2 && nesting !== Infinity) throw new Error("[MetaNumFormat] nesting must be 1, 2 or Infinity, not " + nesting);
+    var oneLevel = nesting <= 2, twoLevels = nesting === 2;
     // "e" or "E" in front of an exponent: 1.500e50
     var exponentLetter = choice(cfg, "exponentLetter", ["e", "E"], "e");
     // How "one divided by X" is written: "1/X", "X⁻¹", or by a function of the text of X
@@ -270,6 +274,8 @@
     // oneLevel: true. The value as Γ(x) with one letter Γ, or null where it has one already or stands past the names
     function oneLetter(core) {
       if (core.sign !== 1 || core.layer > 0) return null;
+      var pair = twoLevels ? twoLetters(core) : null;
+      if (pair !== null) return pair;
       var eng = letterEngine(), top = finiteTop(core), at = top ? null : eng && eng.leadingLevel ? eng.leadingLevel(core) : null;
       if (top && top.level > 2 && top.level <= 10 && top.height <= 1e9) return tailText(letterForLevel(top.level), top.height, "");
       var height = top && top.level > 10 ? finiteLevel(core) : 0; // 10{11.5}10 is Aa at 11.5
@@ -278,6 +284,64 @@
       if (at === null || at.level.length !== 2 || at.level[1] !== 1 || at.level[0] !== 1 || at.x > 10) return null;
       return tailText("Ab", nearWhole(at.x), "");
     }
+    // nesting: 2. From Γ(10) to Γ(Γ(10)), which are 2 and 3 for the next letter: Γ and the text of what it is applied to.
+    // Null elsewhere, and where the usual text has Γ already, 1.000H4,674.
+    // `inner`: for the part behind the first level, which has one level too, except where that would leave out its argument:
+    // 10{{{1}}}10 for 10{{{1}}}1.000F5, right after 10{{{1}}}1,227.
+    function twoLetters(core, inner) {
+      var rows = core.array, top = rows[rows.length - 1], at, below, rest;
+      if (rows.length === 1) {
+        if (inner) return null;
+        var k = top.length - 1;
+        while (k > 0 && !top[k]) k--;
+        if (k < 2 || k > 10 || top[k] !== 1) return null;
+        at = finiteTop(core);
+        if (!at || at.level !== k + 1 || at.height > 3 - 1e-9) return null;
+        return letterForLevel(k) + innerText([top.slice(0, k)]);
+      }
+      var eng = letterEngine();
+      if (top.length !== 3 || !eng || !eng.leadingLevel) return null;
+      at = eng.leadingLevel(core);
+      below = top.slice(1);
+      var bracing = layers === "braces" && at !== null && !isSquare(at); // (top.length is 3: below 10{ω^2+1}10)
+      if (bracing && at.level[0] > 10) return braced(at.level, heightText(nearWhole(at.x), nameDecimals)); // 10{{12,345}}10
+      // (a small argument is not seen in at.x: then it is the level itself with 10)
+      if (at === null || top[0] !== 1 || (at.level[0] === below[0] + 1 ? at.x > 3 - 1e-9 : at.x !== 10)) return null;
+      rest = rows.slice(0, -1);
+      var plain = rest.length === 1 && rest[0].length === 1 ? rest[0][0] : Infinity;
+      if (plain <= 10 || inner && at.x !== 10 && at.x > 2.001) return null;
+      if (below.join() === "0,1") return plain < 1e9 ? null : "Aa" + innerText(rest);
+      if (!bracing) return null;
+      if (below[0] > 0) return braced(below, innerText(rest));
+      // 10{ω·3}y is 10{ω·2+y}10
+      if (plain < 1e9) {
+        var whole = Math.floor(plain + 1e-9), f = plain - whole;
+        return f < 1e-9 ? braced([whole, below[1] - 1], "10") : braced([whole + 1, below[1] - 1], heightText(2 * Math.pow(5, f), nameDecimals));
+      }
+      var y = innerText(rest);
+      return below[1] <= 4 ? "10" + "{".repeat(below[1]) + y + "}".repeat(below[1]) + "10" : "{10, 10, " + inArray(y) + ", " + below[1] + "}";
+    }
+    function isSquare(at) { return at.level.join() === "10,9" && at.x === 10; } // 10{ω·9+10}10 is 10{ω^2}10
+    function braced(level, text) {
+      if (exponentLetter === "e") text = text.replace(/^E+(?=\d)/, function (es) { return es.toLowerCase(); });
+      var style = beafStyle;
+      beafStyle = "braces";
+      try { return level[1] < 4 ? beafText(level, text) : beafText(level, inArray(text)); } finally { beafStyle = style; }
+    }
+    function inArray(text) { return text.replace(/(\d),(?=\d)/g, "$1"); } // a comma ends the entry there
+    // One level, and F instead of ee
+    function innerText(rows) {
+      var core = new MetaNum.Core(0);
+      core.sign = 1; core.layer = 0; core.array = rows;
+      core.normalize();
+      var whole = twoLetters(core, true);
+      if (whole !== null) return whole;
+      twoLevels = false;
+      try {
+        var top = rows.length === 1 && rows[0].length > 1 && core.gte("EE10") ? finiteTop(core) : null;
+        return top && top.level === 2 && top.height < 1e9 ? tailText("F", top.height, "") : letterFormat(core);
+      } finally { twoLevels = nesting === 2; }
+    }
     var EXACT_DIGITS = { sciDecimalPlaces: 12, singleLetterDigits: 12, multiLetterDigits: 12, epsilonDecimalPlaces: 12, useCommas: false, significantDigits: 0,
       gradualDecimals: function (digits, decimals) { return decimals; } };
     // Γ(x) as "F5.500" or as "3.162F5"
@@ -285,6 +349,7 @@
       var region = regionOf(letter), rule = region === "scientific" ? gradual : region === "epsilon" ? gradualEpsilon : gradualLetters;
       var decimals = region === "scientific" ? sciDecimals : region === "letters" ? letterDecimals : region === "names" ? nameDecimals : epsilonDecimals;
       if (letter === "ω" && x < 2) decimals = Math.max(2, decimals + 1); // below ω^2, as in the engine
+      if (/^[G-N]$/.test(letter) && x > 2 && x < 3) decimals = Math.max(1, decimals); // 1.1H2 comes after 1G7,000 and is more than 1H2
       if (letter === "Ab" && x < 3 && (layers === "omega" || layers === "braces")) decimals = Math.max(2, decimals);
       var places = function (n) { return rule ? rule(String(Math.floor(n)).length, decimals, region) : decimals; };
       if (withMantissa && !withMantissa(letter)) {
@@ -568,9 +633,10 @@
       }
       var before = nameDecimals, style = beafStyle, one = oneLevel, eng = letterEngine();
       nameDecimals = digits;
-      oneLevel = cfg.oneLevel !== false;
+      oneLevel = nesting <= 2;
       beafStyle = "braces";
-      try { return eng.ordinalPosition(core).index < 100 && beafFormat(core) || ordinalFormat(core); } finally { nameDecimals = before; beafStyle = style; oneLevel = one; }
+      var at = eng.leadingLevel(core);
+      try { return at !== null && at.level.length === 2 && !isSquare(at) && beafFormat(core) || ordinalFormat(core); } finally { nameDecimals = before; beafStyle = style; oneLevel = one; }
     }
 
     // {10, b, c, d, e…} is 10{c + ω(d-1) + ω²(e-1) + …}b, and with d-1 = 1, 2… it is also written 10{{c}}b, 10{{{c}}}b.
@@ -579,8 +645,8 @@
       if (beafStyle === "braces" && !insideArray && level.length <= 2 && (level[1] || 0) < 4) {
         var depth = (level[1] || 0) + 1;
         // a long count as in the names: 10{{1}}1.500e11
-        var count = depth > 1 && Number(b) >= 1e9 ? exponentText(Math.log10(Number(b))) : /^[\d.]+$/.test(b) ? grouped(b) : b;
-        return "10" + "{".repeat(depth) + grouped(level[0]) + "}".repeat(depth) + count;
+        var plain = /^[\d.]+$/.test(b), count = plain && depth > 1 && Number(b) >= 1e9 ? exponentText(Math.log10(Number(b))) : plain ? grouped(b) : b;
+        return "10" + "{".repeat(depth) + (depth > 1 && level[0] >= 1e9 ? exponentText(Math.log10(level[0])) : grouped(level[0])) + "}".repeat(depth) + count;
       }
       return "{10, " + b + ", " + level.map(function (c, i) { return i ? c + 1 : c; }).join(", ") + "}";
     }
@@ -733,14 +799,16 @@
       if (depth !== 0) return MetaNum.NaN;
       var bad = false, values = parts.map(function (part) {
         if (part[0] === "{") return readArray(part);
+        if (/^(?:[\d.]*[A-Za-z]|10\{)/.test(part) && !/^\d+(?:\.\d+)?e\d+$/.test(part)) return parse(part); // {10, 1.000F5, 1, 6}
         if (!/^\d+(?:\.\d+)?(?:e\d+)?$/.test(part)) bad = true;
         return MetaNum.from(part);
       });
       if (bad || values.some(function (v) { return v.isNaN(); })) return MetaNum.NaN;
       if (values.length === 1) return values[0];
+      if (values.length === 4 && parts[0] === "10" && parts[1] === "10" && !/^\d+$/.test(parts[2]) && /^[1-9]\d*$/.test(parts[3])) return applyLevel([0, Number(parts[3])], values[2]);
       if (values.length === 2) return values[0].pow(values[1]);
       var rest = parts.slice(2), whole = rest.every(function (part) { return /^\d+$/.test(part); });
-      if (values.length === 3 && rest[0][0] !== "{") return values[0].arrow(Number(rest[0]))(values[1]);
+      if (values.length === 3 && rest[0][0] !== "{" && values[2].tier === 0 && values[2].eLayer === 0) return values[0].arrow(values[2].toNumber())(values[1]);
       // a real or huge b: 10{c + ω(d-1) + …}b by the rule of the letters, as format() writes it
       if (whole && parts[0] === "10" && !/^\d+$/.test(parts[1]) && rest.every(function (part) { return Number(part) > 0; })) {
         return applyLevel(rest.map(function (part, i) { return Number(part) - (i ? 1 : 0); }), values[1]);
@@ -754,6 +822,9 @@
       level = level.slice();
       while (level.length > 1 && !level[level.length - 1]) level.pop();
       if (x.isNaN()) return x;
+      // The core reads 2.478Aa11, 10{12}2.478, as the row [2.478, 11] on a 1. With a level on top that has to be written out.
+      var short = x.tier !== 0 && x.inner.layer === 0 && x.inner.array.length === 2 ? x.inner.array : null;
+      if (short && short[0].length === 1 && short[0][0] === 1 && short[1].length === 2 && short[1][0] % 1 && short[1][1] < 1e6) x = MetaNum.TEN.arrow(short[1][1] + 1)(short[1][0]);
       if (level.length === 1) return level[0] === 0 ? MetaNum.NaN : MetaNum.TEN.arrow(level[0])(x);
       var plain = x.tier === 0 && x.eLayer === 0 ? x.toNumber() : NaN;
       if (plain >= 1 && !Number.isInteger(plain) && plain < 1e9 && level.every(function (c, i) { return c <= (i === level.length - 1 ? 26 : 25); })) {
@@ -808,7 +879,7 @@
       }
 
       // Digit grouping, except where a comma separates (arrays)
-      if (!/^-?(?:1\s*\/\s*\(?)?[{[]/.test(s) && !/\{\d+(?:\.\d+)?,\s?[\d{]/.test(s.replace(/10\{\d{1,3}(?:,\d{3})+\}/g, ""))) s = s.replace(/(\d),(?=\d{3}(?!\d))/g, "$1");
+      if (!/^-?(?:1\s*\/\s*\(?)?[{[]/.test(s) && !/\{\d+(?:\.\d+)?,\s?[\d{]/.test(s.replace(/10\{+\d{1,3}(?:,\d{3})+\}+/g, ""))) s = s.replace(/(\d),(?=\d{3}(?!\d))/g, "$1");
 
       // 1a. This formatter's suffixes ("1.235M", "2.50Qa"). No other notation can write the same text:
       // readSuffixes() refuses a suffix that would.
@@ -864,7 +935,7 @@
       }
 
       // 4. BEAF mode (e.g. "{10, 500}", "{10, 5, 3}", "{10, 4, 1, 2}", "{10, 500}⁻¹")
-      if (mode === "beaf" || (mode === "auto" && /^-?\{[\d.,\s{}]+\}(?:⁻¹)?$/.test(s))) {
+      if (mode === "beaf" || (mode === "auto" && /^-?\{[\d.,\s{}]+\}(?:⁻¹)?$/.test(s) || /^-?\{10,[^":]*\}(?:⁻¹)?$/.test(s))) {
         var bNeg = s[0] === "-";
         var bBody = bNeg ? s.slice(1) : s;
         var bRec = bBody.slice(-2) === "⁻¹";
@@ -874,10 +945,21 @@
         return bNeg ? bOut.neg() : bOut;
       }
 
+      // 4a. 10{{1.000F5}}10 is 10{ω+1.000F5}10
+      var deep = /^(-?)10(\{{2,4})(?!\d+\}|\{)(.+)10$/.exec(s), depth = 0;
+      if (deep && deep[3].slice(-deep[2].length) === "}".repeat(deep[2].length)) {
+        var content = deep[3].slice(0, -deep[2].length), balanced = true;
+        for (var ci = 0; ci < content.length; ci++) if (content[ci] === "{") depth++; else if (content[ci] === "}" && --depth < 0) balanced = false;
+        if (balanced && depth === 0) {
+          var inside = applyLevel([0, deep[2].length], parse(content, parseOpts));
+          return deep[1] ? inside.neg() : inside;
+        }
+      }
+
       // 4b. Levels from ω up: "10{ω·2+3}4.5", "10{ω^2·3.25}10", "10{ω^(ω·2.5)}10", and BEAF's 10{{2}}4.5
       var up = /^(-?)10(\{+)([^{}]+)(\}+)(.+)$/.exec(s);
       if (up && up[2].length === up[4].length && (up[2].length > 1 || /[ωw]/.test(up[3]) || !/^[\d.]+$/.test(up[5]))) {
-        var opValue = up[2].length > 1 ? (/^\d+$/.test(up[3]) ? applyLevel([Number(up[3]), up[2].length - 1], parse(up[5], parseOpts)) : MetaNum.NaN)
+        var opValue = up[2].length > 1 ? (/^\d/.test(up[3]) && Number(up[3]) % 1 === 0 ? applyLevel([Number(up[3]), up[2].length - 1], parse(up[5], parseOpts)) : MetaNum.NaN)
           : readOrdinalLevel(up[3].replace(/w/g, "ω").replace(/\s/g, ""), up[5], parseOpts);
         return up[1] ? opValue.neg() : opValue;
       }

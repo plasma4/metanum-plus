@@ -49,7 +49,7 @@ const letters = M.createFormatter({ notation: "letter" }), own = M.createFormatt
 });
 // 4. Every letter's count goes scientific at 10^9
 ["F", "G", "Aa", "ε"].forEach(function (l) { is(l + "2e9", letters.format(M(l + "2000000000")), l + "2.000e9"); });
-[["expande", "Ab", "10{{1}}"], ["aperioexpande", "Ba", "Ba"]].forEach(function (p) {
+[["expande", "Ab", "10{{1}}"], ["aperioexpande", "Ba", "10{{2.000e9}}"]].forEach(function (p) {
   is(p[0], letters.format(M(10)[p[0]](2e9)), p[2] + "2.000e9");
   is(p[0] + ", omega", M.createFormatter({ layers: "omega" }).format(M(10)[p[0]](2e9)), p[1] + "2.000e9");
 });

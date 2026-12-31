@@ -156,15 +156,19 @@ for (const reciprocal of ["auto", (x) => x, () => "tiny", (x) => x + x]) {
 // The exponent has a small e, behind a letter E (Fe is a name), and exponentLetter: "E" makes them all capital
 const powers = ["1.5e50", "1.5e-50", "ee1234.5", "FEE1.147E19", "F2463.2", "Ab5000000000", "1e1319000000", "1/ee12345678901"].map((v) => M.parseNotation(v));
 const row2 = (options) => powers.map((v) => text(v, options)).join(" ");
-is("small e", row2({}), "1.500e50 1.500e-50 ee1,234.500 4.107G2 1.585F2,463 10{{1}}5.000e9 e1.319B 1/ee1.235e10");
+is("small e", row2({}), "1.500e50 1.500e-50 ee1,234.500 F1.280F4 1.585F2,463 10{{1}}5.000e9 e1.319B 1/ee1.235e10");
+is("one level, small e", row2({ oneLevel: true }), "1.500e50 1.500e-50 ee1,234.500 4.107G2 1.585F2,463 10{{1}}5.000e9 e1.319B 1/ee1.235e10");
 is("every level, small e", row2({ oneLevel: false }), "1.500e50 1.500e-50 ee1,234.500 FEE1.147e19 1.585F2,463 10{{1}}5.000e9 e1.319B 1/ee1.235e10");
 is("omega: small e", row2({ layers: "omega" }), "1.500e50 1.500e-50 ee1,234.500 4.107G2 1.585F2,463 Ab5.000e9 e1.319B 1/ee1.235e10");
+is("one level, omega: small e", row2({ oneLevel: true, layers: "omega" }), "1.500e50 1.500e-50 ee1,234.500 4.107G2 1.585F2,463 Ab5.000e9 e1.319B 1/ee1.235e10");
 is("every level, omega: small e", row2({ oneLevel: false, layers: "omega" }), "1.500e50 1.500e-50 ee1,234.500 FEE1.147e19 1.585F2,463 Ab5.000e9 e1.319B 1/ee1.235e10");
-is("capital E", row2({ exponentLetter: "E" }), "1.500E50 1.500E-50 EE1,234.500 4.107G2 1.585F2,463 10{{1}}5.000E9 E1.319B 1/EE1.235E10");
+is("capital E", row2({ exponentLetter: "E" }), "1.500E50 1.500E-50 EE1,234.500 F1.280F4 1.585F2,463 10{{1}}5.000E9 E1.319B 1/EE1.235E10");
+is("one level, capital E", row2({ oneLevel: true, exponentLetter: "E" }), "1.500E50 1.500E-50 EE1,234.500 4.107G2 1.585F2,463 10{{1}}5.000E9 E1.319B 1/EE1.235E10");
 is("every level, capital E", row2({ oneLevel: false, exponentLetter: "E" }), "1.500E50 1.500E-50 EE1,234.500 FEE1.147E19 1.585F2,463 10{{1}}5.000E9 E1.319B 1/EE1.235E10");
 is("omega: capital E", row2({ layers: "omega", exponentLetter: "E" }), "1.500E50 1.500E-50 EE1,234.500 4.107G2 1.585F2,463 Ab5.000E9 E1.319B 1/EE1.235E10");
+is("one level, omega: capital E", row2({ oneLevel: true, layers: "omega", exponentLetter: "E" }), "1.500E50 1.500E-50 EE1,234.500 4.107G2 1.585F2,463 Ab5.000E9 E1.319B 1/EE1.235E10");
 is("every level, omega: capital E", row2({ oneLevel: false, layers: "omega", exponentLetter: "E" }), "1.500E50 1.500E-50 EE1,234.500 FEE1.147E19 1.585F2,463 Ab5.000E9 E1.319B 1/EE1.235E10");
-is("x.format()", powers.map((v) => v.format()).join(" "), "1.500e50 1.500e-50 EE1.000E1,234".replace("EE1.000E1,234", M("ee1234.5").format()) + " 4.107G2 1.585F2,463 10{{1}}5.000e9 e1.319e9 E-E1.235e10");
+is("x.format()", powers.map((v) => v.format()).join(" "), "1.500e50 1.500e-50 EE1.000E1,234".replace("EE1.000E1,234", M("ee1234.5").format()) + " F1.280F4 1.585F2,463 10{{1}}5.000e9 e1.319e9 E-E1.235e10");
 { const o = require("./format-metanum.js").FORMAT_OPTIONS; o.exponentLetter = "E"; try { is("x.format(), capital", M("1.5e50").format(), "1.500E50"); } finally { o.exponentLetter = "e"; } }
 for (const [name, f, end] of [["default", (x) => M.format(x), 100], ["capital", (x) => M.format(x, { exponentLetter: "E" }), 100], ["x.format()", (x) => x.format(), 100]]) {
   for (let score = 3.03; score <= end; score += step * 2) for (const small of [false, true]) {
@@ -210,7 +214,7 @@ is("letters, own rule", text(counts[1], { gradualDecimals: (digits, decimals, ki
 for (let score = 8; score < bands.maxScore; score += 0.13) { // the two defaults without suffixes agree, but for plain numbers, which x.format() cuts
   const v = bands.fromScore(score);
   if (score > 10) is("x.format() and letters at " + score.toFixed(2), v.format(), text(v, { notation: "letter" }));
-  is("length at " + score.toFixed(2), v.format().length <= 26, true);
+  is("length at " + score.toFixed(2), v.format().length <= (score > 72.5 && score < 80 ? 45 : 26), true); // two arrays, {10, {10, 2.282, 4, 5}, 5, 5}
 }
 is("epsilon: false", line(eps.slice(2, 4), { gradualDecimals: { epsilon: false } }), "1.234ε12,345 1.234ε123,456");
 { let last = 0; for (let v = 990; v < 2e6; v = v * 1.00037 + 0.0137) { const n = Number(M(v).format().replace(/,/g, "")); checks++; if (n < last && failed++ < 15) console.log("FAIL | goes down at " + v); last = n; } }
@@ -294,12 +298,36 @@ for (const options of [ordinal, beaf, braces, { notation: "arrow", layers: "ordi
     }
     is("ascii " + JSON.stringify(options), wrong, "");
   }
+  // nesting: 2, the default. One level goes from H7.033e15 to 1.121I2; the numbers in between are H of something that grows
+  const H = (x) => M.TEN.arrow(4)(x), climb = ["9.9", "16", "4674", "7e15", "7.6e16", "1e863", "E1319000000", "EE10", "F9", "4G4", "2H3", "9.9H9"].map((x) => H(M(x)));
+  is("two levels", climb.concat(H(H(10)), H(H(16))).map(def.format).join(" "), "7.943H9 1.000H16 1.000H4,674 H7.000e15 H7.600e16 H1.000e863 He1.319e9 H1.000F3 H1.000F9 H4.000G4 H2.000H3 H9.900H9 1.000I3 1.014I3".replace("He1", "HE1"));
+  is("scores 50.004 to 51.4", [50.004, 50.005, 50.02, 50.1, 51, 51.2, 51.4].map((s) => def.format(bands.fromScore(s))).join(" "), "Aa6.583e15 Aa9.621e17 Aa5.719e301 Aa9.375F3 Aa7.312J6 Aa7.125N5 1.552Ab3");
+  is("two levels, x.format()", climb.map((x) => x.format()).join(), climb.map(def.format).join());
+  is("score 32.4365 and 32.4366", [32.4365, 32.4366].map((s) => def.format(bands.fromScore(s))).join(" "), "H7.033e15 H7.581e16");
+  is("the same as one level", text(bands.fromScore(32.4366), { oneLevel: true }) + " " + text(bands.fromScore(32.4366), { nesting: 1 }), "1.121I2 1.121I2");
+  for (const [value, want] of [["Aa7e15", "Aa7.000e15"], ["AaF5", "Aa1.000F5"], ["Aa3.3M4", "Aa3.300M4"], ["AaAa10", "1.000Ab3"], ["10{{1}}1e17", "10{{1}}1.000e17"], ["10{{1}}5Ab7", "10{{1}}5.000Ab7"],
+    ["10{{5}}10{{3}}4.4", "10{{5}}10{{3}}4.400"], ["10{{5}}10{{5}}10", "10{{6}}3"], ["10{ω·2}F5", "10{{1.000F5}}10"], ["10{ω·3}10{{3}}4.4", "10{{{10{{3}}4.400}}}10"], ["10{ω·2}12345", "10{{12,345}}12,345"],
+    ["10{ω·5}F5", "{10, 10, 1.000F5, 5}"], ["{10, 1.5F1234567, 1, 6}", "{10, 2F1234567, 1, 6}"], ["{10, {10, 4, 1, 6}, 2, 6}", "{10, {10, 4, 1, 6}, 2, 6}"], ["10{ω·18}10", "{10, 10, 10, 18}"]]) {
+    is("two levels: " + value, def.format(M.parseNotation(value)), want);
+    is("two levels: " + want + " reads back", def.format(M.parseNotation(want)) + " " + M(want).eq(M.parseNotation(want)), want + " true");
+  }
+  // just past every whole level, where the counts end and the arguments start: read back in order
+  for (const [from, to] of [[31.19, 31.25], [32.43, 32.45], [50, 50.02], [60.03, 60.12], [61.1, 61.2], [70, 70.02], [70.13, 70.14], [70.26, 70.27], [71.25, 71.27], [73.1, 73.14], [76.4, 76.5]]) {
+    let last = 0, wrong = "";
+    for (let i = 0; i <= 200; i++) {
+      const score = from + (to - from) * i / 200, t = def.format(bands.fromScore(score)), at = bands.score(def.parse(t));
+      if (!(Math.abs(at - score) < 0.01 && at >= last - 1e-6)) wrong = wrong || score + ": " + t + " reads as " + at;
+      last = at;
+    }
+    is("two levels from " + from + " to " + to, wrong, "");
+  }
+  { let threw = 0; for (const nesting of [0, 3, "2"]) try { M.createFormatter({ nesting }); } catch (e) { threw++; } is("nesting is 1, 2 or Infinity", threw, 3); }
   is("one level", text("10{ω·3}10{{{9}}}6.191", braces), "10{{{{1}}}}2.940"); // 10{ω·3}8.702, and 2 + log10(8.702)
   is("every level", text("10{ω·3}10{{{9}}}6.191", precise), "{10, 10, {10, 6.191, 9, 3}, 3}");
   is("whole levels", ["10{ω^2}10", "10{ω^3}10"].map((t) => text(t, braces) + " " + text(t, precise)).join(" "), "{10, 10, 10, 10} {10, 10, 10, 10} {10, 10, 10, 10, 10} {10, 10, 10, 10, 10}");
   is("one letter", ["F20", "G5.5", "FEE1.147e19", "4.472Aa11", "AaAa5F341,995,678"].map((t) => text(t, { oneLevel: true })).join(" "), "1.000F20 3.162G5 4.107G2 4.472Aa11 2.083Ab3");
   const shape = (t) => t.replace(/[\d.,]+/g, "#").replace(/(#[ ]?)+/g, "#");
-  for (const [options, most, from] of [[braces, 8, 0], [{}, 40, 0], [{ notation: "letter" }, 40, 0]]) {
+  for (const [options, most, from] of [[braces, 8, 0], [{ oneLevel: true }, 40, 0], [{ nesting: 1, notation: "letter" }, 40, 0], [{}, 330, 0]]) {
     const f = M.createFormatter(options);
     let last = null, before = "", changes = 0;
     for (let i = from * 20; i <= 2200; i++) {

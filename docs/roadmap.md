@@ -119,7 +119,9 @@ Open:
   options `gradualPlain`, `gradualEpsilon` and `gradualLetters` (F and later, towers, arguments) are off in the shared file and switched on by `metanum-format.js`.
 - **Default since 2026-12-30 (the user's decision):** `layers: "braces"`: BEAF with braces or as an array from ω+1 to ω², `10{ω^β·α}10` to ω^ω, then ε; also for
   `x.format()`, by a function in `layerStyle`. With `oneLevel` (on for braces, BEAF and ordinals) only the highest level is written. Since
-  the same day (the user's decision) letters have one level by default too, `4.107G2` for `FEE1.147e19`, except with `layers: "symbols"` and `"epsilon"`.
+  the same day letters too, and then **two levels** (the user's decision, `nesting: 2`): with one, `H7.033e15` is followed by `1.121I2`, because the letter changes at the largest
+  stored count (2^53) and not at a round number. `oneLevel: true` and `false` stay as short forms of `nesting` 1 and Infinity.
+- Fixed with it: levels ω·c with c past 10 (`10{ω·500}10`) had a position, and so a score, far above 10{ω^2+1}3 (82.1 and not 80.0002).
 - For a few hours before that the default was `layers: "omega"`, also for `x.format()`: one letter `αωβ` = `10{ω^β·α}10` in place of stacked
   names and symbols up to ω^ω, then `αεβ`. It is `layerStyle: "omega"` in the shared engine, off there. The suggestion to limit repeated names to two
   is moot with it. Longest text over scores 40 to 110: 14 characters.

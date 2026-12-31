@@ -668,7 +668,8 @@ function levelIndex(rows, r0, finiteRows, digits) {
     let from = Math.min(digits, B.length)
     // 10{ω+10}10 is 10{ω2}10, and up to ω+25 and beyond the levels stay below 10{ω2+1}3: just past ω2
     for (let i = from - 1; i >= 0; i--) {
-        if (B[i] < 10 || i === B.length - 1) continue
+        // (the first coefficient too, but not where a letter asks for its argument: Aaa30 has 30)
+        if (B[i] < 10 || i === B.length - 1 && digits !== Infinity) continue
         let over = B[i] - 10
         for (let k = i - 1; k >= 0; k--) over += B[k] / Math.pow(10, i - k)
         index = Math.pow(10, i + 1) + 0.01 * over / (over + 100)
@@ -1051,7 +1052,7 @@ function omegaText(num, precision, small) {
     if (at === null || num.layer === 0 && num.array.length === 2 && num.array[0].length === 1 && num.array[1].join() === "1,0,1") return null
     if (num.layer > 0 || at.index >= 1e10) return tidyTail(epsilonText(num))
     if (num.array[num.array.length - 1].some(function (count) { return count >= 9 })) {
-        let one = (typeof FORMAT_OPTIONS.layerStyle === "function" ? /^(\d[\d.]*)?(?:[A-Z][a-z]*a)(\d[\d,]*|\d(?:\.\d+)?E[\d,]+)$/ : /^(\d[\d.]*)?[A-Z][a-z]+(\d[\d,]*|\d(?:\.\d+)?E[\d,]+)$/).exec(formatCanonical(num, precision, small))
+        let one = (typeof FORMAT_OPTIONS.layerStyle === "function" ? /^(\d[\d.]*)?(?:Aa)(\d[\d,]*|\d(?:\.\d+)?E[\d,]+)$/ : /^(\d[\d.]*)?[A-Z][a-z]+(\d[\d,]*|\d(?:\.\d+)?E[\d,]+)$/).exec(formatCanonical(num, precision, small))
         if (one !== null && (/E/.test(one[2]) || Number(one[2].replace(/,/g, "")) > 10)) return null
     }
     let digits = FORMAT_OPTIONS.multiLetterDigits | 0, name = "Ab", x = 2 * Math.pow(5, at.index - 10), beta = Math.floor(x + 1e-9), alpha = Math.pow(10, Math.max(0, x - beta))

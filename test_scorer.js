@@ -92,6 +92,16 @@ check("band scorer: named values are in order up to the largest layer", () => {
   assert.ok(prev > 109);
 });
 
+check("band scorer: ω·c with c past 10 stays just past ω^2", () => {
+  const bands = createBandScorer(), at = (text) => bands.score(TierNum.parseNotation ? TierNum.parseNotation(text) : TierNum(text));
+  let prev = at("10{ω·9+9}10");
+  for (const text of ["10{ω^2}10", "10{ω·10+1}10", "10{ω·18}10", "10{ω·500}10", "10{ω·1000000}10", "10{ω^2+1}3", "10{ω^2·2}10", "10{ω^2·300}10", "10{ω^3+1}3"]) {
+    const s = at(text);
+    assert.ok(s > prev, `${text} scores ${s}, not above ${prev}`);
+    prev = s;
+  }
+});
+
 check("band scorer: with curve, the rate is the same on both sides of a join", () => {
   const bands = createBandScorer({ curve: true });
   // rate per digit just below and above 1e10, per tower level at F10
