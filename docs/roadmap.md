@@ -156,9 +156,12 @@ Open:
 levels past ω+100, which changes the stored rows of those values (G10.111), #136 `1/1` and `toNumber()` of 1e-310 (G10.112). Base MetaNum now lacks only what was held back: `toBeaf()` for
 every arrow level, and `hardy(n)` past level 19.
 
-### Open: #137 (2026-12-31)
+### Closed for now: #137 (2026-12-31)
 
-`fix/tostring-all-rows`: core `toString()` writes every row above Z, also on a 10. Test block G10.113. Already in MetaNum+.
+`fix/tostring-all-rows`: core `toString()` writes every row above Z, also on a 10 (G10.113). Already in MetaNum+. Closed on the user's decision until dlsdl
+answers in #102 (https://github.com/dlsdl/metanum/issues/102#issuecomment-8272051103), which proposes the middle ground: `toString()` may round digits but never loses rows or layers. Causes 3 and 4 of #46
+asked the same and got no answer. The layer half is not written yet (see "Core text of values with a layer" below). A trial passed `test_mixed.js`
+and left 52 known property failures of 296. Do not reopen or refile before an answer.
 
 ### Agent-filable, not yet filed
 
