@@ -6826,8 +6826,8 @@
     return this.toString();
   };
 
-  // toString() prints a readable, rounded spelling (6 to 8 significant digits,
-  // and above arrow level 23 one merged "cAaN" count). toExactString() prints
+  // toString() prints a readable spelling, rounded to 6 to 8 significant digits.
+  // toExactString() prints
   // the same spellings with every digit, and checks that the text reads back
   // as the identical stored value. `_exactDigits` switches the digit count for
   // the duration of one toExactString() call, including nested toString()s.
@@ -6860,7 +6860,7 @@
     _exactDigits = true;
     try { text = this.toString(); } finally { _exactDigits = prev; }
     if (readsBackAs(text, this)) return text;
-    // the same with every row written out, where the short text names only the first ("1Aa58" for "1Aa58 5Aa57 ... 10")
+    // the same with the rows of a layer written as arrays, where the letter form drops something
     _exactDigits = _allRows = true;
     try { text = this.toString(); } finally { _exactDigits = prev; _allRows = false; }
     if (readsBackAs(text, this)) return text;
@@ -7198,15 +7198,7 @@
         if (this.array[i].length !== 2) { allTwoElement = false; break; }
       }
       if (allTwoElement) {
-        // Check for truncation pattern: array[0] = [10] placeholder
-        var isTruncated = !_allRows && this.array[0].length === 1 && this.array[0][0] === 10;
-        if (isTruncated) {
-          // Show only the last row: count Aa value, on its 10. ("3Aa58" alone is the mantissa form, 10{58}10{58}10,
-          // and "1Aa58" is 10.)
-          var lastRow = this.array[this.array.length - 1];
-          return lastRow[0] + "Aa" + lastRow[1] + " 10";
-        }
-        // Non-truncated: show all rows as space-separated "countAalevel"
+        // Show all rows as space-separated "countAalevel"
         // tokens (count always included, so the parser can re-split them)
         var tokens = [];
         for (var i = this.array.length - 1; i >= 1; i--) {

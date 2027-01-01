@@ -434,8 +434,10 @@ group("exact.small", "arithmetic below 2^53 matches JavaScript numbers", functio
 // test_properties.known.json from the current run using these; review the diff before committing it.
 var REASONS = [
   [/^roundtrip\.json /, "Infinity does not survive JSON text: JSON.stringify(toJSON()) writes null"],
-  [/^roundtrip\.string .*(itermult|iteraperiate|cuboiter|expoiter|trioterate|trixxate|aperixxate|epsilonate)/, "toString: layer-marker forms (!Aa…, ε) do not parse back to the same value"],
-  [/^roundtrip\.string /, "toString: the 'cAaN' coefficient form and spaced/array forms do not parse back to the same value"],
+  [/^roundtrip\.string iteraperiate/, "toString: iteraperiate stores [3,4] where the reader stores the same number as [1000,3]: nothing is lost, but eq() is false"],
+  [/^roundtrip\.string trioterate/, "toString: !Aa10010 is level 100 on a 10, and reads back as level 10010 without a layer: far smaller. Use toExactString() or JSON"],
+  [/^roundtrip\.string (itermult|expoiter)/, "toString: a value with a layer is written like one without (!Aa0.125, !AaAa10) and reads back far smaller: 10{ω^ω+1}3 comes back as 279. Use toExactString() or JSON"],
+  [/^roundtrip\.string /, "toString: does not read back; say here what is lost (order, a shared text, or digits only)"],
   [/^mono arrow/, "#38 follow-up: fractional height above maxCols (lost above maxCols+10; wrong below 1)"],
   [/^mono epsilonate/, "#40: epsilonate ignores the integer part of a fractional y"],
   [/^mono iteraperiate/, "#43 follow-up: iteraperiate decreases when y passes 2^53"],

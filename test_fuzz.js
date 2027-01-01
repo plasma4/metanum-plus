@@ -375,6 +375,51 @@ function display() {
 }
 function scoreAt(s) { return V("score(" + r4(s) + ")", function () { return BANDS.fromScore(s).toCore(); }); }
 
+// ───────────────────────── toString() text, read back ─────────────────────────
+// Two numbers that are really different must not share one text or change places when saved as text. Core
+// toString() rounds the last digits on purpose, so values that differ by less than TEXT_TOL are skipped;
+// MetaNum+ text is exact and gets no allowance. Values with a layer are their own properties ("…-layer"),
+// so that a known failure there cannot hide a new one in the rows below.
+var TEXT_TOL = 1e-5;
+var TEXT_OPS = ["aperiote", "expande", "multiexpande", "aperioexpande", "megote", "gigote", "iterate", "itermult", "iteraperiate", "expoiter", "trioterate", "epsilonate"];
+function arrowV(b, k, h) { return V("arrowText(" + [b, k, h].join(",") + ")", function () { return new Core(b).arrow(k)(h); }); }
+function textPair() {
+  var b = pick([10, 10, 3, r4(uni(2, 12))]), k = Math.floor(logUni(2, 1e6)), h = rnd() < 0.5 ? Math.floor(uni(2, 13)) : r4(uni(2, 13));
+  switch (Math.floor(uni(0, 5))) {
+    case 0: return [arrowV(b, k, h), arrowV(b, k, r4(h + logUni(1e-2, 2)))];
+    case 1: return [arrowV(b, k, Math.floor(h)), arrowV(b, k, Math.floor(h) + pick([-0.5, 0.5, 1]))];
+    case 2: return [arrowV(b, k, h), arrowV(pick([3, 10, 12]), k, h)];
+    case 3:
+      var s = uni(0, BANDS.maxScore);
+      return [scoreAt(s), scoreAt(Math.min(BANDS.maxScore, s + logUni(1e-3, 2)))];
+    default:
+      var op = pick(TEXT_OPS), y = Math.floor(uni(2, 12)), of = function (z) { return V(op + "Text(" + b + "," + z + ")", function () { return new Core(b)[op](z); }); };
+      return [of(y), of(y + pick([0.5, 1, 2]))];
+  }
+}
+function text() {
+  for (var i = 0; i < N; i++) {
+    var p = textPair();
+    IMPLS.forEach(function (impl) {
+      var a = lift[impl](p[0].make()), b = lift[impl](p[1].make());
+      if (bad(a) || bad(b)) return;
+      var exact = impl === "plus", suffix = raw(a).layer || raw(b).layer ? "-layer" : "";
+      var ta = a.toString(), tb = b.toString(), Lib = exact ? Plus : Core, ra = Lib.fromString(ta), rb = Lib.fromString(tb), c = a.cmp(b);
+      [[a, ta, ra, p[0]], [b, tb, rb, p[1]]].forEach(function (u) {
+        check("text.reads-back" + (raw(u[0]).layer ? "-layer" : ""), impl, u[3], null, function () {
+          return (exact ? u[2].eq(u[0]) : close(u[2], u[0], TEXT_TOL)) || "\"" + u[1].slice(0, 60) + "\" read back as " + show(u[2]);
+        });
+      });
+      if (c === 0 || (!exact && close(a, b, TEXT_TOL))) return;
+      check("text.distinct" + suffix, impl, p[0], p[1], function () { return ta !== tb || "both are \"" + ta.slice(0, 60) + "\""; });
+      check("text.order" + suffix, impl, p[0], p[1], function () {
+        var d = ra.cmp(rb);
+        return d === c || "cmp(a,b)=" + c + ", but " + d + " after saving as text: \"" + ta.slice(0, 40) + "\", \"" + tb.slice(0, 40) + "\"";
+      });
+    });
+  }
+}
+
 // ───────────────────────── ExpantaNum ─────────────────────────
 // The order of two arrow values, by a library with its own arrow code. ExpantaNum keeps more rows than
 // MetaNum, so a tie here is not an error. It is slow (15 to 60 ms a pair), hence the time limit.
@@ -458,6 +503,7 @@ else if (ARGS.oracle) oracle();
 else {
   if (!ARGS.mode || ARGS.mode === "order") order();
   if (!ARGS.mode || ARGS.mode === "format") display();
+  if (!ARGS.mode || ARGS.mode === "text") text();
   var mode = ARGS.mode || "all";
   var pairs = [];
   if (mode === "all" || mode === "edge") EDGE.forEach(function (A) { EDGE.forEach(function (B) { pairs.push([A, B]); }); });

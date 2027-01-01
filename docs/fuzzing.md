@@ -23,6 +23,7 @@ node test_fuzz.js --known=none             # ignore fuzz.known.json and show eve
 npm run fuzz:scorer                        # the band scorer: monotone, jumps, flat runs, inverse
 node test_fuzz.js --mode=order             # a larger score or height never gives a smaller value
 node test_fuzz.js --mode=format            # letter text reads back by the README's rule
+node test_fuzz.js --mode=text                # saved text: order, no shared texts, reads back (core and MetaNum+)
 node test_fuzz.js --oracle --ms=20000      # order of arrow values against ExpantaNum
 ```
 
@@ -38,6 +39,14 @@ used base 10 almost everywhere and compared the library only with itself. New: v
 (`score(23.7)`, see [scorer.md](scorer.md)), bases in (1, 2), exactly 2 and with a fraction (`arrowBase`),
 `order.*` (which value is larger follows from how it was made), `format.reads-back`, and `--oracle`. On the
 code of that day a default run plus one oracle run reported 72 failures; the old fuzzer reported none.
+
+**Added 2026-12-31: `text.*`.** Core text was only checked one value at a time, in a list of known failures, so nobody saw that
+two numbers could share a text or change places. `text.reads-back`, `text.distinct` and `text.order` compare neighbouring values after
+`toString()` and `fromString()`. Core may round digits (relative 1e-5); MetaNum+ gets no allowance. On the code before #137, seed 1 reported
+1,243 failures in values without a layer; now none. Values with a layer have their own ids (`text.order-layer`).
+
+**Writing a known-failure reason:** say what the user loses (order, two numbers with one text, a far smaller value, or digits only),
+not just that the check fails.
 
 **Properties** (per implementation): `cmp.antisymmetric`, `add.commutes`, `mul.commutes`, `add.bound`,
 `sub.sign`, `mul.bound`, `div.undoes-mul`, `div.is-mul-rec`, `pow.log`, `binary.no-nan`,

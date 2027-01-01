@@ -8347,11 +8347,6 @@ var MetaNum = (() => {
               }
             }
             if (allTwoElement) {
-              var isTruncated = !_allRows && this.array[0].length === 1 && this.array[0][0] === 10;
-              if (isTruncated) {
-                var lastRow = this.array[this.array.length - 1];
-                return lastRow[0] + "Aa" + lastRow[1] + " 10";
-              }
               var tokens = [];
               for (var i = this.array.length - 1; i >= 1; i--) {
                 var row = this.array[i];

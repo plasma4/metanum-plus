@@ -65,7 +65,7 @@ W8, W10, W12–W14, O1, O3–O10, O12, K01, K02, `(e^7)1234`, letters above Z in
 they are written (`FG10` is F(G10); it was read as G(F10)), and names over 10 letters.
 
 Left open on purpose: `format(x, precision)` ignoring its precision (T9; the user put it on hold), `ee-5` (#78), and
-lossy core `toString()` for arrow levels past 20 (#102). Bases between 2 and 2.2 still have a few order errors at ordinal levels.
+the rounded digits of core `toString()` (#102; since 2026-12-31 it writes every row). Bases between 2 and 2.2 still have a few order errors at ordinal levels.
 
 ### Second batch of 2026-12-30: #103–#108 (all merged)
 
@@ -105,6 +105,7 @@ Open:
 - **Fixed here:** `toString()` gave JSON for a third of the values between scores 40 and 50, because the short text (`1Aa58`) does not read
   back; it now writes all rows (`1Aa58 5Aa57 ... 10`). JSON is left for levels past 11 ω's, about score 100 up.
 - **Upstream in #116 (merged):** base `toString()` (here `toRoundedString()`) wrote that short text too; it now writes `1Aa58 10`, which reads back.
+  Since 2026-12-31 it writes every row (`1Aa57 8Aa56 ... 9Aa39 10` for 10{58}3): the top row alone read back too small, and as less than 10{58}2.5.
 - **Added:** the notations `hh` and `fgh` (`metanum-hardy.js`). The fraction in `H_{ω+2.219}(10)` is `hardy()`'s own way of filling the gap between whole
   ordinals; `hierarchyFraction: false` leaves it out. SGH readings are whole ordinals and became `notation: "sgh"` on 2026-12-31 (`metanum-sgh.js`, `sgh/`);
   since 2026-12-30 every reading also has its ψ (Buchholz) text, `near(x)` is one ψ with a fraction, `g()` takes ψ(…), and all of it has an ASCII spelling.
@@ -154,6 +155,10 @@ Open:
 `upstream/main` is bc8ccc6, merged into MetaNum+ the same day. #133 heights below 0 and negative counts (G10.109), #134 `fact`/`gamma` of negative numbers (G10.110), #135 cut rows and
 levels past ω+100, which changes the stored rows of those values (G10.111), #136 `1/1` and `toNumber()` of 1e-310 (G10.112). Base MetaNum now lacks only what was held back: `toBeaf()` for
 every arrow level, and `hardy(n)` past level 19.
+
+### Open: #137 (2026-12-31)
+
+`fix/tostring-all-rows`: core `toString()` writes every row above Z, also on a 10. Test block G10.113. Already in MetaNum+.
 
 ### Agent-filable, not yet filed
 
@@ -241,7 +246,7 @@ Next, in order:
    (0, 1). Side findings in core: `epsilonate(x, 2)` takes about 12 ms near x = 2.2, and
    `new Core(2.000000000000001).epsilonate(2)` overflows the stack (the same in MetaNum+, which
    forwards it), which looks like K02 again.
-4. **Core property-suite failures** (`test_properties.known.json`: 760 assertions in 72 entries). Most
+4. **Core property-suite failures** (`test_properties.known.json`: 296 assertions in 27 entries). Most
    are `roundtrip.string`, because core `toString()` rounds (MetaNum+'s is exact). The rest are the
    `itermult` linear marker and #40's `epsilonate` integer part. These are candidates for upstream
    issues.
@@ -348,6 +353,15 @@ Next, in order:
     1e400; `ssqrt(1)` is NaN. break_eternity: `sqrt` of values below 1e-16 is NaN and of negatives keeps
     a sign (both #164, open); `0^-1` is 0; `round(-0.5)` is -1 (rounds half away from zero);
     `pow` of small integers rounds low (#173), which causes item 19.
+
+22. **Core text of values with a layer (found 2026-12-31 by `test_fuzz.js --mode=text`).** MetaNum+ `toString()`, `toExactString()`
+    and JSON are exact; only core `toString()` and `serializeMode: 1` are affected.
+    - **Far smaller:** `MetaNum(10).itermult(3)` is written `!Aa0.125` and reads back as 279 (score 90.08 to 2.45). `expoiter(3)` is
+      `!AaAaAa10` and loses its layer; `trioterate(100)` is `!Aa10010`, which reads as level 10010.
+    - **NaN:** about 1% of the values from score 90 up, such as `fromScore(92.14)`.
+    - **Direction for a fix:** write the array form (`! [0.125] [1,0,1]`) where the letters do not read back, as `toExactString()` does.
+      Always writing arrays is wrong: it breaks `cuboiter`, whose letters do read back.
+    - **Harmless:** `iteraperiate(3)(4)` is stored as `[3,4]` and read as `[1000,3]`, the same number in two forms (`eq()` is false).
 
 ## Suggestions
 
