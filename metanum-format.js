@@ -153,9 +153,11 @@
 
   // notation "metanum": the letters as base MetaNum writes them, with every level, its symbols and its decimals. Each option can still be set.
   function baseMetaNum(cfg) {
-    var places = cfg.precision === undefined ? 3 : cfg.precision;
+    var given = {}, places = cfg.precision === undefined ? 3 : cfg.precision;
+    for (var key in cfg) if (cfg[key] !== undefined) given[key] = cfg[key];
+    cfg = given;
     var out = Object.assign({ layers: "symbols", nesting: cfg.oneLevel === undefined ? Infinity : undefined, gradualDecimals: false, exponentLetter: "E" }, cfg, { notation: "letter" });
-    out.decimals = Object.assign({ epsilon: cfg.precision === undefined ? 6 : places, scientific: function (length) { return length > 3 ? 0 : places; } }, cfg.decimals);
+    out.decimals = Object.assign({ epsilon: cfg.precision === undefined ? 6 : places, scientific: function (length) { return length > 3 ? 0 : places; }, plain: function (length) { return length > 3 ? 0 : places; } }, cfg.decimals);
     return out;
   }
 
@@ -367,7 +369,7 @@
       var pair = twoLevels ? twoLetters(core) : null;
       if (pair !== null) return pair;
       var eng = letterEngine(), top = finiteTop(core), at = top ? null : eng && eng.leadingLevel ? eng.leadingLevel(core) : null;
-      if (top && top.level > 2 && top.level <= 10 && top.height < 1e9 && !(top.level === 10 && top.height > 10 && nesting === 2)) return tailText(letterForLevel(top.level), top.height, "");
+      if (top && top.level > 2 && top.level <= 10 && (top.height < 1e9 || top.level === 10) && !(top.level === 10 && top.height > 10 && nesting === 2)) return top.height < 1e9 ? tailText(letterForLevel(top.level), top.height, "") : "N" + countBehind(top.height);
       var height = top && top.level >= 10 ? finiteLevel(core) : 0; // 10{11.5}10 is Aa at 11.5
       if (height > 10 && height < 1e9) return tailText("Aa", nearWhole(height), "");
       if (layers !== "symbols" && layers !== "epsilon" && layers !== "names") return null; // the other styles have one Ab there already
@@ -716,7 +718,12 @@
     }
     // The argument x of 10{front}…10{level}x: 10{{2}}4 is exactly that, and what is only close to it is 10{{2}}4.000
     function levelArgument(core, front, level, x) {
-      if (!Number.isInteger(x) || x >= 1000) return heightText(x, nameDecimals);
+      if (!Number.isInteger(x) || x >= 1000) {
+        var shown = heightText(x, nameDecimals), whole = Math.floor(x);
+        // just past 10{ω}10{ω}1.000e10, where 10{ω+1}3.000 would be less than that
+        if (nesting === Infinity && x < 1000 && x - whole > 1e-9) for (var d = nameDecimals + 1; d <= 9 && Number(shown) === whole; d++) shown = trimFixed(x, d);
+        return shown;
+      }
       var steps = front.concat([level]), y = x, z = 0;
       if (level[0] === 0) { // 10{ω·2}4 stands for 10{ω+4}10
         steps[front.length] = level = level.slice();
@@ -957,6 +964,8 @@
         var ft = finiteTop(core);
         if (ft) {
           var ht = heightText(ft.height);
+          // just past 2 it follows the largest count of the level below: 10{2}9.0e15, then 10{3}2.3
+          for (var d = letterDecimals + 1; d <= 12 && ft.height > 2 && ft.height < 3 && Number(ht) === 2; d++) ht = trimFixed(ft.height, d);
           if (notation === "beaf") return beafText([ft.level], ht);
           ht = grouped(ht);
           if (notation === "arrow") return "10{" + (ft.level >= 1e9 ? countText(ft.level) : grouped(ft.level)) + "}" + ht;
@@ -1046,7 +1055,7 @@
       }
       if (nesting > 1 && !inner && s.b > 1 - (s.a ? 1 : 0) && s.b <= 1000 && s.u > 2 && s.u < 3 - 1e-9) {
         var below = Psi.value(s.a, s.b - 1, Math.pow(10, s.u - 2));
-        if (below.gte(1e9)) {
+        if (below.gte(1e9 - 1)) { // (it is worked out from s.u, so 10^9 is a little less)
           var plain = below.lt(1e300) ? countBehind(below.toNumber()).replace(/^E/, "e") : psiText(below, true) || formatPositive(MetaNum.fromCore(below));
           var head = psiHead(s.a, s.b - 1); // "Fee31" would be the name Fe
           return head + (/[A-Z]$/.test(head) ? plain.replace(/^e+/, function (es) { return es.toUpperCase(); }) : plain);
@@ -1245,6 +1254,15 @@
       return fits ? applyLevel(level, parse(rest, parseOpts)) : MetaNum.NaN;
     }
 
+    // The terms of "2*2+3" and "-2+3", or null. Not the + of 1e+5, of an ordinal or inside brackets.
+    function splitSum(s) {
+      if (/[ωΩψφε_[]|^M[01]:/.test(s)) return null;
+      for (var terms = [], from = 0, depth = 0, i = 0; i < s.length; i++) {
+        if (/[({]/.test(s[i])) depth++; else if (/[)}]/.test(s[i])) depth--;
+        else if (s[i] === "+" && depth === 0 && /[\dA-Za-z)}!%⁰¹²³⁴⁵⁶⁷⁸⁹]\s*$/.test(s.slice(from, i)) && !/\d[eE]$/.test(s.slice(from, i)) && /^\s*[\d(A-Z]/.test(s.slice(i + 1))) { terms.push(s.slice(from, i)); from = i + 1; }
+      }
+      return terms.length ? terms.concat(s.slice(from)) : null;
+    }
     // "2^3*4", "(2^3)*4", "10{2}5*3", "1.5 × 10^6", "1.5x10^6" as the two sides of the product, which comes after the powers.
     // A capital X is a letter, 1.000X10. Null where there is none: not for the sign inside brackets or an ordinal, nor for ExpantaNum's "(10^^)^3*5".
     function splitProduct(s) {
@@ -1270,7 +1288,11 @@
       if (/^(?:inf|infinity|∞)$/i.test(s)) return MetaNum.POSITIVE_INFINITY;
       if (/^googol$/i.test(s)) return MetaNum.TEN.pow(100);
       if (/^googolplex$/i.test(s)) return MetaNum.TEN.pow(MetaNum.TEN.pow(100));
-      if (/[⁰¹²³⁴⁵⁶⁷⁸⁹]/.test(s)) return inner(s.replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]+/g, function (run) { return "^" + run.replace(/./g, function (c) { return "⁰¹²³⁴⁵⁶⁷⁸⁹".indexOf(c); }); }));
+      if ((m = /^(.*[⁰¹²³⁴⁵⁶⁷⁸⁹])(\s*[A-Za-z]+)$/.exec(s))) { // 10⁶ million
+        value = readSuffixed("1" + m[2]);
+        return value === null ? null : inner(m[1]).mul(value);
+      }
+      if (/[⁰¹²³⁴⁵⁶⁷⁸⁹]/.test(s)) return inner(s.replace(/⁻?[⁰¹²³⁴⁵⁶⁷⁸⁹]+/g, function (run) { return "^" + run.replace(/./g, function (c) { return c === "⁻" ? "-" : "⁰¹²³⁴⁵⁶⁷⁸⁹".indexOf(c); }); }));
       var parts = Words.readWords(s); // ("1e6 million" is 10^12)
       if (parts !== null) return parts.reduce(function (sum, part) { return sum.add(MetaNum.fromMantissaExponent(part[0], part[1])); }, MetaNum.ZERO);
       // 1_000_000, 1 000 000, 1'000'000
@@ -1295,6 +1317,7 @@
         if (at === s.length - 1) return inner(s.slice(1, -1).trim());
         if ((m = /^\s*\^\s*([^\s^].*)$/.exec(s.slice(at + 1)))) return inner(s.slice(0, at + 1)).pow(inner(m[1])); // (2^3)^2
       }
+      if ((m = /^(.*\^\s*)(\d+(?:\.\d+)?)\s*%$/.exec(s))) return inner(m[1] + String(Number(m[2]) / 100)); // the exponent is the percentage
       if ((m = /^(.*\d)\s*%$/.exec(s))) return inner(m[1]).div(100);
       if ((m = /^(\d+(?:\.\d+)?)\s*!$/.exec(s))) return MetaNum.from(m[1]).fact();
       if ((m = /^(\d+)\s*(?:->|→)\s*(\d+)(?:\s*(?:->|→)\s*(\d+))?$/.exec(s))) return MetaNum.from(m[1]).arrow(Number(m[3] || 1))(MetaNum.from(m[2]));
@@ -1367,6 +1390,7 @@
 
     function parse(str, parseOpts) {
       if (typeof str !== "string") return MetaNum.from(str);
+      str = str.replace(/^\s*\+\s*(?![\s+−–-])/, "").replace(/([eE^]\s*)[−–](?=\s*\d)/g, "$1-");
       var bracketed = checking ? null : readNested(str.trim().replace(/^[−–]/, "-"), parseOpts);
       if (bracketed !== null) return bracketed;
       if (parseOpts && parseOpts.mode === "psicubed" || notation === "psicubed" && !(parseOpts && parseOpts.mode)) {
@@ -1384,13 +1408,15 @@
       // (more than a double holds goes through a BigInt; "0x10.5", "0x10K" and "0x10,000" are not numbers, nor a 0 times something)
       if (auto && /0x/i.test(text) && readSuffixed(text) === null) {
         text = text.replace(/(^|[^\w.])0[xX]([\da-fA-F]+)(?![\w.])|(^|[^\w.])0[xX]([\da-fA-F]+)(?=x\d)/g, function (all, before, digits, front, more, at) {
-          if (/^,\d{3}(?!\d)/.test(text.slice(at + all.length)) && !/[[{(]/.test(text)) return all;
+          if (/^[,_ '’\u00a0\u202f](?:\d{3}(?!\d)|0x)/i.test(text.slice(at + all.length)) && !/[[{(]/.test(text)) return all;
           return (before || front || "") + (digits || more).replace(/^.+$/, function (hex) { return hex.length > 13 ? BigInt("0x" + hex).toString() : parseInt(hex, 16); });
         });
         if (/(?:^|[^\w.])0x[\da-f]/i.test(text)) return MetaNum.NaN;
       }
       // 1.234,5: a comma that groups nothing is not skipped over
       if (auto && /^[-+]?\d[\d.,]*$/.test(text) && /,/.test(text) && !/^[-+]?\d{1,3}(?:,\d{3})*(?:\.\d+)?$/.test(text) && !/^[-+]?\d+(?:\.\d+)?$/.test(text.replace(/,(?=\d{3}(?!\d))/g, ""))) return MetaNum.NaN;
+      var sum = auto && text.indexOf("+") > 0 && readSuffixed(text) === null ? splitSum(text) : null;
+      if (sum !== null) return sum.reduce(function (total, term) { return total.add(parse(term, parseOpts)); }, MetaNum.ZERO);
       var product = auto && /[×x*·]/.test(text) && readSuffixed(text) === null ? splitProduct(text) : null;
       if (product !== null) return parse(product[0], parseOpts).mul(parse(product[1], parseOpts));
       var value = parseText(text, parseOpts);
@@ -1423,7 +1449,7 @@
       }
 
       // Digit grouping, except where a comma separates (arrays)
-      if (!/^-?(?:1\s*\/\s*\(?)?[{[]/.test(s) && !/\{\d+(?:\.\d+)?,\s?[\d{]/.test(s.replace(/10\{+\d{1,3}(?:,\d{3})+\}+/g, ""))) s = s.replace(/(\d),(?=\d{3}(?!\d))/g, "$1");
+      if (!/^-?(?:1\s*\/\s*\(?)?\{|\[/.test(s) && !/\{\d+(?:\.\d+)?,\s?[\d{]/.test(s.replace(/10\{+\d{1,3}(?:,\d{3})+\}+/g, ""))) s = s.replace(/(\d),(?=\d{3}(?!\d))/g, "$1");
 
       // An operator from 10^9 on: "10{4.572e9}3.211", and "10{e9.660}3.211" without a mantissa
       s = s.replace(/^(-?(?:1\/)?10\{)([\d.]*)[eE](\d+(?:\.\d+)?)\}/, function (all, front, m, e) {
@@ -1455,8 +1481,11 @@
       }
       if (Parse) {
         var recP = Parse.splitReciprocal(s);
-        if (recP.reciprocal && recP.body) {
-          var recInner = parse(recP.body, parseOpts).rec();
+        // "1/X^-1" is X. But 2^3^-1 is 2^(3^-1)
+        var inExponent = /\^\s*-\s*1$/.test(s) && /[\d)}]\s*\^/.test(recP.body.replace(/\([^()]*\)|\{[^{}]*\}/g, "0"));
+        if (!inExponent && recP.body && (recP.reciprocal || /^[-+]?\s*1\s*\//.test(s))) {
+          var recInner = parse(recP.body, parseOpts);
+          if (recP.reciprocal) recInner = recInner.rec();
           return recP.negative ? recInner.neg() : recInner;
         }
       } else {
@@ -1539,7 +1568,7 @@
         var body = neg ? s.slice(1) : s;
         // Expand X{n} tokens to array slots
         var rleRe = /([EFGHIJKLMNOPQRSTUVWXYZe])(?:\{(\d+)\})?/g;
-        var lastIdx = 0;
+        var lastIdx = 0, lastLevel = 0, rises = false;
         var slots = [0];
         var match;
         var matchedAny = false;
@@ -1550,8 +1579,14 @@
           var ch = match[1];
           var cnt = match[2] ? Number(match[2]) : 1;
           var lvl = ch === "e" ? 1 : ARROW_LETTERS.indexOf(ch) + 1;
+          if (lastLevel && lvl > lastLevel) rises = true;
+          lastLevel = lvl;
           while (slots.length <= lvl) slots.push(0);
           slots[lvl] += cnt;
+        }
+        if (rises && Parse) { // FG{4}10: in the order written, not by level
+          var written = Parse.readLetters(body.replace(/\{(\d+)\}/g, "^$1 "));
+          if (written !== null) return neg ? MetaNum.fromCore(written).neg() : MetaNum.fromCore(written);
         }
         var tail = Number(body.slice(lastIdx));
         if (matchedAny && isFinite(tail) && body.slice(lastIdx).length > 0) {

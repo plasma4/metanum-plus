@@ -339,6 +339,7 @@
     for (var terms = termsOf(ord), i = terms.length - 1; i >= 0; i--) {
       var t = /^(.+?)(?:\*(\d+))?$/.exec(terms[i]), c = t && t[2] ? Number(t[2]) : 1, e;
       if (!t || c < 1) return MetaNum.NaN;
+      if (c === Infinity) return MetaNum.POSITIVE_INFINITY;
       if (/^\d+$/.test(t[1])) { n = n.add(Number(t[1]) * c); continue; }
       if (t[1] === "w" || t[1] === "w^1" || t[1] === "w^(1)") { n = n.mul(MetaNum.from(2).pow(c)); continue; }
       if ((e = /^w\^\(?(\d+)\)?$/.exec(t[1]))) {

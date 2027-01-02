@@ -255,5 +255,103 @@ check("_repeatArrow ends for a count or an argument that is not finite", () => {
   assert.ok(Core._repeatArrow(new Core(Infinity), 3, 1e15).eq(Infinity));
 });
 
+// The second review of 2027-01-02
+check("Arrow levels from 20 up with a base past 2^53", () => {
+  const from = (text) => MetaNum(text), big = from(10).arrow(25)(3);
+  for (const text of ["1e16", "1e20", "1e300", "ee20", "F5", "G5", "10{19}3", "10{20}3", "10{25}3", "10{40}7"]) for (const level of [20, 21, 25, 30, 60]) {
+    let before = null;
+    for (const height of [0.5, 0.99, 1, 1.5, 2, 3, 10, 100, 1e17]) {
+      const value = from(text).arrow(level)(height);
+      assert.ok(!value.isNaN() && (before === null || value.gte(before)), text + "{" + level + "}" + height);
+      assert.ok(from(value.toString()).eq(value), "reads back " + text + "{" + level + "}" + height);
+      before = value;
+    }
+  }
+  assert.ok(big.arrow(25)(100).gt(big.arrow(25)(3)));
+  assert.ok(from("1e20").arrow(25)(0.5).eq(1e10));
+  assert.ok(big.aperiote(50).gt(big) && MetaNum.BEAF(big, 3, 60).eq(big.arrow(60)(3)));
+});
+
+check("Ordinal operators keep one rule up to 2^53, and x^h for a height below 1", () => {
+  assert.ok(MetaNum(9.9e9).aperionate(1.5).lte(MetaNum(1e10).aperionate(1.5)));
+  assert.ok(MetaNum(1e10).multiexplode(2.1).lte(MetaNum(1e15).multiexplode(2.1)));
+  for (const name of ["aperiote", "expande", "megote", "iterate", "epsilonate"]) for (const x of [1e10, 1e20]) assert.ok(MetaNum(x)[name](0.5).div(Math.sqrt(x)).sub(1).abs().lt(1e-9), name + " " + x);
+});
+
+check("toString of the names Ee to Ze reads back", () => {
+  for (const v of [MetaNum.BEAF("F5", 3, 5, 7), MetaNum("Aa5").aperionate(9.5)]) assert.ok(MetaNum(v.toString()).eq(v), v.toString());
+});
+
+check("Roots, logs and remainders of the review", () => {
+  const near = (a, b) => assert.ok(MetaNum(a).div(b).sub(1).abs().lt(1e-9), a + " " + b), { Core } = MetaNum;
+  for (const [x, h] of [["1e302", 9], ["1e200", 10], ["F100", 2]]) near(MetaNum(x).pent_root(h), MetaNum.megaRoot(x, h, 3));
+  for (const [x, y] of [["1", "1e-310"], ["1e-305", "3e-312"]]) assert.ok(MetaNum(x).mod(y).lt(y) && MetaNum(x).mod(y).gte(0));
+  near(new Core(1e-16).mod(3e-17).toNumber(), 1e-17);
+  for (const h of [2.0001, 2.5]) near(MetaNum(5).iteratedlog(h), new Core(5).iteratedlog(h).toNumber());
+  near(MetaNum(-0.5).layeradd(1), Math.pow(10, -0.5));
+  assert.ok(MetaNum(10).slog(0.1).isNaN() && MetaNum(100).slog(0.5).isNaN() && MetaNum(2).pent_log(0.5).isNaN());
+  near(MetaNum("ee308").linear_sroot(0.5), MetaNum("ee308").root(0.5));
+  const began = Date.now();
+  near(MetaNum(3).linear_sroot(1e9), Math.exp(1 / Math.E));
+  assert.ok(Date.now() - began < 1000);
+  assert.ok(new Core(0).root(-1).eq(Infinity) && MetaNum(0).tetr(1, 3).eq(0) && MetaNum(0).tetr(2, 3).eq(1));
+});
+
+check("A count past the doubles is not a small one", () => {
+  const many = "9".repeat(400), f = MetaNum.createFormatter({ notation: "fgh" }), H = MetaNum.parseHierarchy;
+  assert.ok(f.parse("f_{ω+1}^" + many + "(10)").gt(f.parse("f_{ω+1}^5(10)")));
+  for (const a of ["ω^(ω+1)", "ω^ω"]) assert.ok(H("H_{" + a + "·" + many + "+ω}(10)").gt(H("H_{" + a + "·5+ω}(10)")));
+});
+
+check("Typed text: sums, signs, powers, percent, superscripts", () => {
+  const P = MetaNum.parseNotation, near = (text, value) => assert.ok(P(text).sub(value).abs().lte(1e-12 * Math.abs(value)), text + " is " + P(text));
+  for (const [text, value] of [["-2+3", 1], ["2*2+3", 7], ["2+3*4", 14], ["1/2+3", 3.5], ["10+4%", 10.04], ["-1+2+3", 4], ["1e+5*2", 2e5], ["2^2^-1", Math.SQRT2], ["10^10^-1", Math.pow(10, 0.1)],
+    ["2^-1", 0.5], ["10⁶ million", 1e12], ["10⁶M", 1e12], ["2²K", 4000], ["10^5%", Math.pow(10, 0.05)], ["50%", 0.5], ["1.5e−5", 1.5e-5], ["1.5×10⁻⁵", 1.5e-5], ["+5", 5], ["1/2^-1", 2]]) near(text, value);
+  assert.ok(MetaNum("-2+3").eq(1));
+  assert.ok(P("1/F5⁻¹").eq(MetaNum("F5")) && P("F5^-1").eq(MetaNum("F5").rec()));
+  assert.ok(P("+Ab5.301").eq(P("Ab5.301")) && P("+AaE9.000").eq(P("AaE9.000")));
+  assert.ok(P("FG{4}10").eq(P("FGGGG10")));
+  const psi = MetaNum.createFormatter({ notation: "psicubed" });
+  assert.ok(psi.parse("+K5").eq(psi.parse("K5")));
+  for (const text of ["0x10 000", "0x10'500", "0x1,0x100"]) assert.ok(P(text).isNaN(), text);
+  const layered = MetaNum("! [10] [5,308] [3,309]");
+  for (const x of [layered, layered.neg(), layered.rec()]) assert.ok(P(x.toString()).eq(x), x.toString());
+});
+
+check("Text goes up with the value", () => {
+  const P = MetaNum.parseNotation, rises = (options, values) => {
+    const f = MetaNum.createFormatter(options), read = values.map((v) => f.parse(f.format(v)));
+    read.forEach((v, i) => assert.ok(!v.isNaN() && (i === 0 || v.gte(read[i - 1].mul(1 - 1e-9))), JSON.stringify(options) + " " + f.format(values[i])));
+  };
+  const heights = (level, list) => list.map((h) => MetaNum.TEN.arrow(level)(h));
+  for (const notation of ["beaf", "arrow", "hypere"]) for (const precision of [0, 1, 3]) for (const level of [2, 10]) for (const v of heights(level, [1e16, 1e30])) { // (it was 10{level}10, by its text)
+    const f = MetaNum.createFormatter({ notation, precision });
+    assert.ok(f.parse(f.format(v)).gt(MetaNum.TEN.arrow(level)(1e8)), notation + " " + precision + " " + f.format(v));
+  }
+  rises({ nesting: 1 }, heights(10, [999999999, 1e9, 1e12, 9e15]));
+  for (const mantissa of [true, false]) for (const level of [5, 8]) rises({ notation: "psicubed", mantissa }, heights(level, [999999000, 999999999.5, 1e9, 1.001e9]));
+  for (const options of [{ layers: "ordinal" }, { notation: "beaf", layers: "braces" }]) rises({ nesting: Infinity, ...options }, ["AaAa1e10", "AaAa1.2e10", "AaAa1e12"].map((t) => P(t)));
+});
+
+check("1/F6.3 without a mantissa is E-F5.3", () => {
+  const f = MetaNum.createFormatter({ notation: "letter", mantissa: false });
+  assert.strictEqual(f.format(MetaNum.parseNotation("F6.3").rec()), "E-F5.300");
+  assert.strictEqual(f.format(MetaNum.parseNotation("F1000.5").rec()), "E-F999.500");
+  assert.strictEqual(MetaNum.createFormatter({ notation: "metanum" }).format(MetaNum.fromArray([[10000000000.3, 4]]).rec()), "E-F5");
+});
+
+check("notation metanum: whole numbers from 1,000 up, and undefined is the default", () => {
+  const f = MetaNum.createFormatter({ notation: "metanum", layers: undefined, exponentLetter: undefined });
+  assert.deepStrictEqual([12.5, 1258.9, 123456.7].map((x) => f.format(x)), ["12.500", "1,259", "123,457"]);
+  assert.strictEqual(f.format(MetaNum("10{{1}}1e50")), "Ab1.000E50");
+});
+
+check("A shortened save throws", () => {
+  const save = MetaNum("1.5e500").toBase64();
+  assert.throws(() => MetaNum.fromBase64(save.slice(0, -1)));
+  assert.throws(() => MetaNum.fromBase64("*" + save.slice(1)));
+  assert.throws(() => MetaNum.fromBinary(MetaNum("1.5e500").toBinary().slice(0, -2)));
+});
+
 console.log(`MetaNum+ Round 4 tests: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

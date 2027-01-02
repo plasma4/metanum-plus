@@ -245,6 +245,7 @@
     function needsWrittenOrder(text) {
       var s = text.replace(/\^\d+/g, "").replace(/[\s,]/g, "");
       if (!/^-?[\d.eE-Z+]+$/.test(s) || !/[F-Z]/.test(s)) return false;
+      if (/[E-Z]e+(?![\de])/.test(s)) return false; // the names Ee to Ze, as in "FeFeEEE10000000000"
       var letters = s.replace(/\de[+-]?\d/g, "").replace(/[^eE-Z]/g, "").toUpperCase();
       for (var i = 1; i < letters.length; i++) if (letters[i] > letters[i - 1]) return true;
       var m = /(\d+(?:\.\d+)?)[F-Z]/.exec(s);
@@ -1799,9 +1800,12 @@
       cur = ten ? cur.log10() : cur.log10().div(bLog);
       whole--;
     }
-    if (rest > 0 && !cur.isNaN()) cur = towerAt(ten ? T_TEN : coerce(base), cur.slog(ten ? T_TEN : base).sub(rest));
+    if (rest > 0 && !cur.isNaN()) cur = towerAt(ten ? T_TEN : coerce(base), heightOf(cur, ten ? T_TEN : coerce(base)).sub(rest));
     return cur;
   }
+
+  // slog(x), and below 0 where one more power gives the height: base^x is in (0, 1), at slog + 1
+  function heightOf(x, base) { return x.lt(0) && base.gt(1) ? base.pow(x).sub(2) : x.slog(base); }
 
   // base^^h for a height that may be below 0: from 0 up the core's rule, below it
   // the logs of base^^(h + 1) and base^^(h + 2), so the result stays defined down to
@@ -1900,6 +1904,10 @@
     if (n >= 0 && n === Math.floor(n) && isBaseTen(base === null ? undefined : base) && this.tier === 0 && this.sign >= 0) {
       var fast = tetrateTenFast(n, this);
       if (fast !== null) return fast;
+    }
+    if (n >= 0 && this.lt(0)) {
+      var up = base === undefined || base === null ? T_TEN : coerce(base);
+      if (up.gt(1)) return towerAt(up, heightOf(this, up).add(n));
     }
     return coreLayeradd.apply(this, arguments);
   };
@@ -2130,6 +2138,7 @@
     }
 
     function readF64(bytes, state) {
+      if (state.pos + 8 > bytes.length) throw new Error("[MetaNum+ Codec] Truncated number");
       for (var i = 0; i < 8; i++) f64Bytes[i] = bytes[state.pos++];
       return f64View.getFloat64(0, true);
     }
@@ -2222,6 +2231,7 @@
 
     function fromBase64(str) {
       var s = str.replace(/=+$/, "");
+      if (/[^\w-]/.test(s)) throw new Error("[MetaNum+ Codec] Not Base64 text");
       var len = s.length;
       var outLen = Math.floor((len * 3) / 4);
       var u8 = new Uint8Array(outLen);

@@ -1816,7 +1816,7 @@
     }
     // A negative degree is the reciprocal of the positive root: root(2, −1) =
     // 1/2 (the plain branch below read |n| and returned 2).
-    if (other.sign === -1 || other.sign === -2) return x.root(other.neg()).rec();
+    if (other.sign === -1 || other.sign === -2) return isZeroFast(x) ? MetaNum.POSITIVE_INFINITY.clone() : x.root(other.neg()).rec();
     if (x.isInfinite()) return x;
     // A degree that is not a plain number (F100, 1/G5, …) has no closed form in
     // the branches below, which returned x unchanged (root(7, G100) = 7).
@@ -2016,6 +2016,7 @@
     if (isFinite(remainder)) {
       // below 1 the reciprocal is stored, which is what comparisons expect
       if (remainder > 0 && remainder < 1) {
+        if (1 / remainder === Infinity) return makeRaw([[-Math.log10(remainder), 1]], 2, 0); // subnormal
         var inverse = new MetaNum(1 / remainder);
         inverse.sign = 2;
         return inverse;
@@ -2287,6 +2288,11 @@
       }
       return left.eq(MetaNum.ZERO) ? top : MetaNum.TEN.tetr(top.slog(10).add(left));
     }
+    // 0^p is 0 and 0^0 is 1, in turns
+    if (x.eq(MetaNum.ZERO) && payload.gte(MetaNum.ZERO) && payload.neq(MetaNum.ONE) && other.gte(MetaNum.ZERO) && other.isint()) {
+      if (other.eq(MetaNum.ZERO)) return payload.clone();
+      return new MetaNum(other.mod(2).eq(MetaNum.ZERO) === payload.gt(MetaNum.ZERO) ? 1 : 0);
+    }
     if (payload.neq(MetaNum.ONE)) other = other.add(payload.slog(x));
     // Below height 0 the rule goes on as x^^h = log_x(x^^(h+1)): h + 1 down to -1, then its logarithm down to -2.
     if (x.gt(MetaNum.ONE) && other.lt(MetaNum.ZERO) && other.gt(-2)) {
@@ -2481,7 +2487,7 @@
     if (degreeNum === 1) return x.clone();
     if (x.eq(MetaNum.POSITIVE_INFINITY)) return MetaNum.POSITIVE_INFINITY.clone();
     if (!x.isFinite()) return MetaNum.NaN.clone();
-    if (degreeNum > 0 && degreeNum < 1) return x.root(degreeNum);
+    if (degreeNum > 0 && degreeNum < 1) return x.pow(1 / degreeNum); // (root() would read the 1/2 as its reciprocal here)
     if (degreeNum <= 0) return MetaNum.NaN.clone();
     if (other.gt(MetaNum.MAX_SAFE_INTEGER)) {
       var xNum = x.toNumber();
@@ -2491,6 +2497,11 @@
     }
     if (x.eq(MetaNum.ONE)) return MetaNum.ONE.clone();
     if (x.lt(MetaNum.ZERO)) return MetaNum.NaN.clone();
+    // So many levels below x are spent getting past e, which takes pi / sqrt(e*d/2) of them for the base e^(1/e)*(1 + d)
+    if (degreeNum > 1e6 && x.gt(Math.E)) {
+      var passing = degreeNum - x.slog(10).toNumber();
+      if (passing > 1e6) return new MetaNum(Math.exp(1 / Math.E) * (1 + 2 * Math.PI * Math.PI / (Math.E * passing * passing)));
+    }
     if (x.gt(MetaNum.ONE)) {
       var solved = MetaNum.hyper_root(x, other, 2);
       if (!solved.isNaN() && solved.isFinite()) return solved;
@@ -2534,6 +2545,7 @@
     if (x.sign === -1 || x.sign === -2 || base.sign === -1 || base.sign === -2) return MetaNum.NaN.clone();
     if (x.eq(MetaNum.ONE)) return MetaNum.ZERO.clone();
     if (x.eq(base)) return MetaNum.ONE.clone();
+    if (x.gt(MetaNum.ONE) && base.lte(MetaNum.ONE)) return MetaNum.NaN.clone(); // those towers stay below 1
     // Below 1: slog(x) = slog(base^x) - 1, and for a base above 1, base^x lies in
     // (1, base], where slog is log_base, so slog(x) = x - 1. Recursing on x itself
     // never terminated (stack overflow for every x in (0, 1), any base).
@@ -2636,6 +2648,7 @@
     if (x.sign === -1 || x.sign === -2 || base.sign === -1 || base.sign === -2) return MetaNum.NaN.clone();
     if (x.eq(MetaNum.ONE)) return MetaNum.ZERO.clone();
     if (x.eq(base)) return MetaNum.ONE.clone();
+    if (x.gt(MetaNum.ONE) && base.lte(MetaNum.ONE)) return MetaNum.NaN.clone();
     if (x.lt(base)) {
       if (x.gt(MetaNum.ONE) && base.gt(MetaNum.ONE) && x.isFinite() && base.isFinite()) {
         var unifiedLowPentLog = MetaNum.hyper_log(x, base, 3);
@@ -2729,47 +2742,14 @@
       var unifiedPentRoot = MetaNum.hyper_root(x, height, 3);
       if (!unifiedPentRoot.isNaN() && unifiedPentRoot.isFinite()) return unifiedPentRoot;
     }
-    if (height.eq(2) && isSimple(x)) {
-      var v2 = x.array[0][0];
-      if (v2 <= 1) return MetaNum.ONE.clone();
-      var lo2 = 1;
-      var hi2 = Math.max(2, v2);
-      for (var i2 = 0; i2 < 50; i2++) {
-        var mid2 = (lo2 + hi2) / 2;
-        var val2 = MetaNum.pentate(mid2, 2);
-        if (val2.eq(x)) return new MetaNum(mid2);
-        if (val2.lt(x)) lo2 = mid2;
-        else hi2 = mid2;
+    if (height.gte(2) && isSimple(height) && x.gt(MetaNum.ONE)) {
+      // in doubles, as far as they go: NaN for a root past them
+      var lo = 1, hi = Math.min(x.toNumber(), MAX_SAFE_INTEGER), mid;
+      if (MetaNum.pentate(hi, height).lt(x)) return MetaNum.NaN.clone();
+      for (var i = 0; i < 1100 && (mid = (lo + hi) / 2) > lo && mid < hi; i++) {
+        if (MetaNum.pentate(mid, height).lt(x)) lo = mid; else hi = mid;
       }
-      return new MetaNum((lo2 + hi2) / 2);
-    }
-    if (isSimple(x) && isSimple(height)) {
-      var v = x.array[0][0];
-      var h = height.array[0][0];
-      if (h >= 2 && Number.isInteger(h)) {
-        var lo = 1;
-        var hi = Math.max(2, v);
-        for (var i = 0; i < 50; i++) {
-          var mid = (lo + hi) / 2;
-          var val = MetaNum.pentate(mid, h);
-          if (val.eq(x)) return new MetaNum(mid);
-          if (val.lt(x)) lo = mid;
-          else hi = mid;
-        }
-        return new MetaNum((lo + hi) / 2);
-      }
-    }
-    if (isSimple(height) && height.array[0][0] >= 2) {
-      var lo2 = new MetaNum(1);
-      var hi2 = x.clone();
-      for (var i = 0; i < 50; i++) {
-        var mid2 = lo2.add(hi2).div(2);
-        var val2 = MetaNum.pentate(mid2, height);
-        if (val2.eq(x)) return mid2;
-        if (val2.lt(x)) lo2 = mid2;
-        else hi2 = mid2;
-      }
-      return lo2.add(hi2).div(2);
+      return new MetaNum(hi);
     }
     return MetaNum.NaN.clone();
   };
@@ -3229,6 +3209,31 @@
       if (arrowsNum >= MetaNum.maxCols && isNumeric(t) && t.sign === 1) {
         if (other.sign === 2 || yNumPre > 0 && yNumPre < 1) return t.pow(other);
         if (t.toNumber() < 2) return new MetaNum(plainArrow(t, t.toNumber(), arrowsNum, Math.min(yNumPre, MAX_SAFE_INTEGER), 0)).normalize();
+      }
+      // A base past 2^53: x{L}n is x{L-1} applied n - 1 times to x, and all of them are counts from here on.
+      if (arrowsNum >= MetaNum.maxCols && t.sign === 1 && t.layer === 0 && t.isFinite() && !isSimple(t) && other.layer === 0) {
+        if (other.lt(MetaNum.ONE)) return t.pow(other);
+        if (!(yNumPre <= MAX_SAFE_INTEGER)) {
+          var upOnce = applyLevelAboveColsOnce(t.max(other), arrowsNum);
+          if (upOnce !== null) return upOnce;
+        } else {
+          var more = Math.ceil(yNumPre) - 1, below;
+          if (more < 1) return t.clone();
+          if (arrowsNum === MetaNum.maxCols) { // that level has its count in the first row
+            if (t.array.length > 1) return t.clone();
+            below = t.clone();
+            while (below.array[0].length < arrowsNum) below.array[0].push(0);
+            below.array[0][arrowsNum - 1] = Math.min(below.array[0][arrowsNum - 1] + more, MAX_SAFE_INTEGER);
+            return below.normalize();
+          }
+          below = applyLevelAboveColsOnce(t, arrowsNum - 1);
+          if (below !== null) {
+            var last = below.array[below.array.length - 1];
+            if (last.length !== 2 || last[1] !== arrowsNum - 1) return below; // a higher level takes it in
+            last[0] = Math.min(last[0] + more - 1, MAX_SAFE_INTEGER);
+            return below.normalize();
+          }
+        }
       }
       var otherFiniteChain = other.layer === 0 &&
         other.array.slice(1).every(function (rr) { return rr.length === 2; });
@@ -5137,9 +5142,10 @@
 
   // The same as a MetaNum, or null for operands the function above does not cover
   Q._plainOrdinal = function (x, y, coeffs) {
+    if (x.sign === 1 && x.gte(MetaNum.ONE) && y.gt(MetaNum.ZERO) && y.lt(MetaNum.ONE) && coeffsHaveOmegaPart(trimCoeffs(coeffs.slice()))) return x.pow(y);
     if (!isNumeric(x) || x.sign !== 1 || !isNumeric(y) || (y.sign !== 1 && y.sign !== 2)) return null;
     var xv = x.toNumber(), yv = y.toNumber(), level = trimCoeffs(coeffs.slice());
-    if (!(xv > 1 && xv < 1e10 && yv > 0) || !coeffsHaveOmegaPart(level)) return null;
+    if (!(xv > 1 && xv <= MAX_SAFE_INTEGER && yv > 0) || !coeffsHaveOmegaPart(level)) return null;
     var v = plainOrdinal(x, xv, level, yv, 0);
     if (typeof v === "number") return new MetaNum(v);
     // Too many rows: the largest are kept over [10], the lowest of them counting one more for the rest
@@ -7983,6 +7989,7 @@
     // Not inside array notation: toString() falls back to "[10] [2,25506] [1,0,1]"
     // for values with no letter form, and there the commas separate entries
     // ("[2,25506]" must not become "[225506]").
+    if (/^[-+]?0x[\da-f]*(?:,|e\+)/i.test(s)) return MetaNum.NaN.clone(); // "0x10,100" and "0x1e+5" are no hexadecimal numbers
     if (s.indexOf("[") === -1) s = s.replace(/(\d),(?=\d)/g, "$1");
     if (s === "" || s === "0") {
       return x;
@@ -8061,9 +8068,7 @@
         var sumA = Q.fromString(sumParts[0].trim());
         var sumB = Q.fromString(sumParts[1].trim());
         if (!sumA.isNaN() && !sumB.isNaN()) {
-          var sumV = sumA.add(sumB);
-          if (negateIt) sumV.sign = -sumV.sign;
-          return sumV;
+          return (negateIt ? sumA.neg() : sumA).add(sumB); // the sign belongs to the first number
         }
       }
     }
@@ -10514,6 +10519,9 @@
         };
       })(fn);
     }
+    // The divisor as the value below 1 is stored outside: mod(1e-16, 3e-17) was 1e-16
+    var rawMod = P.mod;
+    P.mod = function (other) { return rawMod.call(this, new MetaNum(other)); };
     // Q-level entry points that drive the same structural machinery
     var rawStatics = ['BEAF', '_beafRecursive', 'arrow', 'beaf'];
     for (var si = 0; si < rawStatics.length; si++) {

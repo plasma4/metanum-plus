@@ -390,6 +390,9 @@ Next, in order:
   doubles as themselves; a precision or interval mode), upstream stops taking the fixes, or the
   TypeScript conversion becomes worth it. Until then, keep everything MetaNum+-only outside those
   two files.
+- **`ceil` just past ω^ω.** From score 89.5 to 100 a text like `1.003ε2` reads back as up to 0.07 of a score below its value:
+  `ordinalPosition()` (the writer) and `_atLevel()` (the reader) place values between two whole levels differently. Correcting the
+  writer alone moved `ε20` to `1.001ε20`; both need one shared scale, which changes what existing text reads as.
 - **Formatters go upstream separately** from the speed work, as a discussion first (see `AGENTS.md`).
 
 ## TypeScript?

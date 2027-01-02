@@ -266,6 +266,7 @@
     if (at.v && !at.v.isFinite()) return at;
     const terms = level.terms, yOf = (x) => x.y || readHardy(x.v).y;
     if (!terms) return { y: level.y.add(yOf(at)) };
+    if (terms.some((t) => t.c === Infinity)) return { v: M.POSITIVE_INFINITY }; // a count past the doubles
     // the terms from the last one on, until the rest of them and what is there stand behind each other
     for (let i = terms.length - 1; i >= 0; i--) {
       const { e, c } = terms[i], y = at.v && at.v.gte(1e10) && e.lt(10) ? null : at.y || (e.gte(10) ? yOf(at) : null), front = terms.slice(0, i + 1);

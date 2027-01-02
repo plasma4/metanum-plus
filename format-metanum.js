@@ -925,7 +925,8 @@ function formatCore(num, precision=3, small=false) {
                 var magStr = recipStr
                 // leading run of E letters (e.g. "EE1.000E1,000"): strip one E
                 var eRun = recipStr.match(/^(E+(?![a-z]))(.*)$/)      // not the E of the name Ee
-                var rm = recipStr.match(/^(\d(?:\.\d+)?)([A-Z])((?:\d[\d,]*)?)$/)
+                // (a mantissa is optional: F6.300 is F5.300 below. But E200 is a run of E)
+                var rm = recipStr.match(/^(\d(?:\.\d+)?|(?=[F-Z]))([A-Z])((?:\d[\d,]*)?)(\.\d+)?$/)
                 if (eRun && !rm) {
                     var restStr = eRun[2]
                     if (eRun[1].length >= 2) {
@@ -942,7 +943,7 @@ function formatCore(num, precision=3, small=false) {
                         magStr = rAlpha + "E" + rArg
                     } else if (rLetter === "F" && rArg !== "") {
                         // F-chain: arg −1
-                        magStr = rAlpha + "F" + commaFormat(Math.max(0, Number(rArg.replace(/,/g, "")) - 1))
+                        magStr = rAlpha + "F" + commaFormat(Math.max(0, Number(rArg.replace(/,/g, "")) - 1)) + (rm[4] || "")
                     }
                     // G and above: display unchanged
                 }
