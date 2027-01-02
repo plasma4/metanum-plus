@@ -208,5 +208,47 @@ check("parseHierarchy parses FGH, Hardy, and SGH in ASCII, Unicode, and LaTeX", 
   }
 });
 
+// The review of 2027-01-02
+check("A value and its negative and reciprocal round on their own in one formatter", () => {
+  const v = MetaNum.parseNotation("10{ω×4+1}10{{3}}1e20");
+  for (const rounding of ["floor", "ceil"]) {
+    const one = MetaNum.createFormatter({ rounding });
+    for (const x of [v, v.neg(), v.rec(), v.neg().rec(), v]) assert.strictEqual(one.format(x), MetaNum.createFormatter({ rounding }).format(x));
+  }
+});
+
+check("Hexadecimal text is a number or NaN, not 0", () => {
+  for (const text of ["0x10.5", "0x10K", "0x10Qa", "0x10G5", "0x10,000", "0xfg", "-0x10.5"]) assert.ok(MetaNum.parseNotation(text).isNaN(), text);
+  for (const [text, value] of [["0x10", 16], ["-0xff", -255], ["0x10x2", 32], ["2e0x3", 6], ["0x10+1", 17]]) assert.ok(MetaNum.parseNotation(text).eq(value), text);
+  const long = MetaNum.parseNotation("0x" + "f".repeat(300));
+  assert.ok(long.div(MetaNum.from(16).pow(300)).sub(1).abs().lt(1e-9), String(long));
+});
+
+check("A smaller term of H does not carry a larger one into the next ordinal", () => {
+  require("./metanum-hardy.js");
+  const f = MetaNum.createFormatter({ notation: "fgh" }), read = (s) => f.parse("H_{" + s + "}(10)");
+  const a = read("ω^(ω^ω+1)·100"), b = read("ω^(ω^ω+1)·100+ω^(ω^ω)·3");
+  assert.ok(b.gte(a));
+  assert.ok(b.lt(read("ω^(ω^ω+2)·2")));
+  assert.ok(b.lt(read("ω^(ω^ω+3)")));
+});
+
+check("H_{ω^(ω^k)·c} stays below H_{ω^(ω^(ω+1))} for a k past the row", () => {
+  const read = (s) => MetaNum.parseHierarchy("H_{ω^(" + s + "}(10)"), above = read("ω^(ω+1))");
+  for (const k of [18, 19, 20, 30]) for (const c of [2, 3]) {
+    const x = read("ω^" + k + ")·" + c);
+    assert.ok(x.gte(read("ω^" + k + ")")), k + " " + c);
+    assert.ok(x.lt(read("ω^" + (k + 1) + ")")), k + " " + c);
+    assert.ok(x.lt(above), k + " " + c);
+  }
+});
+
+check("_repeatArrow ends for a count or an argument that is not finite", () => {
+  const { Core } = MetaNum;
+  assert.ok(Core._repeatArrow(new Core(1e10), 3, Infinity).eq(Infinity));
+  assert.ok(Core._repeatArrow(new Core(NaN), 3, 1e15).isNaN());
+  assert.ok(Core._repeatArrow(new Core(Infinity), 3, 1e15).eq(Infinity));
+});
+
 console.log(`MetaNum+ Round 4 tests: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

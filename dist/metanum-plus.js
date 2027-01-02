@@ -10054,7 +10054,8 @@ var MetaNum = (() => {
         __name(hardyZero, "hardyZero");
         Q._repeatArrow = function(n, k, times) {
           var rows = n.array, top = rows[rows.length - 1];
-          if (!(times > 0) || n.layer > 0 || rows.length > 1 && top.length > 2) return n.clone();
+          if (times === Infinity && n.isFinite()) return MetaNum.POSITIVE_INFINITY.clone();
+          if (!(times > 0) || !n.isFinite() || n.layer > 0 || rows.length > 1 && top.length > 2) return n.clone();
           for (; times > 0; times--) {
             n = MetaNum.TEN.arrow(k)(n).clone();
             rows = n.array;
@@ -14990,7 +14991,7 @@ var MetaNum = (() => {
           __name(inArray, "inArray");
           var memo = /* @__PURE__ */ new Map();
           function remember(kind2, rows, write2) {
-            var key = [kind2, letterDecimals, nameDecimals, beafStyle, oneLevel, insideArray, exponentLetter, JSON.stringify(rows)].join();
+            var key = [kind2, direction, letterOpts.singleLetterDigits, letterOpts.multiLetterLimit, letterDecimals, nameDecimals, beafStyle, oneLevel, insideArray, exponentLetter, JSON.stringify(rows)].join();
             if (!memo.has(key)) {
               if (memo.size > 200) memo.clear();
               var text = write2(rows);
@@ -16050,9 +16051,15 @@ var MetaNum = (() => {
               if (times !== "\xB7" && times !== "\xD7") text = times.trim() === "x" ? text.replace(/g_|psi|ψ/.test(text) ? /([\dωwΩW)}]) ?x ?(?=[\dωwΩWψφ(])/g : /([\dωw)}]) ?x ?(?=[\dωw(])/g, "$1\xB7") : text.split(times).join("\xB7");
               text = text.replace(/ ?× ?/g, "\xB7");
             }
-            if (auto && /0x/i.test(text)) text = text.replace(/(^|[^\w.])0[xX]([\da-fA-F]+)(?![\w.])|(^|[^\w.])0[xX]([\da-fA-F]+)(?=x\d)/g, function(all, before, digits, front, more) {
-              return (before || front || "") + parseInt(digits || more, 16);
-            });
+            if (auto && /0x/i.test(text) && readSuffixed(text) === null) {
+              text = text.replace(/(^|[^\w.])0[xX]([\da-fA-F]+)(?![\w.])|(^|[^\w.])0[xX]([\da-fA-F]+)(?=x\d)/g, function(all, before, digits, front, more, at) {
+                if (/^,\d{3}(?!\d)/.test(text.slice(at + all.length)) && !/[[{(]/.test(text)) return all;
+                return (before || front || "") + (digits || more).replace(/^.+$/, function(hex) {
+                  return hex.length > 13 ? BigInt("0x" + hex).toString() : parseInt(hex, 16);
+                });
+              });
+              if (/(?:^|[^\w.])0x[\da-f]/i.test(text)) return MetaNum.NaN;
+            }
             if (auto && /^[-+]?\d[\d.,]*$/.test(text) && /,/.test(text) && !/^[-+]?\d{1,3}(?:,\d{3})*(?:\.\d+)?$/.test(text) && !/^[-+]?\d+(?:\.\d+)?$/.test(text.replace(/,(?=\d{3}(?!\d))/g, ""))) return MetaNum.NaN;
             var product = auto && /[×x*·]/.test(text) && readSuffixed(text) === null ? splitProduct(text) : null;
             if (product !== null) return parse(product[0], parseOpts).mul(parse(product[1], parseOpts));
@@ -16637,6 +16644,10 @@ var MetaNum = (() => {
               continue;
             }
             var least = parseHierarchy("H_{" + t[1] + "}(10)");
+            if (!/w\^\(?w/.test(towerExponent(t[1]))) {
+              if (least.isNaN() || n.lt(least)) n = least;
+              continue;
+            }
             if (c > 0 && n.lt(least)) {
               n = least;
               c--;
@@ -17056,8 +17067,7 @@ var MetaNum = (() => {
             if (y && front.every((t, k) => t.c < 10 && (k === 0 || t.e.lt(front[k - 1].e))) && y.lt(new M(10).pow(e).mul(10 - c))) return { y: sum() };
             if (!e.lt(1e10) || !Number.isInteger(e.toNumber())) {
               const found = indexOf(e, c, yOf(at));
-              if (found === null) return { y: sum() };
-              at = { y: found };
+              at = { y: found === null ? yOf(at).add(new M(10).pow(e).mul(c)) : found };
               continue;
             }
             const v = valueAt(at), applied = v === null ? null : applyTerm(e, c, v);

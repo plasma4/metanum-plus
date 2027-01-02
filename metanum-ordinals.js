@@ -368,6 +368,10 @@
         continue;
       }
       var least = parseHierarchy("H_{" + t[1] + "}(10)"); // takes in all that is less
+      if (!/w\^\(?w/.test(towerExponent(t[1]))) { // f_{ω^20}(10) is the marker 10{ω^ω}20, and all of f_{ω^20} again and again is below 10{ω^ω}21
+        if (least.isNaN() || n.lt(least)) n = least;
+        continue;
+      }
       if (c > 0 && n.lt(least)) { n = least; c--; }
       if (c > 0) n = MetaNum.hardy && MetaNum.createFormatter && !n.isNaN() ? MetaNum.createFormatter({ notation: "fgh" }).parse("f_{" + towerExponent(t[1]).replace(/w/g, "ω").replace(/\*/g, "·") + "}^" + c + "(" + n.toString() + ")") : MetaNum.NaN;
     }

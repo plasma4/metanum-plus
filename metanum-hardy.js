@@ -273,8 +273,7 @@
       if (y && front.every((t, k) => t.c < 10 && (k === 0 || t.e.lt(front[k - 1].e))) && y.lt(new M(10).pow(e).mul(10 - c))) return { y: sum() };
       if (!e.lt(1e10) || !Number.isInteger(e.toNumber())) { // one number for the level: so for what is there, too
         const found = indexOf(e, c, yOf(at));
-        if (found === null) return { y: sum() };
-        at = { y: found };
+        at = { y: found === null ? yOf(at).add(new M(10).pow(e).mul(c)) : found }; // (null: no carry here, but a term before it may have one)
         continue;
       }
       const v = valueAt(at), applied = v === null ? null : applyTerm(e, c, v);

@@ -441,7 +441,8 @@
     // (each is asked for more than once on the way down a long value)
     var memo = new Map();
     function remember(kind, rows, write) {
-      var key = [kind, letterDecimals, nameDecimals, beafStyle, oneLevel, insideArray, exponentLetter, JSON.stringify(rows)].join();
+      // (letterOpts: the exact texts are written with others)
+      var key = [kind, direction, letterOpts.singleLetterDigits, letterOpts.multiLetterLimit, letterDecimals, nameDecimals, beafStyle, oneLevel, insideArray, exponentLetter, JSON.stringify(rows)].join();
       if (!memo.has(key)) {
         if (memo.size > 200) memo.clear();
         var text = write(rows);
@@ -1380,7 +1381,14 @@
         text = text.replace(/ ?× ?/g, "·");
       }
       // 0x10 is 16, and 0x10x2 is 32 (but 2e0x3 is 6)
-      if (auto && /0x/i.test(text)) text = text.replace(/(^|[^\w.])0[xX]([\da-fA-F]+)(?![\w.])|(^|[^\w.])0[xX]([\da-fA-F]+)(?=x\d)/g, function (all, before, digits, front, more) { return (before || front || "") + parseInt(digits || more, 16); });
+      // (more than a double holds goes through a BigInt; "0x10.5", "0x10K" and "0x10,000" are not numbers, nor a 0 times something)
+      if (auto && /0x/i.test(text) && readSuffixed(text) === null) {
+        text = text.replace(/(^|[^\w.])0[xX]([\da-fA-F]+)(?![\w.])|(^|[^\w.])0[xX]([\da-fA-F]+)(?=x\d)/g, function (all, before, digits, front, more, at) {
+          if (/^,\d{3}(?!\d)/.test(text.slice(at + all.length)) && !/[[{(]/.test(text)) return all;
+          return (before || front || "") + (digits || more).replace(/^.+$/, function (hex) { return hex.length > 13 ? BigInt("0x" + hex).toString() : parseInt(hex, 16); });
+        });
+        if (/(?:^|[^\w.])0x[\da-f]/i.test(text)) return MetaNum.NaN;
+      }
       // 1.234,5: a comma that groups nothing is not skipped over
       if (auto && /^[-+]?\d[\d.,]*$/.test(text) && /,/.test(text) && !/^[-+]?\d{1,3}(?:,\d{3})*(?:\.\d+)?$/.test(text) && !/^[-+]?\d+(?:\.\d+)?$/.test(text.replace(/,(?=\d{3}(?!\d))/g, ""))) return MetaNum.NaN;
       var product = auto && /[×x*·]/.test(text) && readSuffixed(text) === null ? splitProduct(text) : null;

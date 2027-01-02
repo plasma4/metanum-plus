@@ -9210,7 +9210,8 @@
   // 10{k} applied `times` times to an n from 10^10 on: past the first time it is a count. A higher arrow and 10{ω}10 take it in.
   Q._repeatArrow = function (n, k, times) {
     var rows = n.array, top = rows[rows.length - 1];
-    if (!(times > 0) || n.layer > 0 || rows.length > 1 && top.length > 2) return n.clone();
+    if (times === Infinity && n.isFinite()) return MetaNum.POSITIVE_INFINITY.clone();
+    if (!(times > 0) || !n.isFinite() || n.layer > 0 || rows.length > 1 && top.length > 2) return n.clone();
     for (; times > 0; times--) {
       n = MetaNum.TEN.arrow(k)(n).clone();
       rows = n.array; top = rows[rows.length - 1];
