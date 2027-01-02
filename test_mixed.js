@@ -5476,6 +5476,27 @@ console.log("\n=== G10.76: choose() with a large n, and k below 1 ===");
   checkBool("G10.76 choose(1e6, 1000) past the double range", Math.abs(MetaNum(1e6).choose(1000).log10().toNumber() - 3432.17839) < 1e-3, true);
 })();
 
+// ───────────────────────────────────────────────────────────────────────────
+// G10.113 tetr and slog for bases below 1 and next to e^(1/e)
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.113: tetr and slog for bases below 1 and next to e^(1/e) ===");
+(function () {
+  var near = function (name, got, want, by) { checkBool("G10.113 " + name + " (" + got.toString() + ")", Math.abs(got.toNumber() - want) <= (by || 1e-9), true); };
+  near("0.5^^3 on 0", MetaNum(0.5).tetr(3, 0), Math.SQRT1_2); // was NaN
+  near("0.5^^1001 on 0", MetaNum(0.5).tetr(1001, 0), 0.641185744504986); // was NaN
+  near("0.01^^1001 on -1", MetaNum(0.01).tetr(1001, -1), MetaNum(0.01).pow(MetaNum(0.01).tetr(1000, -1)).toNumber()); // was the other of its two values
+  checkBool("G10.113 0.01^^h for an odd and an even h", [1000101, 54321].every(function (h) { return MetaNum(0.01).tetr(h).lt(0.02) && MetaNum(0.01).tetr(h + 1).gt(0.9); }), true);
+  checkBool("G10.113 1e-1000^^h", MetaNum("1e-1000").tetr(1001).eq("1e-1000") && MetaNum("1e-1000").tetr(1002).eq(1), true);
+  checkBool("G10.113 height -1 is one logarithm", MetaNum(10).tetr(-1, 0).eq(-Infinity) && MetaNum(0.5).tetr(-1, 0).eq(Infinity) && MetaNum(10).tetr(-1, -2).isNaN(), true); // were 0
+  checkBool("G10.113 the logarithm of 0 to a base below 1", MetaNum(0).logBase(0.5).eq(Infinity), true);
+  near("e^(-e) without end", MetaNum(Math.exp(-Math.E)).tetr(Infinity), 1 / Math.E); // was 0.3707
+  near("sqrt(2) without end", MetaNum(Math.SQRT2).tetr(Infinity), 2);
+  near("one step on a payload just above e^(1/e)", MetaNum(1.44466786101).tetr(1, 10), Math.pow(1.44466786101, 10)); // was 2.667
+  checkBool("G10.113 e^(1/e) on e + 1e-5 grows", MetaNum(Math.exp(1 / Math.E)).tetr(1e6, Math.E + 1e-5).gt("F1000"), true); // was 2.7183
+  [200, 500, 3000].forEach(function (h) { near("slog of 1.445^^" + h, MetaNum(1.445).tetr(h).slog(1.445), h, 1e-6); }); // was 122.7 for 200
+  near("slog of 1.444668^^200", MetaNum(1.444668).tetr(200).slog(1.444668), 200, 1e-6);
+})();
+
 // ──────────────────────────────────────────────────────────────────────────
 // G10.110 fact and gamma of negative numbers
 // ──────────────────────────────────────────────────────────────────────────
@@ -6175,6 +6196,15 @@ console.log("\n=== G10.41 Issue #41: i100 marker generalization and nearest-y ==
   var k08 = MetaNum.hyper_log(new MetaNum(2).tetr(2.5), 2, 2, { tol: 1e-300, diagnostics: true });
   checkBool("G10.41 K08 tol=1e-300 stagnated preserved",
     ["stagnated", "non-converged", "approximate"].indexOf(k08.status) !== -1, true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
+// G10.114 gamma just below 0
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.114: gamma just below 0 ===");
+(function () {
+  ["-1e-310", "-1e-320", "-1e-400"].forEach(function (x) { checkBool("G10.114 gamma(" + x + ") is 1/x", MetaNum(x).gamma().eq(MetaNum(x).rec()), true); }); // -1e-310 gave -Infinity
+  checkBool("G10.114 gamma(-1e-14)", Math.abs(MetaNum(-1e-14).gamma().mul(-1e-14).toNumber() - 1) < 1e-12, true);
 })();
 
 // ──────────────────────────────────────────────────────────────────────────
@@ -7254,6 +7284,19 @@ console.log("\n=== G10.58: format() under Node without a global MetaNum ===");
     got = "threw: " + String(e.stderr || e.message).split("\n").filter(function (l) { return /Error/.test(l); })[0];
   }
   checkBool("G10.58 require('./metanum.js') then x.format(): " + got, got === "undefined|5.000|1.000G600|2.397G5|1,234,567", true);
+})();
+
+// ───────────────────────────────────────────────────────────────────────────
+// G10.116 format() of a level far above its argument
+// ───────────────────────────────────────────────────────────────────────────
+console.log("\n=== G10.116: format() of a level far above its argument ===");
+(function () {
+  [[20000, 1], [1000000, 1], [20000, 3]].forEach(function (level) {
+    var text = "";
+    try { text = format(MetaNum._hyperopFromOrdinal(MetaNum(10), MetaNum("1e20"), level)); } catch (e) { text = "threw " + e.message; }
+    checkBool("G10.116 level " + level + " (" + text + ")", /^[\d.]+[A-Z]/.test(text), true); // overflowed the stack
+  });
+  checkBool("G10.116 levels below 60 are as before", format(MetaNum._hyperopFromOrdinal(MetaNum(10), MetaNum("1e20"), [50, 1])).length > 0, true);
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
