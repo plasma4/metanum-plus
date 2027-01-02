@@ -71,6 +71,7 @@
   function psiPlain(a, b, y) {
     if (y < 10) return Math.log10(y);
     if (a === 0) return arrowH(b, y);
+    if (a > 40) a = 40;                       // (the same double from there on, and a call for each)
     var t = psiPlain(a - 1, 3, y);            // every plain y is below (a-1,3)|2
     for (var l = 1; l <= b; l++) {
       var next = 1 + (t < 10 ? Math.log10(t) : psiPlain(a, l, t));
@@ -202,7 +203,7 @@
       return psiValue(a - 1, i + 1, 2 * Math.pow(5, f), depth + 1);
     }
     // far up in a family: the core has a row for each level and drops the lowest ones
-    if (a > 0 && b > 25 && x >= 2) return Core._hyperopFromOrdinal(Core.TEN, new Core(x), [b, a]);
+    if (a > 0 && (b > 25 || a > 50) && x >= 2 && (i === x || b > 25)) return Core._hyperopFromOrdinal(Core.TEN, new Core(x), [b, a]);
     var v = psiValue(a, b - 1, Math.pow(10, f), depth + 1);
     for (var k = 1; k < i; k++) {
       if (k > 64) return psiApply(a, b, i);            // long runs: the fraction is below resolution
@@ -218,6 +219,7 @@
     if (letter === "N") {
       if (x < 2) return psiValue(2, 1, x);
       var i = Math.floor(x), t = 10 * (x - i), ti = Math.floor(t + 1e-9);
+      if (Math.abs(t - ti) < 1e-9) return psiValue(i, ti, 10);              // N9.9 is (9,9)|10, and (9,10)|2.00000001 not quite
       return psiValue(i, ti + 1, 2 * Math.pow(5, Math.max(0, t - ti)));
     }
     if (letter === "P") {                     // (10^frac x, 0, ..., 0)|10 with int(x) zeros: the digits are the entries

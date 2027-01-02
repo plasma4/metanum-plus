@@ -103,7 +103,7 @@
       if (!(x instanceof M)) return { ord: eng.maxOrdInt(Math.max(0, Math.floor(x))), trunc: false };
       const s = V.small(x);
       if (s !== null && x.lt(eng.base(1))) return { ord: eng.maxOrdInt(Math.floor(s)), trunc: false };
-      if (x.lt(limit())) { const r = eng.maxOrd(x, { ms: 400, budget: 200 }); return { ord: r.ord, trunc: r.trunc }; }
+      if (x.lt(eng.base(1)) || x.lt(limit())) { const r = eng.maxOrd(x, { ms: 400, budget: 200 }); return { ord: r.ord, trunc: r.trunc }; }
       return high(x, depth + 1);
     }
     const digitOrd = (d) => eng.maxOrdInt(d);

@@ -7366,6 +7366,10 @@ console.log("\n=== G10.109: heights below 0, negative counts, slog out of reach 
   });
   near("0.5^0.5^-1", MetaNum(0.5).tetr(2, -1), 0.25);                                // was 0.707
   near("0.9^0.9^0.9^-3", MetaNum(0.9).tetr(3, -3), Math.pow(0.9, Math.pow(0.9, Math.pow(0.9, -3))));
+  checkBool("G10.109 0.01^^h goes between two values", [1001, 1002, 54321].every(function (h) { return Math.abs(MetaNum(0.01).tetr(h, -1).toNumber() - MetaNum(0.01).pow(MetaNum(0.01).tetr(h - 1, -1)).toNumber()) < 1e-9; }), true);
+  checkBool("G10.109 slog just above e^(1/e)", Math.abs(MetaNum(1.444668).tetr(200).slog(1.444668).toNumber() - 200) < 1e-6, true); // was 101.7
+  near("0.5^^1001 on 0", MetaNum(0.5).tetr(1001, 0), 0.641185744504986);              // was NaN
+  checkBool("G10.109 the logarithm of 0 to a base below 1", MetaNum(0).logBase(0.5).eq(Infinity) && MetaNum(0.5).tetr(-1, 0).eq(Infinity), true); // was -Infinity
   near("0.5^0.5^0.5^0", MetaNum(0.5).tetr(3, 0), Math.SQRT1_2);                      // was NaN
 })();
 

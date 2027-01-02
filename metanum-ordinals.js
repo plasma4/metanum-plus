@@ -130,6 +130,7 @@
         var topRow = core.array.length > 1 ? core.array[core.array.length - 1] : null;
         var inner = topRow ? formatOrdinalRow(topRow, S) : S.omega;
         ordExpr = wrapTower(inner, core.layer, S);
+        if (hierarchy === "hh" && ordExpr !== S.eps0) ordExpr = S.pow(S.omega, ordExpr); // (ω^ε₀ is ε₀)
       }
     } else if (core.array.length > 1) {
       var top = core.array[core.array.length - 1];
@@ -263,7 +264,7 @@
       return "^" + digits;
     });
     // Strip braces around exponents like w^{3} -> w^3
-    s = s.replace(/\^\{([^}]+)\}/g, "^($1)");
+    for (var braces = /\^\{([^{}]+)\}/g; s.search(braces) >= 0;) s = s.replace(braces, "^($1)");
     s = s.replace(/\s+/g, "");
     return s;
   }
@@ -321,12 +322,18 @@
         } else {
           res = MetaNum.fromComponents(1, 1, argVal);
         }
-      } else if (fnSym === "H" && /^w\^\(?w(?![\^])/.test(ordRaw)) { // H_{ω^α} is f_α
+      } else if (fnSym === "H" && /^w\^\(?w/.test(ordRaw)) { // H_{ω^α} is f_α
         return parseHierarchy((neg ? "-" : "") + "f_{" + ordRaw.replace(/^w\^/, "").replace(/^\((.*)\)$/, "$1") + "}(" + m[3] + ")");
       } else if (/^w\^\(w/.test(ordRaw) || /^w\^w/.test(ordRaw)) {
         // Tower of omegas -> layer >= 1
-        var towerDepth = (ordRaw.match(/w\^/g) || []).length;
-        res = MetaNum.fromCore(new MetaNum.Core([[argVal], [1, 1]], 1, Math.max(1, towerDepth)));
+        var towerDepth = (ordRaw.match(/w\^/g) || []).length, inside = ordRaw, layers = 0, position = NaN;
+        // ω^(ω^(ω²·9+3)) is two ω's on top of 903, the digits read with ω as 10
+        for (var outer; (outer = /^w\^(?:\((w.*)\)|(w.*))$/.exec(inside)); layers++) inside = outer[1] || outer[2];
+        if (argVal === 10) position = inside.split("+").reduce(function (sum, part) {
+          var p = /^(?:(\d+)|w(?:\^\(?(\d+)\)?)?(?:\*(\d+))?)$/.exec(part);
+          return p ? sum + (p[1] !== undefined ? Number(p[1]) : Math.pow(10, Number(p[2] || 1)) * Number(p[3] || 1)) : NaN;
+        }, 0);
+        res = MetaNum.fromCore(position > 0 && isFinite(position) ? MetaNum.Core._atLevel(position, layers) : new MetaNum.Core([[argVal], [1, 1]], 1, Math.max(1, towerDepth)));
       } else {
         // Cantor Normal Form polynomial in w: sum of w^p * c
         var terms = ordRaw.split("+");

@@ -187,5 +187,25 @@ for (const options of [SGH, PSI, ONE, { ...ONE, ascii: true }, { ...ONE, ordinal
   check('sgh with serializeMode 1', strings === usual, strings);
 }
 
+// Review of 2027-01-02, second round: f_{ω+1} is 10{ω+1} and not 10{ω}, and ten of them are no f_{ω+2}
+{
+  const read = (t) => MetaNum.parseNotation(t), same = (a, b) => check(a + ' is ' + b, Math.abs(read(a).cmp(read(b))) === 0, read(a).format() + ' and ' + read(b).format());
+  same('f_{ω+1}(f_{ω+1}^10(10))', 'f_{ω+1}^11(10)');
+  same('f_{ω+1}^2(f_{ω+2}(10))', 'f_{ω+1}(f_{ω+1}(f_{ω+2}(10)))');
+  check('f_{ω+1}(f_{ω+2}(10))', read('f_{ω+1}(f_{ω+2}(10))').gt(read('f_{ω+2}(10)')));
+  check('f_{ω+1}^500(10) below f_{ω+2}(500)', read('f_{ω+1}^500(10)').lt(read('10{{2}}503')) && read('f_{ω+1}^500(10)').gt(read('10{{2}}499')), read('f_{ω+1}^500(10)').format());
+  for (const t of ['H_{ω↑↑,}(10)', 'g_{ψ^0(1)}(10)']) check(t + ' is no number', read(t).isNaN());
+  check('sgh.read with a trace at a large base', MetaNum.sgh.forBase(1e6).read(500, { trace: [] }).text === '500');
+  // formatHierarchy(), from ω^2 on
+  for (const hierarchy of ['fgh', 'hh']) for (const style of ['unicode', 'ascii', 'latex']) for (const t of ['10{ω^2+1}10', '10{ω^3}10', '10{ω^3+1}10', '10{ω^ω}10', '1ε4', '1ε99']) {
+    const v = MetaNum(t), text = MetaNum.formatHierarchy(v, { hierarchy, style });
+    const back = MetaNum.parseHierarchy(text), at = MetaNum.createBandScorer();
+    check(text + ' reads back', Math.abs(at.score(back) - at.score(v)) < 0.05, back.format() + ' for ' + v.format()); // (the same number may be stored in two forms)
+  }
+}
+
+check('f_{1}(Infinity)', MetaNum.parseNotation('f_{1}(Infinity)').eq(Infinity) && MetaNum.parseNotation('(0)[Infinity]').eq(Infinity)); // threw
+check('f_{2}(1e1000000000000) is 2^x·x', Math.abs(MetaNum.parseNotation('f_{2}(1e1000000000000)').log10().div('1e1000000000000').toNumber() - Math.log10(2)) < 1e-3);
+
 console.log('GATE | PASS=' + pass + ' FAIL=' + fail + ' => exit code ' + (fail ? 1 : 0));
 process.exitCode = fail ? 1 : 0;

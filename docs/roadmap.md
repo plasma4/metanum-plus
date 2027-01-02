@@ -140,6 +140,9 @@ Open:
 - **Review of 2027-01-02** (`3c186cd..7347637`, by Gemini Neon and GPT Astra; fixed with tests in `test_styles.js` 13, `test_hardy.js`, `test_words.js`, G10.109, G10.110).
   In shared files and **not upstream yet**: `tetr` of bases below 1 on a payload of 0 or less, height -1 on a payload of 0 or less, `gamma` of -1e-310, `slog` near e^(1/e) (all since #133 and #134), and the
   stack overflow of `format()` on `10{{20000}}1e20` (`letterArgument`).
+  The second round changed a text of the default format: an argument that is an ω-level itself, just past 10{ω×d+c}10 from d = 4 on, is a name,
+  `{10, 1.000Bb4, 1, 6}`. It was `{10, 2.000, 2, 6}`, less than the `{10, 1.000Ab5, 1, 6}` before it.
+- **Open, minor:** `notation: "psicubed"` with `nesting: 1` goes back by a rounding step where a plain count passes 10^9 (`1L999,999,999`, then `2.019M2`).
 - **Open, minor:** `layers: "ordinal"` writes 10{ω+10^9}9 as `10{ω×2}1,000,000,000`, which reads above 10{ω+10^9}10. Only from levels of 10^9 on.
 - **Fixed 2026-12-31 (the user's decision), not upstream yet:** `!Aa20` to `!Aa9999999999` were stored as a marker that means 10{ω^ω+1}, above `!Aa1e10`, and `!Aa19.5` as a small number.
   They are ! of `Aa20` written out now, as from `!Aa1e6` on, and rise throughout (`test_mixed.js`), and so does their text (`!Aa19` was `1.279ε2`, `!Aa20` `1.000ε2`; `test_styles.js`). Values saved as JSON before keep the old rows. Left: fractions below 19, `!Aa1.3` under `!Aa1` (decision 1B).

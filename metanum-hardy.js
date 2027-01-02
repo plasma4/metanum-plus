@@ -171,7 +171,8 @@
   }
   // A height in a tower, as height() writes it: 5.917, 1.000e9, 1.000E9, and e9.000 without a mantissa. NaN for what is none
   function readHeight(t) {
-    const m = /^(\d+(?:\.\d+)?)?(?:[eE]\+?(\d+(?:\.\d+)?))?$/.exec(t.replace(/,/g, ''));
+    t = t.replace(/,/g, '');
+    const m = /^(\d+(?:\.\d+)?)?(?:[eE]\+?(\d+(?:\.\d+)?))?$/.exec(t);
     return m && t ? Number(m[1] === undefined ? 1 : m[1]) * Math.pow(10, Number(m[2] || 0)) : NaN;
   }
   // The level of a sequence as { y, terms } (see compose), with 10 for ω: (0,1,2) is 10^10. Null for what is none.
@@ -262,11 +263,12 @@
   // H_α of what `at` is, with α = { y, terms: [{ e, c }] } as Σ ω^e·c. H_α(H_β(10)) is H_{α+β}(10) where the digits of α and β
   // stand behind each other, as in all that write() writes. f_1(f_2(12)) is not f_2 of something: there f_1 is applied to the number.
   function compose(level, at) {
+    if (at.v && !at.v.isFinite()) return at;
     const terms = level.terms, yOf = (x) => x.y || readHardy(x.v).y;
     if (!terms) return { y: level.y.add(yOf(at)) };
     // the terms from the last one on, until the rest of them and what is there stand behind each other
     for (let i = terms.length - 1; i >= 0; i--) {
-      const { e, c } = terms[i], y = at.y || (e.gte(10) ? yOf(at) : null), front = terms.slice(0, i + 1);
+      const { e, c } = terms[i], y = at.v && at.v.gte(1e10) && e.lt(10) ? null : at.y || (e.gte(10) ? yOf(at) : null), front = terms.slice(0, i + 1);
       const sum = () => front.reduceRight((s, t) => s.add(new M(10).pow(t.e).mul(t.c)), yOf(at));
       if (y && front.every((t, k) => t.c < 10 && (k === 0 || t.e.lt(front[k - 1].e))) && y.lt(new M(10).pow(e).mul(10 - c))) return { y: sum() };
       const v = valueAt(at), applied = v === null ? null : applyTerm(e, c, v);
@@ -284,11 +286,24 @@
       coeffs[e.toNumber()] = c;
       return M.fromCore(M.Core._hardyH(coeffs, v.toCore()));
     }
-    // from ω on f_α(v) is 10{α}v or 10{α-1}v, for a v this large the same
-    if (!(c <= 1000) || v.lt(1e10) || !e.lt(1e15) || !Number.isInteger(e.toNumber())) return null;
+    // from ω on f_α(v) is 10{α}v for a large v (f_k is 10{k-1}, and f_ω(n) is f_n(n)). A small one goes through the ordinals once.
+    if (!e.lt(1e15) || !Number.isInteger(e.toNumber())) return null;
+    if (v.lt(1e10)) {
+      v = M.hardy(new M(10).pow(e).add(readHardy(v).y));
+      if (--c < 1) return v;
+    }
     const level = String(e.toNumber()).split('').reverse().map(Number);
-    if (level[0] > 0) level[0]--;
-    for (let i = 0; i < c; i++) v = M.fromCore(M.Core._hyperopFromOrdinal(M.Core.TEN, v.toCore(), level));
+    const above = (x) => { const a = x.array, top = a[a.length - 1]; return x.layer === 0 && top.length === level.length + 1 && level.every((d, i) => d === top[i + 1]) ? top : null; };
+    for (; c >= 1; c--) {
+      let x = v.toCore();
+      if (above(x)) { // the same function again: a count
+        x = x.clone();
+        above(x)[0] += c;
+        return M.fromCore(x.normalize());
+      }
+      x = M.Core._hyperopFromOrdinal(M.Core.TEN, x, level);
+      v = M.fromCore(x);
+    }
     return v;
   }
   function index(s, number) {
@@ -303,14 +318,14 @@
         const end = level.terms && level.terms[level.terms.length - 1], ones = end && end.e.eq(0) ? level.terms.pop().c : 0;
         inner = new M(ones > 1 ? 10 + ones : 20);
       }
-      return compose(level, { y: readHardy(inner).y, v: inner });
+      return compose(level, { y: inner.isFinite() ? readHardy(inner).y : null, v: inner });
     }
     const m = /^([Hf])_\{/.exec(s);
     if (!m) {
       if (s === '…') return { y: new M(0) };
       const inner = number(s);
       if (inner.isNaN() || inner.lt(10)) return null;
-      return { y: readHardy(inner).y, v: inner };
+      return { y: inner.isFinite() ? readHardy(inner).y : null, v: inner };
     }
     let depth = 1, i = 3;
     for (; i < s.length && depth > 0; i++) depth += s[i] === '{' ? 1 : s[i] === '}' ? -1 : 0;

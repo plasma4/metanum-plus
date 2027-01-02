@@ -57,7 +57,7 @@
       // filled with the greedy steps below Γ₀. Result: { ord, text, psi, kind, fgh, trunc, note? }: `psi` is the ordinal with Buchholz's ψ.
       read(x, opts) {
         const c = toCore(x);
-        if (opts && opts.trace && c.isFinite() && c.lt(eng.limit()) && V.top(c).kind !== 'layer') {
+        if (opts && opts.trace && c.isFinite() && (c.lt(eng.base(1)) || c.lt(eng.limit())) && V.top(c).kind !== 'layer') {
           const r = eng.maxOrd(c, opts);
           r.kind = 'exact';
           r.text = V.text(r.ord) + (r.trunc ? ' + …' : '');
@@ -147,7 +147,7 @@
     if (!m) return null;
     let t = m[1].replace(/\s+/g, '');
     for (let p; (p = /ψ\^(\d+)\(/.exec(t));) { // ψ^4(…)
-      if (Number(p[1]) > 1e4) return null;
+      if (!(Number(p[1]) >= 1 && Number(p[1]) <= 1e4)) return null;
       let d = 1, i = p.index + p[0].length;
       for (; i < t.length && d > 0; i++) d += t[i] === '(' ? 1 : t[i] === ')' ? -1 : 0;
       t = t.slice(0, p.index) + 'ψ('.repeat(Number(p[1])) + t.slice(p.index + p[0].length, i) + ')'.repeat(Number(p[1]) - 1) + t.slice(i);

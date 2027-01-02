@@ -109,8 +109,12 @@
     for (var i = 0; i < words.length; i++) {
       var w = words[i], e;
       if (w === "and" && i > 0 && i < words.length - 1) continue;
-      if (/^\d+(?:\.\d+)?(?:e\d+)?$/.test(w)) { if (now !== null) return null; w = w.split("e"); now = Number(w[0]); power = Number(w[1] || 0); step = 1; continue; } // (1e400 is no double)
+      if (/^\d+(?:\.\d+)?(?:e\d+)?$/.test(w)) { if (now !== null) return null; w = w.split("e"); now = Number(w[0]); power = Number(w[1] || 0); step = 1;
+        if (now * Math.pow(10, power) < 1e15) { now *= Math.pow(10, power); power = 0; } // (1e400 is no double)
+        continue;
+      }
       if ((w === "a" || w === "an") && i === 0 && words.length > 1) { now = 1; step = 1; continue; }
+      if (power && (ONES.indexOf(w) >= 0 || TIES.indexOf(w) >= 0 || w === "hundred")) return null;
       if (ONES.indexOf(w) >= 0) {
         e = ONES.indexOf(w);
         if (now !== null && !(step === 100 || step === 10 && e > 0 && e < 10)) return null; // "one two"

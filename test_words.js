@@ -63,5 +63,6 @@ is("1e400 million", M.parseNotation("1e400 million").eq(M("1e406")), true);
 is("1e308 thousand 5 hundred", M.parseNotation("1e308 thousand").eq(M("1e311")), true);
 for (const [t, want] of [["2^3*4", 32], ["(2^3)*4", 32], ["2*3^2", 18], ["2^(3*4)", 4096], ["(2)*(3)", 6], ["-2^3*4", -32], ["10^5*2", 200000], ["1.5*10^3*2", 3000], ["1.5 × 10^6", 1500000], ["1.5x10^6", 1500000], ["2^3^2", 512]])
   is(t, M.parseNotation(t).toNumber(), want);
+is("2e1 hundred five", M.parseNotation("2e1 hundred five").toNumber(), 2005); // was 2050
 console.log("WORDS | checks=" + checks + " failed=" + failed);
 process.exit(failed ? 1 : 0);

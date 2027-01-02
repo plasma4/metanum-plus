@@ -352,7 +352,8 @@ for (const options of [ordinal, beaf, braces, { notation: "arrow", layers: "ordi
   is("score 72.76", [{}, { nesting: 1 }, { nesting: Infinity }].map((o) => text(bands.fromScore(72.76), o)).join(" "), "{10, 2.274, 3, 5} {10, 2.274, 3, 5} {10, {10, 7.610, 1, 5}, 2, 5}");
   is("score 72.76, x.format()", bands.fromScore(72.76).format(), "{10, 2.274, 3, 5}");
   is("{10, {10, 4, 1, 6}, 2, 6} is still read", text(M("{10, {10, 4, 1, 6}, 2, 6}"), { nesting: Infinity }), "{10, {10, 4, 1, 6}, 2, 6}");
-  is("just past 10", ["{10, 10, 1, 6}", "{10, {10, 4, 1, 3}, 1, 6}", "{10, 10, 10, 6}"].map((t) => text(M(t))).concat(text(bands.fromScore(73.751))).join(" "), "{10, 10, 1, 6} {10, 2.000, 2, 6} {10, 10, 10, 6} {10, 2.000, 1, 6}");
+  // ({10, 2.000, 2, 6} is 10{ω×5+1}10, less than {10, 1.000Ab5, 1, 6} before it)
+  is("just past 10", ["{10, 10, 1, 6}", "{10, {10, 4, 1, 3}, 1, 6}", "{10, 10, 10, 6}"].map((t) => text(M(t))).concat(text(bands.fromScore(73.751))).join(" "), "{10, 10, 1, 6} {10, 1.000Bb4, 1, 6} {10, 10, 10, 6} {10, 10, 6.456Bb2, 5}");
   // a bare whole number is exact, what is only close to it has decimals
   is("whole or close to it", [M("10{{2}}4"), bands.fromScore(60.48), M("10{{{3}}}7"), M("{10, 7, 1, 5}"), bands.fromScore(72.6004), M("10{{10}}10")].map(def.format).join(" "), "10{{2}}4 10{{2}}4.000 10{{{3}}}7 {10, 7, 1, 5} {10, 7.000, 1, 5} 10{{10}}10");
   is("whole levels", ["10{ω^2}10", "10{ω^3}10"].map((t) => text(t, braces) + " " + text(t, precise)).join(" "), "{10, 10, 10, 10} {10, 10, 10, 10} {10, 10, 10, 10, 10} {10, 10, 10, 10, 10}");
@@ -461,6 +462,36 @@ for (const options of [ordinal, beaf, braces, { notation: "arrow", layers: "ordi
   const keys = [];
   for (const key in M(5)) keys.push(key);
   is("no method is enumerable", keys.join(), "tier,sign,eLayer,mag,inner");
+}
+
+// 14. The same review, second round
+{
+  const F = (o) => M.createFormatter(o), P = M.parseNotation;
+  // {10, 1.000Ab5, 1, 5} was followed by {10, 2.000, 2, 5}, which is 10{ω×4+1}10
+  const ys = ["3", "10", "1e9", "9e15", "1e16", "1e300", "1e1000", "1e10000000", "1e1000000000", "ee10", "F5", "F12345", "H10", "10{20}10", "10{{1}}3", "10{{1}}5", "10{{1}}10", "10{{2}}10"];
+  for (const options of [{}, { notation: "beaf" }, { nesting: 1 }, { nesting: Infinity }, { notation: "psicubed" }, { mantissa: false }, { layers: "ordinal" }]) {
+    const f = F(options);
+    let fell = "";
+    for (const a of [1, 3, 4, 5, 9]) for (const b of [0, 1, 3, 9, 10, 26, 50]) {
+      let last = M(0);
+      for (const y of ys) { const t = f.format(M("10{ω×" + a + "+" + b + "}" + y)), back = f.parse(t); if (!back.gte(last)) fell = fell || a + " " + b + " " + y + ": " + t; last = back; }
+    }
+    is(JSON.stringify(options) + " 10{ω×a+b}y rises with y", fell, "");
+  }
+  is("10{ω×4+1}10{{1}}10", M.format("10{ω×4+1}10{{1}}10"), "{10, 1.000Ab10, 1, 5}");
+  is("no comma inside an entry", F({ nesting: Infinity }).parse(F({ nesting: Infinity }).format(M("10{ω×4+1}F12345"))).lt(M("10{ω×4+2}10")), true);
+  // Counts behind braces and in arrays
+  for (const t of ["{10, 10, 1e9, 2}", "10{{1e9}}10", "10{{1.000e9}}10"]) is(t, P(t).eq(M("10{{1000000000}}10")), true);
+  is("10{{e9.301}}10", P("10{{e9.301}}10").lt(P("10{{e9.301}}11")), true);
+  is("N9.9 in psicubed", F({ notation: "psicubed" }).parse("N9.9000").eq(M("10{ω×9+9}10")), true);
+  is("Ac61(50) is Ac1(Ac60(50))", P("Ac61(50)").eq(P("Ac1(Ac60(50))")), true);
+  for (const [options, value, want] of [[{ notation: "hypere", mantissa: false }, "1e1000000000", "Ee9.000"], [{ notation: "hypere", mantissa: false }, "ee1e9", "Ee9.000#2"], [{ notation: "arrow", precision: 0 }, "G1e10", "10{3}1e10"],
+    [{ notation: "hypere", precision: 0 }, "G1e10", "E1#1#1e10"], [{ notation: "sgh", hierarchyForm: "psi", times: "x" }, "F100", "g_{ψ(Ωxω)}(10)"], [{ notation: "psicubed", layers: "symbols" }, "1ε2", "!1.000N10"], [{ notation: "psicubed" }, "10{ω×10000+1}5", "(10000,1)|5"]])
+    is(JSON.stringify(options) + " " + value, F(options).format(M(value)) + " " + (Math.abs(bands.score(F(options).parse(want)) - bands.score(M(value))) < 1e-3), want + " true");
+  // The product comes last, in front of every notation too
+  for (const [t, want] of [["10{1}2*3", 300], ["10{2}1*2", 20], ["1.5 × 10^-1", 0.15], ["2*3^-1", 2 / 3], ["(2^3)^2", 64], ["(1+1)^2", 4]]) is(t, Math.abs(P(t).toNumber() - want) < 1e-12 || P(t).isNaN() && isNaN(want), true);
+  is("X is a letter", P("1.000X10").eq(M("10{20}10")), true);
+  is("10^^1 million, 10^^1 000", P("10^^1 million").eq(M("F1000000")) && P("10^^1 000").eq(M("F1000")), true);
 }
 
 console.log("STYLES | checks=" + checks + " failed=" + failed);
