@@ -47,6 +47,7 @@
   const natVal = (a) => (a.length ? a[0].c : 0);
 
   function cmp(a, b) {
+    if (a === b) return 0; // (deep ordinals share most of their parts)
     const n = Math.min(a.length, b.length);
     for (let i = 0; i < n; i++) {
       const c = cmpTerm(a[i], b[i]);
@@ -57,6 +58,7 @@
   }
   // Veblen comparison of single terms s = φ(λ1, η1), t = φ(λ2, η2)
   function cmpTerm(s, t) {
+    if (s === t) return 0;
     const c = cmp(s.lam, t.lam);
     if (c === 0) return cmp(s.arg, t.arg);
     if (c < 0) return cmp(s.arg, asOrd(t)); // λ1 < λ2: s < t ⇔ η1 < t
@@ -153,18 +155,27 @@
 
   // ── text ──
   const NAMES = ['', 'ε', 'ζ', 'η'];
+  // (the text is the key of the table of values, too. A term never changes, and the deep ones are asked for again and again)
+  const texts = new WeakMap();
   function text(a) {
     if (!a.length) return '0';
-    return a.map((t) => {
-      if (isOneTerm(t)) return String(t.c);
-      let s;
-      if (isZero(t.lam)) {
-        if (isNat(t.arg) && natVal(t.arg) === 1) s = 'ω';
-        else s = 'ω^' + wrap(t.arg);
-      } else if (isNat(t.lam) && natVal(t.lam) <= 3) s = NAMES[natVal(t.lam)] + '_' + index(wrap(t.arg));
-      else s = 'φ(' + text(t.lam) + ', ' + text(t.arg) + ')';
-      return t.c === 1 ? s : s + '·' + t.c;
-    }).join(' + ');
+    if (a.length === 1) return termText(a[0]);
+    return a.map(termText).join(' + ');
+  }
+  function termText(t) {
+    let s = texts.get(t);
+    if (s === undefined) texts.set(t, (s = writeTerm(t)));
+    return s;
+  }
+  function writeTerm(t) {
+    if (isOneTerm(t)) return String(t.c);
+    let s;
+    if (isZero(t.lam)) {
+      if (isNat(t.arg) && natVal(t.arg) === 1) s = 'ω';
+      else s = 'ω^' + wrap(t.arg);
+    } else if (isNat(t.lam) && natVal(t.lam) <= 3) s = NAMES[natVal(t.lam)] + '_' + index(wrap(t.arg));
+    else s = 'φ(' + text(t.lam) + ', ' + text(t.arg) + ')';
+    return t.c === 1 ? s : s + '·' + t.c;
   }
   const index = (s) => (/\^/.test(s) && !/^(?:\(|φ\(.*\)$)/.test(s) ? '(' + s + ')' : s); // ε_(ω^2), since ε_ω^2 reads as (ε_ω)^2
   function wrap(a) {
@@ -240,9 +251,8 @@
   // What sits on top of v: { kind: 'plain' } | { kind: 'finite', level, count } | { kind: 'omega', count }
   // | { kind: 'beyond' } (a level above ω, or a layer: past this engine).
   function top(v) {
-    const j = fields(v);
-    if (j.layer > 0) return { kind: 'beyond' };
-    const a = j.array;
+    if (v.layer > 0) return { kind: 'beyond' };
+    const a = v.array; // (the callers copy it before they change it)
     for (let i = a.length - 1; i >= 1; i--) {
       const row = a[i];
       if (row.length === 2) { if (row[0] > 0) return { kind: 'finite', level: row[1], count: row[0], array: a }; continue; }
@@ -294,7 +304,7 @@
   // read back from such an array is only known down to its lowest stored row. `floorOf` is that level
   // (0 when nothing was dropped), and `clip` cuts a reference value to the same depth before comparing.
   function floorOf(v) {
-    const a = fields(v).array;
+    const a = v.array;
     if (a.length < (M.maxRows || 20)) return 0;
     let lo = Infinity;
     for (let i = 1; i < a.length; i++) if (a[i].length === 2 && a[i][1] < lo) lo = a[i][1];
@@ -302,7 +312,7 @@
   }
   function clip(x, floor) {
     if (!floor) return x;
-    const a = fields(x).array;
+    const a = x.array;
     if (a.length < 2 || !a.some((r, i) => i > 0 && r.length === 2 && r[1] < floor)) return x;
     return mk(a.filter((r, i) => i === 0 || r.length !== 2 || r[1] >= floor).map((r) => r.slice()));
   }
@@ -349,7 +359,7 @@
       return mk(a);
     }
     // the h with b{k}h = v: a number below 2^53, otherwise a MetaNum
-    const vkey = (v) => JSON.stringify(fields(v));
+    const vkey = (v) => v.sign + ',' + v.layer + ';' + v.array.join(';');
     const hMemo = new Map();
     function height(k, v) {
       if (k === 1) { const l = v.log(b); const s = small(l); return s === null ? l : s; }
@@ -403,9 +413,15 @@
       if (cmpTerm(x[0], Z) === 0) return gTerm(Z).mul(x[0].c - 1).add(g(x.slice(1)));
       return g(x).sub(gTerm(Z));
     }
+    const gSeen = new WeakMap(); // the same by the term itself, without its text
     function gTerm(t) {
       if (isOneTerm(t)) return M(1);
-      const k = key(asOrd(t));
+      let r = gSeen.get(t);
+      if (r === undefined) gSeen.set(t, (r = gFound(t)));
+      return r;
+    }
+    function gFound(t) {
+      const k = key(t.c === 1 ? [t] : asOrd(t));
       if (gMemo.has(k)) return gMemo.get(k);
       const L = level(t.lam);
       let r;

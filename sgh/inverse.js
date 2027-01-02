@@ -251,9 +251,14 @@
       if (v.lt(eng.base(1)) || v.lt(limit())) { const m = eng.maxOrd(v, opts); r = { ord: m.ord, trunc: m.trunc, approx: m.approx }; kind = 'exact'; }
       else { floor = V.floorOf(v); r = high(v, 0); kind = 'counts'; }
       r.kind = kind;
-      r.text = V.text(r.ord) + (r.trunc ? ' + …' : '');
-      r.html = V.html(r.ord) + (r.trunc ? ' <span class="dim">+ …</span>' : '');
+      // (made when asked for: the formatter takes one of them, and a deep ordinal has 20,000 characters)
+      lazy(r, 'text', () => V.text(r.ord) + (r.trunc ? ' + …' : ''));
+      lazy(r, 'html', () => V.html(r.ord) + (r.trunc ? ' <span class="dim">+ …</span>' : ''));
       return finish(r, v);
+    }
+    function lazy(r, name, make) {
+      let made = null;
+      Object.defineProperty(r, name, { enumerable: true, configurable: true, get: () => (made === null ? (made = make()) : made), set: (v) => { made = v; } });
     }
     function finish(r, v) {
       r.fgh = fgh(v);

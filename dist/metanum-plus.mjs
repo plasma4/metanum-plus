@@ -17409,6 +17409,7 @@ var require_engine = __commonJS({
       const isNat = /* @__PURE__ */ __name((a) => a.length === 0 || a.length === 1 && isOneTerm(a[0]), "isNat");
       const natVal = /* @__PURE__ */ __name((a) => a.length ? a[0].c : 0, "natVal");
       function cmp(a, b) {
+        if (a === b) return 0;
         const n = Math.min(a.length, b.length);
         for (let i = 0; i < n; i++) {
           const c = cmpTerm(a[i], b[i]);
@@ -17419,6 +17420,7 @@ var require_engine = __commonJS({
       }
       __name(cmp, "cmp");
       function cmpTerm(s, t) {
+        if (s === t) return 0;
         const c = cmp(s.lam, t.lam);
         if (c === 0) return cmp(s.arg, t.arg);
         if (c < 0) return cmp(s.arg, asOrd(t));
@@ -17534,20 +17536,30 @@ var require_engine = __commonJS({
       }
       __name(fsTerm, "fsTerm");
       const NAMES = ["", "\u03B5", "\u03B6", "\u03B7"];
+      const texts = /* @__PURE__ */ new WeakMap();
       function text(a) {
         if (!a.length) return "0";
-        return a.map((t) => {
-          if (isOneTerm(t)) return String(t.c);
-          let s;
-          if (isZero(t.lam)) {
-            if (isNat(t.arg) && natVal(t.arg) === 1) s = "\u03C9";
-            else s = "\u03C9^" + wrap(t.arg);
-          } else if (isNat(t.lam) && natVal(t.lam) <= 3) s = NAMES[natVal(t.lam)] + "_" + index(wrap(t.arg));
-          else s = "\u03C6(" + text(t.lam) + ", " + text(t.arg) + ")";
-          return t.c === 1 ? s : s + "\xB7" + t.c;
-        }).join(" + ");
+        if (a.length === 1) return termText(a[0]);
+        return a.map(termText).join(" + ");
       }
       __name(text, "text");
+      function termText(t) {
+        let s = texts.get(t);
+        if (s === void 0) texts.set(t, s = writeTerm(t));
+        return s;
+      }
+      __name(termText, "termText");
+      function writeTerm(t) {
+        if (isOneTerm(t)) return String(t.c);
+        let s;
+        if (isZero(t.lam)) {
+          if (isNat(t.arg) && natVal(t.arg) === 1) s = "\u03C9";
+          else s = "\u03C9^" + wrap(t.arg);
+        } else if (isNat(t.lam) && natVal(t.lam) <= 3) s = NAMES[natVal(t.lam)] + "_" + index(wrap(t.arg));
+        else s = "\u03C6(" + text(t.lam) + ", " + text(t.arg) + ")";
+        return t.c === 1 ? s : s + "\xB7" + t.c;
+      }
+      __name(writeTerm, "writeTerm");
       const index = /* @__PURE__ */ __name((s) => /\^/.test(s) && !/^(?:\(|φ\(.*\)$)/.test(s) ? "(" + s + ")" : s, "index");
       function wrap(a) {
         if (!a.length) return "0";
@@ -17682,9 +17694,8 @@ var require_engine = __commonJS({
       const isBig = /* @__PURE__ */ __name((v) => !v.lt(TWO53), "isBig");
       const small = /* @__PURE__ */ __name((x) => x instanceof M ? x.lt(TWO53) ? x.toNumber() : null : x < TWO53 ? x : null, "small");
       function top(v) {
-        const j = fields(v);
-        if (j.layer > 0) return { kind: "beyond" };
-        const a = j.array;
+        if (v.layer > 0) return { kind: "beyond" };
+        const a = v.array;
         for (let i = a.length - 1; i >= 1; i--) {
           const row = a[i];
           if (row.length === 2) {
@@ -17741,7 +17752,7 @@ var require_engine = __commonJS({
       }
       __name(peel, "peel");
       function floorOf(v) {
-        const a = fields(v).array;
+        const a = v.array;
         if (a.length < (M.maxRows || 20)) return 0;
         let lo = Infinity;
         for (let i = 1; i < a.length; i++) if (a[i].length === 2 && a[i][1] < lo) lo = a[i][1];
@@ -17750,7 +17761,7 @@ var require_engine = __commonJS({
       __name(floorOf, "floorOf");
       function clip(x, floor) {
         if (!floor) return x;
-        const a = fields(x).array;
+        const a = x.array;
         if (a.length < 2 || !a.some((r, i) => i > 0 && r.length === 2 && r[1] < floor)) return x;
         return mk(a.filter((r, i) => i === 0 || r.length !== 2 || r[1] >= floor).map((r) => r.slice()));
       }
@@ -17805,7 +17816,7 @@ var require_engine = __commonJS({
           return mk(a);
         }
         __name(arrowFractional, "arrowFractional");
-        const vkey = /* @__PURE__ */ __name((v) => JSON.stringify(fields(v)), "vkey");
+        const vkey = /* @__PURE__ */ __name((v) => v.sign + "," + v.layer + ";" + v.array.join(";"), "vkey");
         const hMemo = /* @__PURE__ */ new Map();
         function height(k, v) {
           if (k === 1) {
@@ -17872,9 +17883,16 @@ var require_engine = __commonJS({
           return g(x).sub(gTerm(Z));
         }
         __name(diff, "diff");
+        const gSeen = /* @__PURE__ */ new WeakMap();
         function gTerm(t) {
           if (isOneTerm(t)) return M(1);
-          const k = key(asOrd(t));
+          let r = gSeen.get(t);
+          if (r === void 0) gSeen.set(t, r = gFound(t));
+          return r;
+        }
+        __name(gTerm, "gTerm");
+        function gFound(t) {
+          const k = key(t.c === 1 ? [t] : asOrd(t));
           if (gMemo.has(k)) return gMemo.get(k);
           const L = level(t.lam);
           let r;
@@ -17890,7 +17908,7 @@ var require_engine = __commonJS({
           gMemo.set(k, r);
           return r;
         }
-        __name(gTerm, "gTerm");
+        __name(gFound, "gFound");
         function base(L) {
           if (L === 0) return M(1);
           if (baseMemo.has(L)) return baseMemo.get(L);
@@ -18246,6 +18264,7 @@ var require_veblen = __commonJS({
         return out;
       }, "levelArgs");
       function cmp(a, b) {
+        if (a === b) return 0;
         const n = Math.min(a.length, b.length);
         for (let i = 0; i < n; i++) {
           const c = cmpTerm(a[i], b[i]);
@@ -18288,6 +18307,7 @@ var require_veblen = __commonJS({
       }
       __name(firstDiff, "firstDiff");
       function cmpTerm(s, t) {
+        if (s === t) return 0;
         const d = firstDiff(s, t);
         if (!d) return cmp(s.arg, t.arg);
         return d.c < 0 ? belowAll(s, d.key, t) : -belowAll(t, d.key, s);
@@ -19352,11 +19372,18 @@ var require_inverse = __commonJS({
             kind = "counts";
           }
           r.kind = kind;
-          r.text = V.text(r.ord) + (r.trunc ? " + \u2026" : "");
-          r.html = V.html(r.ord) + (r.trunc ? ' <span class="dim">+ \u2026</span>' : "");
+          lazy(r, "text", () => V.text(r.ord) + (r.trunc ? " + \u2026" : ""));
+          lazy(r, "html", () => V.html(r.ord) + (r.trunc ? ' <span class="dim">+ \u2026</span>' : ""));
           return finish(r, v);
         }
         __name(read, "read");
+        function lazy(r, name, make) {
+          let made = null;
+          Object.defineProperty(r, name, { enumerable: true, configurable: true, get: /* @__PURE__ */ __name(() => made === null ? made = make() : made, "get"), set: /* @__PURE__ */ __name((v) => {
+            made = v;
+          }, "set") });
+        }
+        __name(lazy, "lazy");
         function finish(r, v) {
           r.fgh = fgh(v);
           if (r.ord) {
@@ -19538,42 +19565,44 @@ var require_metanum_sgh = __commonJS({
       }
       __name(forBase, "forBase");
       function shorten(text, { terms = Infinity, depth = Infinity, powers = 4, more = "\u2026" }) {
-        const parts = /* @__PURE__ */ __name((s, sep) => {
+        const close = [], open = [];
+        for (let i = 0; i < text.length; i++) {
+          if (text[i] === "(") open.push(i);
+          else if (text[i] === ")" && open.length) close[open.pop()] = i;
+        }
+        const parts = /* @__PURE__ */ __name((from, to, sep) => {
           const out2 = [];
-          let d = 0, from = 0;
-          for (let i = 0; i < s.length; i++) {
-            if (s[i] === "(") d++;
-            else if (s[i] === ")") d--;
-            else if (d === 0 && s.startsWith(sep, i)) {
-              out2.push(s.slice(from, i));
+          for (let i = from; i < to; i++) {
+            if (text[i] === "(" && close[i] < to) i = close[i];
+            else if (text.startsWith(sep, i)) {
+              out2.push([from, i]);
               from = i + sep.length;
             }
           }
-          out2.push(s.slice(from));
+          out2.push([from, to]);
           return out2;
         }, "parts");
         const dots = more || "\u2026";
-        const sum = /* @__PURE__ */ __name((s, level) => {
-          const list = parts(s, " + "), rest = list[list.length - 1] === "\u2026";
+        const sum = /* @__PURE__ */ __name((from, to, level) => {
+          while (from < to && text[from] === " ") from++;
+          while (to > from && text[to - 1] === " ") to--;
+          const list = parts(from, to, " + "), last = list[list.length - 1], rest = last[1] - last[0] === 1 && text[last[0]] === "\u2026";
           if (rest) list.pop();
-          const kept = list.slice(0, terms).map((t) => term(t, level));
+          const kept = list.slice(0, terms).map((t) => term(t[0], t[1], level));
           if (more && (rest || list.length > terms)) kept.push(more);
           return kept.join(" + ") || dots;
         }, "sum");
-        const term = /* @__PURE__ */ __name((t, level) => {
-          let out2 = "", d = 0, from = 0;
-          for (let i = 0; i < t.length; i++) {
-            if (t[i] === "(" && d++ === 0) {
-              out2 += t.slice(from, i + 1);
-              from = i + 1;
-            } else if (t[i] === ")" && --d === 0) {
-              out2 += level >= depth && /[(+,]/.test(t.slice(from, i)) ? dots : parts(t.slice(from, i), ",").map((x) => (x[0] === " " ? " " : "") + sum(x.trim(), level + 1)).join(",");
-              from = i;
-            }
+        const term = /* @__PURE__ */ __name((from, to, level) => {
+          let out2 = "";
+          for (let i = from; i < to; i++) {
+            if (text[i] !== "(" || !(close[i] < to)) continue;
+            const end = close[i];
+            out2 += text.slice(from, i + 1) + (level >= depth && /[(+,]/.test(text.slice(i + 1, end)) ? dots : parts(i + 1, end, ",").map((x) => (text[x[0]] === " " ? " " : "") + sum(x[0], x[1], level + 1)).join(","));
+            from = i = end;
           }
-          return out2 + t.slice(from);
+          return out2 + text.slice(from, to);
         }, "term");
-        let out = sum(text, 0);
+        let out = terms === Infinity && depth === Infinity && more === "\u2026" ? text : sum(0, text.length, 0);
         if (powers < Infinity) out = out.replace(/(?:ψ\(){2,}/g, (run, at) => {
           let n = run.length / 2, d = 0, i = at, ends = 0;
           for (; i < out.length; i++) {
@@ -19601,12 +19630,15 @@ var require_metanum_sgh = __commonJS({
         return out;
       }
       __name(shorten, "shorten");
+      let lastRead = null;
       function write(x, options) {
         if (x.lt(1) || !x.isFinite()) return null;
         let text;
         if (options.form === "one") text = forBase(10).near(x, { places: options.places, terms: options.terms });
         else {
-          const found = forBase(10).read(x);
+          const key = JSON.stringify(toCore(x));
+          if (lastRead === null || lastRead.key !== key) lastRead = { key, found: forBase(10).read(x) };
+          const found = lastRead.found;
           text = options.form === "psi" ? found.psi : found.text;
         }
         return text === null ? null : "g_{" + shorten(text, Object.assign({}, options, options.form === "one" ? { terms: void 0 } : null)) + "}(10)";

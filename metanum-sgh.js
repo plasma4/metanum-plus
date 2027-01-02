@@ -81,36 +81,40 @@
   // The text with at most `terms` terms in every sum, at most `depth` brackets inside each other, and `powers` or more
   // equal functions around each other as one with an exponent: ψ(ψ(ψ(ψ(2.5)))) is ψ^4(2.5). `more` stands for the rest.
   function shorten(text, { terms = Infinity, depth = Infinity, powers = 4, more = '…' }) {
-    const parts = (s, sep) => { // s at the separators outside of brackets
+    // the bracket that closes the one at i, so that each is stepped over at once: a deep text was read again at every level
+    const close = [], open = [];
+    for (let i = 0; i < text.length; i++) { if (text[i] === '(') open.push(i); else if (text[i] === ')' && open.length) close[open.pop()] = i; }
+    const parts = (from, to, sep) => { // the pieces [from, to) between the separators outside of brackets
       const out = [];
-      let d = 0, from = 0;
-      for (let i = 0; i < s.length; i++) {
-        if (s[i] === '(') d++; else if (s[i] === ')') d--;
-        else if (d === 0 && s.startsWith(sep, i)) { out.push(s.slice(from, i)); from = i + sep.length; }
+      for (let i = from; i < to; i++) {
+        if (text[i] === '(' && close[i] < to) i = close[i];
+        else if (text.startsWith(sep, i)) { out.push([from, i]); from = i + sep.length; }
       }
-      out.push(s.slice(from));
+      out.push([from, to]);
       return out;
     };
     const dots = more || '…'; // (without a mark there is still one inside brackets, where nothing else would be left)
-    const sum = (s, level) => {
-      const list = parts(s, ' + '), rest = list[list.length - 1] === '…';
+    const sum = (from, to, level) => {
+      while (from < to && text[from] === ' ') from++;
+      while (to > from && text[to - 1] === ' ') to--;
+      const list = parts(from, to, ' + '), last = list[list.length - 1], rest = last[1] - last[0] === 1 && text[last[0]] === '…';
       if (rest) list.pop();
-      const kept = list.slice(0, terms).map((t) => term(t, level));
+      const kept = list.slice(0, terms).map((t) => term(t[0], t[1], level));
       if (more && (rest || list.length > terms)) kept.push(more);
       return kept.join(' + ') || dots;
     };
-    const term = (t, level) => { // ψ(…)·3, ω^(…), φ(…, …), 4@(1,0)
-      let out = '', d = 0, from = 0;
-      for (let i = 0; i < t.length; i++) {
-        if (t[i] === '(' && d++ === 0) { out += t.slice(from, i + 1); from = i + 1; }
-        else if (t[i] === ')' && --d === 0) {
-          out += level >= depth && /[(+,]/.test(t.slice(from, i)) ? dots : parts(t.slice(from, i), ',').map((x) => (x[0] === ' ' ? ' ' : '') + sum(x.trim(), level + 1)).join(',');
-          from = i;
-        }
+    const term = (from, to, level) => { // ψ(…)·3, ω^(…), φ(…, …), 4@(1,0)
+      let out = '';
+      for (let i = from; i < to; i++) {
+        if (text[i] !== '(' || !(close[i] < to)) continue;
+        const end = close[i];
+        out += text.slice(from, i + 1) + (level >= depth && /[(+,]/.test(text.slice(i + 1, end)) ? dots
+          : parts(i + 1, end, ',').map((x) => (text[x[0]] === ' ' ? ' ' : '') + sum(x[0], x[1], level + 1)).join(','));
+        from = i = end;
       }
-      return out + t.slice(from);
+      return out + text.slice(from, to);
     };
-    let out = sum(text, 0);
+    let out = terms === Infinity && depth === Infinity && more === '…' ? text : sum(0, text.length, 0);
     if (powers < Infinity) out = out.replace(/(?:ψ\(){2,}/g, (run, at) => {
       // so many of them close together again
       let n = run.length / 2, d = 0, i = at, ends = 0;
@@ -126,12 +130,19 @@
     }
     return out;
   }
+  let lastRead = null;
   // options: { form: 'ordinal' | 'psi' | 'one', places, terms, depth, powers, more }. Null below 1 = g_1(10).
   function write(x, options) {
     if (x.lt(1) || !x.isFinite()) return null;
     let text;
     if (options.form === 'one') text = forBase(10).near(x, { places: options.places, terms: options.terms });
-    else { const found = forBase(10).read(x); text = options.form === 'psi' ? found.psi : found.text; }
+    else {
+      // the last one is kept: a page that shows an ordinal and its ψ asks twice for the same number
+      const key = JSON.stringify(toCore(x));
+      if (lastRead === null || lastRead.key !== key) lastRead = { key, found: forBase(10).read(x) };
+      const found = lastRead.found;
+      text = options.form === 'psi' ? found.psi : found.text;
+    }
     return text === null ? null : 'g_{' + shorten(text, Object.assign({}, options, options.form === 'one' ? { terms: undefined } : null)) + '}(10)';
   }
   // The value of a text of write(), null for other text

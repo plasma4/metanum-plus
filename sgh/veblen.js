@@ -55,6 +55,7 @@
   const levelArgs = (t) => { const out = []; for (let i = 0; i < width(t); i++) out.push(at(t, i)); return out; };
 
   function cmp(a, b) {
+    if (a === b) return 0; // (deep ordinals share most of their parts)
     const n = Math.min(a.length, b.length);
     for (let i = 0; i < n; i++) {
       const c = cmpTerm(a[i], b[i]);
@@ -95,6 +96,7 @@
   // Veblen comparison. Find the highest position where the level arguments differ. If s is smaller
   // there, s < t exactly when every argument of s below that position is below t (and the mirror image).
   function cmpTerm(s, t) {
+    if (s === t) return 0;
     const d = firstDiff(s, t);
     if (!d) return cmp(s.arg, t.arg);
     return d.c < 0 ? belowAll(s, d.key, t) : -belowAll(t, d.key, s);

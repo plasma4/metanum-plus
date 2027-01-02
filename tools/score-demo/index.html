@@ -111,18 +111,22 @@
   }
   var first = function (p) { return p[0]; };
   var names = table("names", STYLES.map(first).concat("Exact: x.toString()")), levels = table("ord", HIER.concat(SLOW).map(first));
-  // Both take 1 to 3 ms, seldom more than 10; after a slow one the other waits for the next frame
-  var newest, waiting = 0;
+  // Most rows take less than 1 ms and a few take 5 to 30. After 6 ms the rest waits for the next frame, which goes on from
+  // there with the newest number, so every row gets its turn while the score runs.
+  var newest, left = 0, at = 0, waiting = 0;
   function ordinals(x) {
-    var start = performance.now(), small = x.lt(10);
     newest = x;
-    levels(hier.map(function (f) { return small ? "the number is under 10" : f.format(x); }));
-    if (performance.now() - start < 6) return slowGrowing();
-    if (!waiting) waiting = setTimeout(function () { waiting = 0; slowGrowing(); }, 0);
+    left = HIER.length + SLOW.length;
+    if (!waiting) someRows();
   }
-  function slowGrowing() {
-    var small = newest.lt(1);
-    levels(slow.map(function (f) { return small ? "the number is under 1" : f.format(newest); }), HIER.length);
+  function someRows() {
+    var start = performance.now(), all = HIER.length + SLOW.length;
+    waiting = 0;
+    for (; left > 0 && performance.now() - start < 6; left--, at = (at + 1) % all) {
+      var low = at < HIER.length ? 10 : 1, f = at < HIER.length ? hier[at] : slow[at - HIER.length];
+      levels([newest.lt(low) ? "the number is under " + low : f.format(newest)], at);
+    }
+    if (left > 0) waiting = requestAnimationFrame(function () { setTimeout(someRows, 0); });
   }
   $("names").onclick = $("names").onkeydown = $("ord").onclick = $("ord").onkeydown = function (e) { var c = e.target.closest(".pick"); if (c && (e.type === "click" ? !String(getSelection()) : e.key === "Enter")) c.classList.toggle("all"); };
   var MAX = scale.maxScore, score = 23.7, current, timer = 0, due = 0, held = false;
