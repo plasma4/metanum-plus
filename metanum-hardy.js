@@ -301,8 +301,9 @@
         above(x)[0] += c;
         return M.fromCore(x.normalize());
       }
-      x = M.Core._hyperopFromOrdinal(M.Core.TEN, x, level);
-      v = M.fromCore(x);
+      x = M.fromCore(M.Core._hyperopFromOrdinal(M.Core.TEN, x, level));
+      if (x.eq(v)) break; // a higher level takes this one in, however often
+      v = x;
     }
     return v;
   }

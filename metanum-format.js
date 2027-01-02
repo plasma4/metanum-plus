@@ -408,7 +408,7 @@
       if (isArray && y.indexOf("{") >= 0) {
         // {10, 2.274, 3, 5} without it, but {10, 2.000, 2, 5} would be less than {10, 1.000Ab5, 1, 5}
         y = unseen ? nameText(rest) : "{";
-        if (y.indexOf("{") >= 0) return null;
+        if (y === "{") return null;
       }
       if (below[0] > 0) return braced(below, y);
       // 10{ω·3}y is 10{ω·2+y}10
@@ -427,13 +427,14 @@
       try { return level[1] < 4 ? beafText(level, text) : beafText(level, inArray(text)); } finally { beafStyle = style; }
     }
     function inArray(text) { return text.replace(/(\d),(?=\d)/g, "$1"); } // a comma ends the entry there
-    // The same as one name, 1.000Ab10 for 10{{1}}10 and 1.000Bb4 for 10{{{1}}}4. A brace where there is none
+    // The same as one name, 1.000Ab10 for 10{{1}}10 and 1.000Bb4 for 10{{{1}}}4. An array past the names, {10, 5, 26, 2} for 10{{26}}5
     function nameText(rows) {
       var core = new MetaNum.Core(0);
       core.sign = 1; core.layer = 0; core.array = rows;
       core.normalize();
       var eng = letterEngine(), at = eng && eng.leadingLevel ? eng.leadingLevel(core) : null;
-      if (at === null || at.level.length !== 2 || at.level[0] > 25 || at.level[1] > 26) return "{";
+      if (at === null || at.level.length !== 2) return "{";
+      if (at.level[0] > 25 || at.level[1] > 26) return "{10, " + inArray(heightText(nearWhole(at.x), nameDecimals)) + ", " + (at.level[0] ? at.level[0] + ", " + (at.level[1] + 1) : "10, " + at.level[1]) + "}";
       return tailText(String.fromCharCode(64 + at.level[1], 97 + at.level[0]), nearWhole(at.x), "");
     }
     // One level, and F instead of ee
@@ -772,10 +773,10 @@
       if (at === null || rest.length === 1 && rest[0].length === 1 && rest[0][0] < 1e9) return null;
       var up = at.level[0] === below[0] + 1 && at.level[1] === below[1], f = up ? at.x - 2 : at.x === 10 ? 0 : 1;
       if (f >= 1 || f < 0 || f > 0 && Number(argument(2 + f, nameDecimals)) > 2) return null;
-      var write = function (level, b) {
+      var write = function (level, b, nested) {
         if (!arrays) return "10{ω" + (level[1] > 1 ? times + level[1] : "") + (level[0] ? "+" + level[0] : "") + "}" + b;
         if (beafStyle === "braces" && level[1] < 4) return level[0] ? beafText(level, b) : "10" + "{".repeat(level[1]) + b + "}".repeat(level[1]) + "10";
-        return b.indexOf("{") >= 0 ? null : level[0] ? "{10, " + inArray(b) + ", " + level[0] + ", " + (level[1] + 1) + "}" : "{10, 10, " + inArray(b) + ", " + level[1] + "}";
+        return b.indexOf("{") >= 0 && !nested || b === "{" ? null : level[0] ? "{10, " + inArray(b) + ", " + level[0] + ", " + (level[1] + 1) + "}" : "{10, 10, " + inArray(b) + ", " + level[1] + "}";
       };
       for (var d = nameDecimals + 1; d <= 4; d++) {
         var more = trimFixed(2 + f, d);
@@ -783,7 +784,7 @@
       }
       var two = write(below, innerText(rest));
       for (; two === null && d <= 9; d++) if (Number(trimFixed(2 + f, d)) > 2) return write([below[0] + 1, below[1]], trimFixed(2 + f, d)); // no array in an array
-      return two === null ? write(below, nameText(rest)) : two;
+      return two === null ? write(below, nameText(rest), true) : two;
     }
 
     // layers: "ordinal". ω·a+b with its argument up to ω², "10{ω·2+3}4.500"; from there one number rises through
@@ -1143,7 +1144,7 @@
       if (depth !== 0) return MetaNum.NaN;
       var bad = false, values = parts.map(function (part) {
         if (part[0] === "{") return readArray(part);
-        if (/^(?:[\d.]*[A-Za-z]|10\{)/.test(part) && !/^\d+(?:\.\d+)?e\d+$/.test(part)) return parse(part); // {10, 1.000F5, 1, 6}
+        if (/^(?:[\d.]*[A-Za-zωε]|10\{)/.test(part) && !/^\d+(?:\.\d+)?e\d+$/.test(part)) return parse(part); // {10, 1.000F5, 1, 6}
         if (!/^\d+(?:\.\d+)?(?:e\d+)?$/.test(part)) bad = true;
         return MetaNum.from(part);
       });
@@ -1185,6 +1186,11 @@
       var n = v.tier === 0 && v.eLayer === 0 ? v.toNumber() : NaN;
       return n >= 1 && n <= Number.MAX_SAFE_INTEGER && (Number.isInteger(n) || n >= 1e9) ? applyLevel([Math.round(n), d - 1], MetaNum.TEN) : applyLevel([0, d], v);
     }
+    // 10{{1e20}}y: the level takes in what it is applied to, unless that is the larger one
+    function applyFar(v, d, y) {
+      if (y.isNaN() || y.lte(1)) return MetaNum.TEN.pow(y);
+      return MetaNum.max(applyCount(v, d), y);
+    }
     function readOrdinalLevel(text, rest, parseOpts) {
       var layer = 0, m;
       while ((m = /^ω\^(ω.*)$/.exec(text)) || (m = /^ω\^\((ω.*)\)$/.exec(text))) { layer++; text = m[1]; if (text[0] === "(") text = text.slice(1, -1); }
@@ -1209,10 +1215,11 @@
     // "2^3*4", "(2^3)*4", "10{2}5*3", "1.5 × 10^6", "1.5x10^6" as the two sides of the product, which comes after the powers.
     // A capital X is a letter, 1.000X10. Null where there is none: not for the sign inside brackets or an ordinal, nor for ExpantaNum's "(10^^)^3*5".
     function splitProduct(s) {
+      if (/^\s*[+-]?0x[\da-f]+\s*$/i.test(s)) return null; // hexadecimal
       if (/[ωΩψφε]|^\s*[+-]?\s*\(\s*10\s*(?:\^+|\{\s*\d+\s*\})\s*\)\s*\^\s*\d+\s*[*·×]/.test(s)) return null;
       for (var depth = 0, i = 0; i < s.length; i++) {
         if (/[({\[]/.test(s[i])) depth++; else if (/[)}\]]/.test(s[i])) depth--;
-        else if (depth === 0 && /[×x*·]/.test(s[i]) && /[\d)}!%]\s*$/.test(s.slice(0, i)) && /^\s*[\d(]/.test(s.slice(i + 1))) return [s.slice(0, i), s.slice(i + 1)];
+        else if (depth === 0 && /[×x*·]/.test(s[i]) && /[\d)}!%⁰¹²³⁴⁵⁶⁷⁸⁹]\s*$/.test(s.slice(0, i)) && /^\s*[+-]?\s*[\d(]/.test(s.slice(i + 1))) return [s.slice(0, i), s.slice(i + 1)];
       }
       return null;
     }
@@ -1251,13 +1258,10 @@
         }
         return value;
       }
-      if (s[0] === "(" && s[s.length - 1] === ")") {
+      if (s[0] === "(") {
         for (var depth = 0, at = 0; at < s.length; at++) if (s[at] === "(") depth++; else if (s[at] === ")" && --depth === 0) break;
         if (at === s.length - 1) return inner(s.slice(1, -1).trim());
-      }
-      if ((m = /^(\(.*\))\s*\^\s*([^\s^].*)$/.exec(s))) { // (2^3)^2, if the first bracket ends there
-        for (depth = 0, at = 0; at < m[1].length; at++) if (m[1][at] === "(") depth++; else if (m[1][at] === ")" && --depth === 0) break;
-        if (at === m[1].length - 1) return inner(m[1]).pow(inner(m[2]));
+        if ((m = /^\s*\^\s*([^\s^].*)$/.exec(s.slice(at + 1)))) return inner(s.slice(0, at + 1)).pow(inner(m[1])); // (2^3)^2
       }
       if ((m = /^(.*\d)\s*%$/.exec(s))) return inner(m[1]).div(100);
       if ((m = /^(\d+(?:\.\d+)?)\s*!$/.exec(s))) return MetaNum.from(m[1]).fact();
@@ -1341,7 +1345,7 @@
       var text = str.trim().replace(/^[−–]/, "-"), auto = !checking && !(parseOpts && parseOpts.mode && parseOpts.mode !== "auto");
       if (auto && text.indexOf("↑") >= 0 && !/[HfgωψΩ]/.test(text)) text = text.replace(/↑/g, "^");
       if (/[ωΩψφ{]|w[*×^+}]/.test(text)) {
-        if (times !== "·" && times !== "×") text = times.trim() === "x" ? text.replace(/([\dωwΩW)}]) ?x ?(?=[\dωwΩWψφ(])/g, "$1·") : text.split(times).join("·"); // (not the x of 1.5Sx)
+        if (times !== "·" && times !== "×") text = times.trim() === "x" ? text.replace(/g_|psi|ψ/.test(text) ? /([\dωwΩW)}]) ?x ?(?=[\dωwΩWψφ(])/g : /([\dωw)}]) ?x ?(?=[\dωw(])/g, "$1·") : text.split(times).join("·"); // (not the x of 1.5Sx)
         text = text.replace(/ ?× ?/g, "·");
       }
       // 1.234,5: a comma that groups nothing is not skipped over
@@ -1470,7 +1474,7 @@
       var up = /^(-?)10(\{+)([^{}]+)(\}+)(.+)$/.exec(s);
       if (up && up[2].length === up[4].length && (up[2].length > 1 || /[ωw]/.test(up[3]) || !/^[\d.]+$/.test(up[5]))) {
         var upCount = /^[eE]\d/.test(up[3]) ? Math.pow(10, Number(up[3].slice(1))) : /^\d/.test(up[3]) ? Number(up[3]) : NaN;
-        var opValue = up[2].length > 1 ? (isFinite(upCount) && upCount >= 0 && (upCount >= 1e9 || upCount % 1 === 0) ? applyLevel([Math.round(upCount), up[2].length - 1], parse(up[5], parseOpts)) : MetaNum.NaN)
+        var opValue = up[2].length > 1 ? (upCount > Number.MAX_SAFE_INTEGER ? applyFar(MetaNum.from(up[3]), up[2].length, parse(up[5], parseOpts)) : isFinite(upCount) && upCount >= 0 && (upCount >= 1e9 || upCount % 1 === 0) ? applyLevel([Math.round(upCount), up[2].length - 1], parse(up[5], parseOpts)) : MetaNum.NaN)
           : readOrdinalLevel(up[3].replace(/w/g, "ω").replace(/\s/g, ""), up[5], parseOpts);
         return up[1] ? opValue.neg() : opValue;
       }

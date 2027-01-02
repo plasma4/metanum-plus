@@ -193,7 +193,16 @@
     return Core._hyperopFromOrdinal(Core.TEN, new Core(v), [b, a]);
   }
   function psiValue(a, b, x, depth) {
-    depth = depth || 0;
+    if (!depth) {                             // too many steps down: the core's own row for that level
+      var found = psiValue(a, b, x, 1);
+      if (!found.isNaN() || a === 0 || b === 0 || x < 2) return found;
+      // (100,1)|2.5 has the rows of (20,1)|2.5, 80 families up
+      var low = a > 20 && x % 1 ? psiValue(20, b, x, 1) : found;
+      if (low.isNaN() || low.layer !== 0 || low.array.slice(1).some(function (row) { return row.length !== 3; })) return Core._hyperopFromOrdinal(Core.TEN, new Core(x), [b, a]);
+      low = low.clone();
+      for (var j = 1; j < low.array.length; j++) low.array[j][2] += a - 20;
+      return low;
+    }
     if (depth > 400) return Core.NaN.clone();
     if (x <= 1) return new Core(Math.pow(10, x));
     if (a === 0) return b === 1 ? Core.TEN.pow(x) : Core.arrow(Core.TEN, b, x);

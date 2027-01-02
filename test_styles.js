@@ -494,5 +494,25 @@ for (const options of [ordinal, beaf, braces, { notation: "arrow", layers: "ordi
   is("10^^1 million, 10^^1 000", P("10^^1 million").eq(M("F1000000")) && P("10^^1 000").eq(M("F1000")), true);
 }
 
+// 15. The same review, third round
+{
+  const F = (o) => M.createFormatter(o), P = M.parseNotation;
+  // Past the names an array holds an array: {10, 1.000Az5, 1, 6} was followed by {10, 2.000, 2, 6}, which is less
+  for (const options of [{}, { notation: "beaf" }]) {
+    const f = F(options), vs = ["10{ω×5+1}10{{25}}5", "10{ω×5+1}10{{26}}5", "10{ω×5+1}10{{{1}}}5", "10{ω×30+1}10{ω×26+1}5", "10{ω×30+1}10{ω×27+1}5", "10{ω×30+1}10{ω×28}5"].map((t) => M(t));
+    is(JSON.stringify(options) + " levels past the names", vs.map((v) => f.parse(f.format(v)).eq(v)).join(), "true,true,true,true,true,true");
+  }
+  is("10{ω×5+1}10{{26}}5", M.format("10{ω×5+1}10{{26}}5"), "{10, {10, 5, 26, 2}, 1, 6}");
+  for (const layers of ["omega", "epsilon", "names", "symbols", "ordinal"]) {
+    const f = F({ notation: "beaf", layers }), v = M("10{ω×4+1}10{{1}}10");
+    is("beaf, " + layers, Math.abs(bands.score(f.parse(f.format(v))) - bands.score(v)) < 1e-3, true);
+  }
+  is("10{{1e20}}y", P("10{{1e20}}11").gte(P("10{{1e20}}10")) && P("10{{1e20}}1e30").lt(P("10{{1e21}}10")) && P("10{{1e20}}10{{{1}}}10").eq(M("10{{{1}}}10")), true);
+  is("a W is no Ω", F({ times: "x" }).parse("{10, 1.000Wx5, 1, 6}").eq(M("10{ω×5+1}10{ω×23+23}5")), true);
+  is("but in g_{} it is", F({ times: "x", notation: "sgh", hierarchyForm: "psi", ascii: true }).parse("g_{psi(Wxw)}(10)").eq(M("F100")), true);
+  for (const [t, want] of [["2⁻¹ * 3", 1.5], ["10²*3", 300], ["2 * -3", -6], ["2^3*-4", -32], ["(2)^(3)^2", 512], ["((2))^3", 8], ["(2)^3*4", 32], ["10x10", 100], ["(2+1)^(1)*2", 6]]) is(t, Math.abs(P(t).toNumber() - want) < 1e-12, true);
+  is("0x10 is no product", P("0x10").eq(0), false);
+}
+
 console.log("STYLES | checks=" + checks + " failed=" + failed);
 process.exit(failed ? 1 : 0);

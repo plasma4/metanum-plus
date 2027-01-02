@@ -2236,13 +2236,14 @@
       return new MetaNum(subCur);
     }
     // Bases in (0, 1) with any payload and finite integer height: step directly (slog does not handle base < 1).
-    if (x.gt(MetaNum.ZERO) && x.lt(MetaNum.ONE) && payload.neq(MetaNum.ONE) &&
+    if (x.gt(MetaNum.ZERO) && x.lt(MetaNum.ONE) &&
         other.isint() && other.gte(MetaNum.ZERO) && other.lte(MetaNum.MAX_SAFE_INTEGER)) {
       var spSteps = other.toNumber(), spCur = payload.clone();
       for (var spI = 0; spI < 1000 && spSteps > 0; spI++, spSteps--) spCur = x.pow(spCur);
       if (spSteps === 0) return spCur;
       // It is between 0 and 1 by now, and ends in one value, or in two by turns: two steps at a time until they repeat.
       var spBase = x.toNumber(), spAt = spCur.toNumber();
+      if (spBase === 0) return spSteps % 2 ? x.pow(spCur) : spCur; // 1e-1000, past the double range: it has settled long ago
       for (spI = 0; spI < 1e5 && spSteps > 1; spI++, spSteps -= 2) {
         var spThen = Math.pow(spBase, Math.pow(spBase, spAt));
         if (spThen === spAt) break;
@@ -2600,6 +2601,8 @@
       } else if (x.lte(1)) {
         return new MetaNum(r + x.toNumber() - 1);
       } else {
+        // just above e^(1/e) the rest can take thousands of levels: the steps in doubles above
+        if (base.lt(1.5) && base.gt(MetaNum.ONE) && isSimple(x)) return x.slog(base).add(r);
         r++;
         x = x.logBase(base);
       }

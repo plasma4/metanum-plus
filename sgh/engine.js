@@ -427,7 +427,8 @@
       if (L === 0) return M(1);
       if (baseMemo.has(L)) return baseMemo.get(L);
       let y;
-      if (L <= EXACT_LEVELS) {
+      if (L === 1) y = B.tetr(b); // b + 1 powers from 0 up
+      else if (L <= EXACT_LEVELS) {
         y = M(0);
         const b0 = base(L - 1);
         for (let i = 0; i <= b; i++) y = stepN(L - 1, b0, y);

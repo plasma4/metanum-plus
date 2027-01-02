@@ -204,6 +204,17 @@ for (const options of [SGH, PSI, ONE, { ...ONE, ascii: true }, { ...ONE, ordinal
   }
 }
 
+// Third round: the sum is outside the tower, and a level is applied until a higher one has taken it in
+{
+  const P = MetaNum.parseHierarchy, text = (t) => P(t).format(), began = Date.now();
+  check('f_{ω^ω+1}(10) is below f_{ω^(ω+1)}(10)', P('f_{ω^ω+1}(10)').gt(P('f_{ω^ω}(10)')) && P('f_{ω^ω+1}(10)').lt(P('f_{ω^ω·2}(10)')) && P('f_{ω^ω·2}(10)').lt(P('f_{ω^(ω+1)}(10)')), text('f_{ω^ω+1}(10)'));
+  check('f_{ω^(ω)·2}(10)', P('f_{ω^(ω)·2}(10)').eq(P('f_{ω^ω·2}(10)')), text('f_{ω^(ω)·2}(10)'));
+  for (const t of ['H_{ω^ω+1}(10)', 'H_{ω^(ω)+ω}(10)', 'H_{ω^ω·2}(10)']) check(t, P(t).gt(P('H_{ω^ω}(10)')) && P(t).lt(P('H_{ω^(ω+1)}(10)')), text(t));
+  check('f_{ω+1}^(10^12)(f_{ω+3}(10)) ends', MetaNum.parseNotation('f_{ω+1}^1000000000000(f_{ω+3}(10))').lt(MetaNum.parseNotation('f_{ω+3}(11)')));
+  check('sgh at a base of 2^53 - 1', MetaNum.sgh.forBase(9007199254740991).read(0).text === '0');
+  check('both end at once', Date.now() - began < 5000, Date.now() - began + ' ms');
+}
+
 check('f_{1}(Infinity)', MetaNum.parseNotation('f_{1}(Infinity)').eq(Infinity) && MetaNum.parseNotation('(0)[Infinity]').eq(Infinity)); // threw
 check('f_{2}(1e1000000000000) is 2^x·x', Math.abs(MetaNum.parseNotation('f_{2}(1e1000000000000)').log10().div('1e1000000000000').toNumber() - Math.log10(2)) < 1e-3);
 

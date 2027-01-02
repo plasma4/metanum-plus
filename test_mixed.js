@@ -7369,6 +7369,9 @@ console.log("\n=== G10.109: heights below 0, negative counts, slog out of reach 
   checkBool("G10.109 0.01^^h goes between two values", [1001, 1002, 54321].every(function (h) { return Math.abs(MetaNum(0.01).tetr(h, -1).toNumber() - MetaNum(0.01).pow(MetaNum(0.01).tetr(h - 1, -1)).toNumber()) < 1e-9; }), true);
   checkBool("G10.109 slog just above e^(1/e)", Math.abs(MetaNum(1.444668).tetr(200).slog(1.444668).toNumber() - 200) < 1e-6, true); // was 101.7
   near("0.5^^1001 on 0", MetaNum(0.5).tetr(1001, 0), 0.641185744504986);              // was NaN
+  [200, 500, 3000].forEach(function (h) { checkBool("G10.109 slog of 1.445^^" + h, Math.abs(MetaNum(1.445).tetr(h).slog(1.445).toNumber() - h) < 1e-6, true); }); // was 122.7 for 200
+  checkBool("G10.109 0.01^^h for an odd and an even h", [1000101, 54321].every(function (h) { return MetaNum(0.01).tetr(h).lt(0.02) && MetaNum(0.01).tetr(h + 1).gt(0.9); }), true); // both were 0.94
+  checkBool("G10.109 1e-1000^^h", MetaNum("1e-1000").tetr(1001).eq("1e-1000") && MetaNum("1e-1000").tetr(1002).eq(1) && MetaNum("1e-1000").tetr(1002, 0).eq("1e-1000"), true); // were 1 and 0
   checkBool("G10.109 the logarithm of 0 to a base below 1", MetaNum(0).logBase(0.5).eq(Infinity) && MetaNum(0.5).tetr(-1, 0).eq(Infinity), true); // was -Infinity
   near("0.5^0.5^0.5^0", MetaNum(0.5).tetr(3, 0), Math.SQRT1_2);                      // was NaN
 })();

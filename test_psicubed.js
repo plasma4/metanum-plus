@@ -70,5 +70,15 @@ check("6.161Bb19", [omega.format(value("6.161Bb19")), names.format(value("6.161B
 const bracedPsi = M.createFormatter({ notation: "psicubed", layers: "braces" });
 check("psicubed with braces", bracedPsi.parse(bracedPsi.format(M("10{ω^2×7.2}10"))).eq(M("10{ω^2×7.2}10")), true);
 
+// families from 20 up, where the steps down ran out: NaN
+const deep = M.createFormatter({ notation: "psicubed" });
+let below = M(0);
+for (const a of [25, 38, 39, 40, 49, 50, 51, 100]) for (const b of [1, 3, 7]) for (const x of [2, 2.5, 3, 9, 9.5, 10]) {
+  const v = deep.parse("(" + a + "," + b + ")|" + x);
+  if (!v.gte(below)) { check("(" + a + "," + b + ")|" + x + " rises", v.format(), "more than " + below.format()); break; }
+  below = v;
+}
+check("(a,1)|2.5", [30, 60, 100].map((a) => deep.parse("(" + a + ",1)|2.5").format()).join(" "), "{10, 2.500, 1, 31} {10, 2.500, 1, 61} {10, 2.500, 1, 101}");
+
 console.log("psicubed: " + passed + " passed, " + failed + " failed");
 process.exitCode = failed ? 1 : 0;
