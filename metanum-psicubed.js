@@ -195,7 +195,10 @@
   function psiValue(a, b, x, depth) {
     if (!depth) {                             // too many steps down: the core's own row for that level
       var found = psiValue(a, b, x, 1);
-      if (!found.isNaN() || a === 0 || b === 0 || x < 2) return found;
+      if (!found.isNaN() || a === 0) return found;
+      // (a,0)|x and an x below 2 go one step down first, as below
+      if (b === 0) return x < 2 ? psiValue(a - 1, 2, Math.pow(10, x - 1)) : psiValue(a - 1, Math.floor(x) + 1, 2 * Math.pow(5, x % 1));
+      if (x < 2) return psiValue(a, b - 1, Math.pow(10, x - 1));
       // (100,1)|2.5 has the rows of (20,1)|2.5, 80 families up
       var low = a > 20 && x % 1 ? psiValue(20, b, x, 1) : found;
       if (low.isNaN() || low.layer !== 0 || low.array.slice(1).some(function (row) { return row.length !== 3; })) return Core._hyperopFromOrdinal(Core.TEN, new Core(x), [b, a]);

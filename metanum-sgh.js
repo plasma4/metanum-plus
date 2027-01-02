@@ -56,16 +56,9 @@
       // the largest ordinal α with g_α(b) ≤ x, up to MetaNum's ceiling. `opts.trace` (an array) is
       // filled with the greedy steps below Γ₀. Result: { ord, text, psi, kind, fgh, trunc, note? }: `psi` is the ordinal with Buchholz's ψ.
       read(x, opts) {
-        const c = toCore(x);
-        if (opts && opts.trace && c.isFinite() && (c.lt(eng.base(1)) || c.lt(eng.limit())) && V.top(c).kind !== 'layer') {
-          const r = eng.maxOrd(c, opts);
-          r.kind = 'exact';
-          r.text = V.text(r.ord) + (r.trunc ? ' + …' : '');
-          r.fgh = inv.fgh(c);
-          for (const t of opts.trace) { if (t.g) t.g = fromCore(t.g); if (t.remainder) t.remainder = fromCore(t.remainder); }
-          return r;
-        }
-        return inv.read(c, opts);
+        const trace = opts && opts.trace, from = trace ? trace.length : 0, r = inv.read(toCore(x), opts);
+        if (trace) for (const t of trace.slice(from)) { if (t.g) t.g = fromCore(t.g); if (t.remainder) t.remainder = fromCore(t.remainder); }
+        return r;
       },
       // about where x stands as one ψ with a fraction: 'ψ(2.500)' for 316, 'ψ(Ω^(Ω + 4.50))'. Null below 1 and in bases other than 10
       near: (x, how) => inv.near(toCore(x), how),

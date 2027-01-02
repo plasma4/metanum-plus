@@ -287,12 +287,12 @@
       return M.fromCore(M.Core._hardyH(coeffs, v.toCore()));
     }
     // from ω on f_α(v) is 10{α}v for a large v (f_k is 10{k-1}, and f_ω(n) is f_n(n)). A small one goes through the ordinals once.
-    if (!e.lt(1e15) || !Number.isInteger(e.toNumber())) return null;
+    if (!e.lt(1e10) || !Number.isInteger(e.toNumber())) return applyByIndex(e, c, v);
+    const level = String(e.toNumber()).split('').reverse().map(Number);
     if (v.lt(1e10)) {
-      v = M.hardy(new M(10).pow(e).add(readHardy(v).y));
+      v = M.min(M.hardy(new M(10).pow(e).add(readHardy(v).y)), M.fromCore(M.Core._hyperopFromOrdinal(M.Core.TEN, new M.Core(1e10), level)));
       if (--c < 1) return v;
     }
-    const level = String(e.toNumber()).split('').reverse().map(Number);
     const above = (x) => { const a = x.array, top = a[a.length - 1]; return x.layer === 0 && top.length === level.length + 1 && level.every((d, i) => d === top[i + 1]) ? top : null; };
     for (; c >= 1; c--) {
       let x = v.toCore();
@@ -306,6 +306,15 @@
       v = x;
     }
     return v;
+  }
+  // The same where the value is one number for the level: H_{ω^e·k}(10) for k below 10, and f_e ten times is f_{e+1}(10), which is
+  // followed by f_{e+1}(11). Null for a sum that is written as it stands, and where the digits say nothing of the count.
+  function applyByIndex(e, c, v) {
+    const y = readHardy(v).y, unit = new M(10).pow(e), next = new M(10).pow(e.add(1));
+    if (y.gte(next)) return v;
+    const before = y.div(unit).floor().toNumber(), count = before + c;
+    if (!(count >= 10)) return null;
+    return M.hardy(next.add(count - 10).max(y.add(unit.mul(9 - before))));
   }
   function index(s, number) {
     const row = /^((?:\([\d.,eE…]*\))+)\[(.*)\]$/.exec(s);

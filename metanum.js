@@ -2227,13 +2227,12 @@
         (other.sign === 1 || other.sign === 2)) {
       var subBase = x.toNumber();
       if (subBase < 0.06598803584531253) return MetaNum.NaN.clone(); // < e^(-e): oscillates
-      var subCur = payload.gt(MetaNum.ZERO) && isFinite(payload.toNumber()) ? payload.toNumber() : 1;
-      for (var subStep = 0; subStep < 1e5; subStep++) {
-        var subNext = Math.pow(subBase, subCur);
-        if (Math.abs(subNext - subCur) <= 1e-15 * Math.max(1, subCur)) return new MetaNum(subNext);
-        subCur = subNext;
+      // they end in the z with z = x^z, which lies in (0, 1) (at e^(-e) itself the steps take forever to get there)
+      for (var subLow = 0, subHigh = 1, subStep = 0; subStep < 80; subStep++) {
+        var subMiddle = (subLow + subHigh) / 2;
+        if (Math.pow(subBase, subMiddle) > subMiddle) subLow = subMiddle; else subHigh = subMiddle;
       }
-      return new MetaNum(subCur);
+      return new MetaNum(subHigh);
     }
     // Bases in (0, 1) with any payload and finite integer height: step directly (slog does not handle base < 1).
     if (x.gt(MetaNum.ZERO) && x.lt(MetaNum.ONE) &&
@@ -2244,7 +2243,7 @@
       // It is between 0 and 1 by now, and ends in one value, or in two by turns: two steps at a time until they repeat.
       var spBase = x.toNumber(), spAt = spCur.toNumber();
       if (spBase === 0) return spSteps % 2 ? x.pow(spCur) : spCur; // 1e-1000, past the double range: it has settled long ago
-      for (spI = 0; spI < 1e5 && spSteps > 1; spI++, spSteps -= 2) {
+      for (spI = 0; spI < 5e6 && spSteps > 1; spI++, spSteps -= 2) {
         var spThen = Math.pow(spBase, Math.pow(spBase, spAt));
         if (spThen === spAt) break;
         spAt = spThen;
@@ -2279,6 +2278,11 @@
         left = left.sub(MetaNum.ONE);
       }
       return left.eq(MetaNum.ZERO) ? top : MetaNum.TEN.tetr(top.slog(10).add(left));
+    }
+    // Just above e^(1/e) a payload can be thousands of steps up: a few steps need no height for it
+    if (x.gt(MetaNum.ONE) && x.lt(1.5) && payload.neq(MetaNum.ONE) && other.isint() && other.gt(MetaNum.ZERO) && other.lte(100)) {
+      for (var few = other.toNumber(); few > 0; few--) payload = x.pow(payload);
+      return payload;
     }
     if (payload.neq(MetaNum.ONE)) other = other.add(payload.slog(x));
     // Below height 0 the rule goes on as x^^h = log_x(x^^(h+1)): h + 1 down to -1, then its logarithm down to -2.
@@ -2321,7 +2325,7 @@
     // loop below stops at 100 and took that for a tower that had settled.
     if (x.sign > 0 && isSimple(x) && isSimple(r) && f > 90) {
       var xv = magnitudeOf(x), rv = magnitudeOf(r);
-      for (var pre = 0; pre < 1e6 && f > 0; pre++) {
+      for (var pre = 0; pre < 1e7 && f > 0; pre++) { // (e^(1/e) + 2e-13 takes 6.7 million)
         var rn = Math.pow(xv, rv);
         if (rn === rv) return new MetaNum(rv);
         if (!(rn < 1e10)) break;
@@ -2544,7 +2548,7 @@
       var down = x.toNumber();
       for (var logs = 0; down > 1; logs++) {
         var lower = Math.log(down) / lnBase;
-        if (!(lower < down) || logs > 1e6) return MetaNum.NaN.clone(); // as good as at the fixed point
+        if (!(lower < down) || logs > 1e7) return MetaNum.NaN.clone(); // as good as at the fixed point
         down = lower;
       }
       return new MetaNum(logs + down - 1);
@@ -9259,14 +9263,23 @@
       // H_{ω^j·c}(n) applies F_j c times. A few times one by one make n huge, and
       // from there F_j is 10{j-1} at this precision, so the rest is a count.
       if (c[j].gt(HARDY_EXACT_BOUND) && isNumeric(c[j]) && c[j].sign === 1) {
-        if (isNumeric(n) && n.lt(1e10)) {
+        // (F_2(n) is n·2^n, which is no 10^n before n is a good deal larger)
+        if (isNumeric(n) && (n.lt(1e10) || j === 2 && n.layer === 0 && n.array.length === 1 && n.log10().lt(1e14))) {
           c[j] = c[j].sub(MetaNum.ONE);
           c[j - 1] = n.clone();
           continue;
         }
-        if (n.layer === 0 && n.array.length === 1 && j - 1 < MetaNum.maxCols) {
+        if (n.layer > 0 || n.array.length > 1) {          // from 10{ω}10 on a finite F_j, however often, is taken in
+          c[j] = MetaNum.ZERO.clone();
+          continue;
+        }
+        if (j - 1 < MetaNum.maxCols) {
           var left = Math.floor(c[j].toNumber());
           n = MetaNum.TEN.arrow(j - 1)(n);
+          if (n.array.length > 1 || n.array[0].slice(j).some(Boolean)) { // and so by a higher arrow
+            c[j] = MetaNum.ZERO.clone();
+            continue;
+          }
           while (n.array[0].length < j) n.array[0].push(0);
           n.array[0][j - 1] += left - 1;
           n = n.normalize();

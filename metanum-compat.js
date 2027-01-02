@@ -359,10 +359,9 @@
             payload = D.fromNumber(criticalSection(base.toNumber(), frac, CRITICAL_TETR));
             if (base.lt(2)) payload = payload.sub(1).mul(base.sub(1)).add(1);
           }
-        } else if (payload.gte(1)) {
-          payload = layeraddCritical(payload, frac, base);
         } else {
-          return null;
+          payload = layeraddCritical(payload, frac, base); // (null far below 1)
+          if (payload === null) return null;
         }
       }
       return powerTower(base, whole, payload);

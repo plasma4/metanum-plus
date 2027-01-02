@@ -19,6 +19,14 @@
       ? require("./metanum-plus.js")
       : globalScope.MetaNum;
 
+  // the letter engine finds the level of a value (a global with plain <script> tags)
+  var Letter = null;
+  if (typeof module !== "undefined" && module.exports) {
+    try { Letter = require("./format-metanum.js"); } catch (e) { Letter = null; }
+  }
+  /* global ordinalPosition, leadingLevel */
+  function letterEngine() { return Letter || (typeof leadingLevel === "function" ? { leadingLevel: leadingLevel, ordinalPosition: ordinalPosition } : null); }
+
   var SUP_DIGITS = "⁰¹²³⁴⁵⁶⁷⁸⁹";
   function toSuperscript(n) {
     var s = String(n);
@@ -127,15 +135,20 @@
         ordExpr = S.eps0;
         argExpr = String(Math.floor(core.layer));
       } else {
-        var topRow = core.array.length > 1 ? core.array[core.array.length - 1] : null;
-        var inner = topRow ? formatOrdinalRow(topRow, S) : S.omega;
-        ordExpr = wrapTower(inner, core.layer, S);
+        // one number for the level: 11.3 on one ω is ω^(ω+1)·2
+        var place = letterEngine() ? letterEngine().ordinalPosition(core.abs()) : null, index = place ? Math.max(1, place.index) : 10;
+        var power = Math.floor(index + 1e-9), times = Math.floor(Math.pow(10, Math.max(0, index - power)) + 1e-9);
+        ordExpr = core.layer >= 10 ? S.eps0 : wrapTower(S.pow(S.omega, hereditaryOrdinal(power, 10, style)) + (times > 1 ? S.mul + times : ""), core.layer - 1, S);
         if (hierarchy === "hh" && ordExpr !== S.eps0) ordExpr = S.pow(S.omega, ordExpr); // (ω^ε₀ is ε₀)
       }
     } else if (core.array.length > 1) {
-      var top = core.array[core.array.length - 1];
+      var top = core.array[core.array.length - 1], lead = letterEngine() ? letterEngine().leadingLevel(core.abs()) : null;
       // f_α applied several times is one f_{α+1}: 10{ω+1}10 is f_{ω+1}(10) (it was "f_{ω·8}(10)")
-      if (top[0] > 1) {
+      if (lead !== null) { // 10{ω+1}3 is stored as 10{ω}10{ω}10
+        // (close to 2 the decimals are what tells it from f_α(10))
+        argExpr = String(lead.x < 3 && lead.x % 1 ? Number(lead.x.toFixed(4)) : Math.min(Math.round(lead.x), 9007199254740991));
+        top = [1].concat(lead.level);
+      } else if (top[0] > 1) {
         argExpr = String(Math.min(top[0], 9007199254740989) + 2);
         top = top.slice();
         top[1] += 1;
@@ -150,7 +163,7 @@
         ordExpr = "0";
         argExpr = String(Math.round(r0[0]));
       } else if (highest === 1 && r0[1] === 1) {
-        ordExpr = "2";
+        ordExpr = hierarchy === "hh" ? S.pow(S.omega, 2) : "2";
         argExpr = String(Math.round(r0[0]));
       } else if (highest === 1 && r0[1] >= 2) {
         // Tetration (F-level): r0 = [mag, eLayer], height ≈ eLayer + slog10(mag)
@@ -279,21 +292,44 @@
     }
     return ord[2] === "(" ? ord.slice(3, -1) : ord.slice(2);
   }
-  // An ordinal as a number, its digits read with ω as 10, and the ω's below it: ω^(ω+1) is 11 on one of them, and ω^ω·2 is log10(2·10^10)
-  function readPosition(ord) {
-    var inner = towerExponent(ord), at;
-    if (inner !== null) { at = readPosition(inner); return { v: at.v, layers: at.layers + 1 }; }
-    var terms = [], depth = 0, from = 0;
-    for (var i = 0; i <= ord.length; i++) {
+  function termsOf(ord) {
+    for (var terms = [], depth = 0, from = 0, i = 0; i <= ord.length; i++) {
       if (i === ord.length || ord[i] === "+" && depth === 0) { terms.push(ord.slice(from, i)); from = i + 1; }
       else if (ord[i] === "(") depth++; else if (ord[i] === ")") depth--;
     }
-    var parts = terms.map(function (term) {
+    return terms;
+  }
+  // H_α(n) for a sum, its last term first: H_{α+3}(n) is H_α(n+3), H_{ω·2}(n) is 4n, and the others are f_k and f_α again and again
+  function readHardySum(ord, n) {
+    for (var terms = termsOf(ord), i = terms.length - 1; i >= 0; i--) {
+      var t = /^(.+?)(?:\*(\d+))?$/.exec(terms[i]), c = t && t[2] ? Number(t[2]) : 1, e;
+      if (!t || c < 1) return MetaNum.NaN;
+      if (/^\d+$/.test(t[1])) { n = n.add(Number(t[1]) * c); continue; }
+      if (t[1] === "w" || t[1] === "w^1" || t[1] === "w^(1)") { n = n.mul(MetaNum.from(2).pow(c)); continue; }
+      if ((e = /^w\^\(?(\d+)\)?$/.exec(t[1]))) {
+        for (var steps = 0; steps < c && steps < 3; steps++) n = Number(e[1]) === 2 ? MetaNum.TEN.pow(n) : MetaNum.TEN.arrow(Number(e[1]) - 1)(n);
+        if (c > steps) { // from here on it is a count
+          for (var row = []; row.length < Number(e[1]);) row.push(0);
+          n = MetaNum.fromCore(MetaNum.Core._hardyH(row.concat(c - steps), n.toCore()));
+        }
+        continue;
+      }
+      if (towerExponent(t[1]) === null) return MetaNum.NaN;
+      if (n.lt(1e15)) { n = parseHierarchy("H_{" + t[1] + "}(" + n.toNumber() + ")"); c--; }
+      if (c > 0) n = MetaNum.hardy && MetaNum.createFormatter && !n.isNaN() ? MetaNum.createFormatter({ notation: "fgh" }).parse("f_{" + towerExponent(t[1]).replace(/w/g, "ω").replace(/\*/g, "·") + "}^" + c + "(" + n.toString() + ")") : MetaNum.NaN;
+    }
+    return n;
+  }
+  // An ordinal as a number, its digits read with ω as 10, and the ω's below it: ω^(ω+1) is 11 on one of them, and ω^ω·2 is log10(2·10^10)
+  function readPosition(ord, base) {
+    var inner = towerExponent(ord), at;
+    if (inner !== null) { at = readPosition(inner, base); return { v: at.v, layers: at.layers + 1 }; }
+    var parts = termsOf(ord).map(function (term) {
       var p = /^(?:(\d+)|w(?:\^\(?(\d+)\)?)?(?:\*(\d+))?)$/.exec(term);
-      if (p) return { v: p[1] !== undefined ? Number(p[1]) : Math.pow(10, Number(p[2] || 1)) * Number(p[3] || 1), layers: 0 };
+      if (p) return { v: p[1] !== undefined ? Number(p[1]) : Math.pow(base, Number(p[2] || 1)) * Number(p[3] || 1), layers: 0 };
       var times = /^(.*)\*(\d+)$/.exec(term), front = times ? times[1] : term;
       if (towerExponent(front) === null) return { v: NaN, layers: 0 };
-      var found = readPosition(front);
+      var found = readPosition(front, base);
       return times && found.layers === 1 ? { v: found.v + Math.log10(Number(times[2])), layers: 1 } : found;
     }), first = parts[0];
     return parts.slice(1).reduce(function (sum, part) {
@@ -334,7 +370,9 @@
       res = MetaNum.fromCore(new MetaNum.Core([[10]], 1, Math.max(1, Math.floor(argVal))));
     } else if (/^\d+$/.test(ordRaw)) {
       var k = parseInt(ordRaw, 10);
-      if (k === 0) {
+      if (fnSym === "H") { // H_k(n) is n + k
+        res = MetaNum.from(argVal).add(k);
+      } else if (k === 0) {
         res = MetaNum.from(argVal);
       } else if (k === 1) {
         res = MetaNum.from(argVal * 2);
@@ -359,14 +397,16 @@
         }
       } else if (fnSym === "H" && towerExponent(ordRaw) !== null) { // H_{ω^α} is f_α
         return parseHierarchy((neg ? "-" : "") + "f_{" + towerExponent(ordRaw) + "}(" + m[3] + ")");
-      } else if (fnSym === "H" && /w\^\(?w/.test(ordRaw)) { // H_{ω^ω+ω}(10) is H_{ω^ω}(H_ω(10)): metanum-hardy.js has all of it
-        res = MetaNum.hardy && MetaNum.createFormatter ? MetaNum.createFormatter({ notation: "hh" }).parse("H_{" + m[2].replace(/\\omega/g, "ω") + "}(" + m[3] + ")") : MetaNum.NaN;
+      } else if (fnSym === "H") {
+        res = readHardySum(ordRaw, MetaNum.from(argVal));
       } else if (/w\^\(?w/.test(ordRaw)) {
         // Tower of omegas -> layer >= 1
         // ω^(ω^(ω²·9+3)) is two ω's on top of 903
-        var at = readPosition(ordRaw), layers = at.layers, position = argVal === 10 ? at.v : NaN;
-        if (isNaN(at.v)) return MetaNum.NaN;
-        res = MetaNum.fromCore(position > 0 && isFinite(position) ? MetaNum.Core._atLevel(position, layers) : new MetaNum.Core([[argVal], [1, 1]], 1, Math.max(1, layers)));
+        // (below 10 f_{ω^ω}(n) is f_{ω^n}(n). From there on it stays far below f_{ω^ω+1}(10), as close as no matter to f_{ω^ω}(10).)
+        if (argVal < 2) return MetaNum.NaN;
+        var at = readPosition(ordRaw, Math.min(argVal, 10));
+        if (!(at.v > 0) || !isFinite(at.v)) return MetaNum.NaN;
+        res = MetaNum.fromCore(MetaNum.Core._atLevel(at.v, at.layers));
       } else {
         // Cantor Normal Form polynomial in w: sum of w^p * c
         var terms = ordRaw.split("+");
@@ -394,6 +434,10 @@
           }
         }
         if (row.length <= 1) return MetaNum.NaN;
+        if (argVal % 1 && argVal > 1 && MetaNum.parseNotation) { // 10{ω+1}2.0116, as the letters read it
+          res = MetaNum.parseNotation("10{" + ordRaw.replace(/\((\d+)\)/g, "$1").replace(/w/g, "ω").replace(/\*/g, "·") + "}" + argVal);
+          return neg ? res.neg() : res;
+        }
         // row is [count, 1's coefficient, ω's coefficient, ...], so ω is [1, 0, 1]
         if (row.length === 3 && row[1] === 0 && row[2] === 1) {
           res = MetaNum.TEN.aperiote(argVal);

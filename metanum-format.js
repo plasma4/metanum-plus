@@ -62,7 +62,8 @@
     if (text.indexOf("eps") >= 0) text = text.replace(/eps(?=[\d.eE])/, "ε");
     if (/^-?(?:1\/)?(?:\d[\d,]*(?:\.\d+)?)?w\d/.test(text)) return text.replace(/w/, "ω");
     if (!/^-?(?:1\/)?(?:[Hf]_\{|10\{)/.test(text)) return text;
-    return text.replace(/w/g, "ω").replace(/\*/g, "·").replace(/ o /g, "∘").replace(/\.\.\./g, "…").replace(/\^\^/g, "↑↑");
+    return text.replace(/[A-Z][a-z]+|w/g, function (sign) { return sign === "w" ? "ω" : sign; }).replace(/\*/g, "·") // (not the w of the name Aw)
+     .replace(/ o /g, "∘").replace(/\.\.\./g, "…").replace(/\^\^/g, "↑↑");
   }
 
   // The engine's E-… for 1/10^… : 1/10{{2}}2.778 and not E-10{{2}}2.778, which is the same number at that size
@@ -434,6 +435,13 @@
       core.normalize();
       var eng = letterEngine(), at = eng && eng.leadingLevel ? eng.leadingLevel(core) : null;
       if (at === null || at.level.length !== 2) return "{";
+      var top = core.array[core.array.length - 1], below = top.slice(1), rest = core.array.slice(0, -1);
+      // Just past a level, where at.x is 2.000: what the level below is applied to
+      if (top[0] === 1 && (at.level[0] === below[0] + 1 ? Number(argument(at.x, nameDecimals)) <= 2 : at.x === 10) && !(rest.length === 1 && rest[0].length === 1 && rest[0][0] < 1e9)) {
+        var y = innerText(rest);
+        if (y.indexOf("{") >= 0) y = nameText(rest);
+        if (y !== "{") return "{10, " + (below[0] ? inArray(y) + ", " + below[0] + ", " + (below[1] + 1) : "10, " + inArray(y) + ", " + below[1]) + "}";
+      }
       if (at.level[0] > 25 || at.level[1] > 26) return "{10, " + inArray(heightText(nearWhole(at.x), nameDecimals)) + ", " + (at.level[0] ? at.level[0] + ", " + (at.level[1] + 1) : "10, " + at.level[1]) + "}";
       return tailText(String.fromCharCode(64 + at.level[1], 97 + at.level[0]), nearWhole(at.x), "");
     }
@@ -458,7 +466,7 @@
       var decimals = region === "scientific" ? sciDecimals : region === "letters" ? letterDecimals : region === "names" ? nameDecimals : epsilonDecimals;
       if (letter === "ω" && x < 2) decimals = Math.max(x < 1.1 ? 4 : 2, decimals + 1); // below ω^2, as in the engine
       if (/^[G-N]$/.test(letter) && x > 2 && x < 3) decimals = Math.max(1, decimals); // 1.1H2 comes after 1G7,000 and is more than 1H2
-      if (letter === "Ab" && x < 3 && (layers === "omega" || layers === "braces")) decimals = Math.max(2, decimals);
+      if (letter === "Ab" && x < 3) decimals = Math.max(2, decimals);
       var places = function (n) { return rule ? rule(String(Math.floor(n)).length, decimals, region) : decimals; };
       if (withMantissa && !withMantissa(letter)) {
         // x carries an error of about 3e-11, more for a large count or a name: that much is not a reason to round
@@ -768,7 +776,7 @@
     // before it. More decimals where up to 4 show it, else what 10{ω+9} is applied to: 10{ω+9}1.812F3. Null elsewhere.
     function justPast(core, arrays) {
       var rows = core.array, top = rows[rows.length - 1], eng = letterEngine();
-      if (!oneLevel || core.layer > 0 || top.length !== 3 || top[0] !== 1 || !eng || !eng.leadingLevel) return null;
+      if (!oneLevel && !(arrays && nesting === Infinity) || core.layer > 0 || top.length !== 3 || top[0] !== 1 || !eng || !eng.leadingLevel) return null;
       var rest = rows.slice(0, -1), at = eng.leadingLevel(core), below = top.slice(1);
       if (at === null || rest.length === 1 && rest[0].length === 1 && rest[0][0] < 1e9) return null;
       var up = at.level[0] === below[0] + 1 && at.level[1] === below[1], f = up ? at.x - 2 : at.x === 10 ? 0 : 1;
@@ -1188,7 +1196,8 @@
     }
     // 10{{1e20}}y: the level takes in what it is applied to, unless that is the larger one
     function applyFar(v, d, y) {
-      if (y.isNaN() || y.lte(1)) return MetaNum.TEN.pow(y);
+      if (!y.gt(0)) return MetaNum.NaN; // as for the other levels
+      if (y.lte(1)) return MetaNum.TEN.pow(y);
       return MetaNum.max(applyCount(v, d), y);
     }
     function readOrdinalLevel(text, rest, parseOpts) {
@@ -1219,6 +1228,7 @@
       if (/[ωΩψφε]|^\s*[+-]?\s*\(\s*10\s*(?:\^+|\{\s*\d+\s*\})\s*\)\s*\^\s*\d+\s*[*·×]/.test(s)) return null;
       for (var depth = 0, i = 0; i < s.length; i++) {
         if (/[({\[]/.test(s[i])) depth++; else if (/[)}\]]/.test(s[i])) depth--;
+        else if (s[i] === "x" && /(?:^|[^\d.])0$/.test(s.slice(0, i)) && /^[\da-fA-F]/.test(s.slice(i + 1))) continue; // 0x10
         else if (depth === 0 && /[×x*·]/.test(s[i]) && /[\d)}!%⁰¹²³⁴⁵⁶⁷⁸⁹]\s*$/.test(s.slice(0, i)) && /^\s*[+-]?\s*[\d(]/.test(s.slice(i + 1))) return [s.slice(0, i), s.slice(i + 1)];
       }
       return null;

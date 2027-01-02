@@ -104,13 +104,13 @@
   // "one hundred twenty-three million four hundred", "1.5 million", "a million", "2 million 500 thousand" as
   // [[123, 6], [400, 0]]: numbers with the exponents they are to be multiplied by. null for other text.
   function readWords(text) {
-    var words = text.toLowerCase().replace(/(\d)(?=[a-z]{3})/g, "$1 ").split(/[\s-]+/), out = [], now = null, power = 0, last = Infinity, step = 0;
+    var words = text.toLowerCase().replace(/(\d)(?=[a-z]{3})/g, "$1 ").replace(/(\de)-(?=\d)/g, "$1~").split(/[\s-]+/), out = [], now = null, power = 0, last = Infinity, step = 0;
     if (text.length > 2000) return null;
     for (var i = 0; i < words.length; i++) {
       var w = words[i], e;
       if (w === "and" && i > 0 && i < words.length - 1) continue;
-      if (/^\d+(?:\.\d+)?(?:e\d+)?$/.test(w)) { if (now !== null) return null; w = w.split("e"); now = Number(w[0]); power = Number(w[1] || 0); step = 1;
-        if (now * Math.pow(10, power) < 1e15) { now *= Math.pow(10, power); power = 0; } // (1e400 is no double)
+      if (/^\d+(?:\.\d+)?(?:e[+~]?\d+)?$/.test(w)) { if (now !== null) return null; w = w.replace("~", "-").split("e"); now = Number(w[0]); power = Number(w[1] || 0); step = 1;
+        if (power > -300 && now * Math.pow(10, power) < 1e15) { now *= Math.pow(10, power); power = 0; } // (1e400 is no double)
         continue;
       }
       if ((w === "a" || w === "an") && i === 0 && words.length > 1) { now = 1; step = 1; continue; }

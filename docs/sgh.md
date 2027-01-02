@@ -24,8 +24,8 @@ The engine files are factories that take a MetaNum constructor with the plain ar
 browser the globals are `makeSGH`, `makeSGHEngine`, `makeSGHVeblen`, `makeSGHInverse`.
 
 ```js
-const MetaNum = require('../../index.js');
-const SGH = require('./metanum-sgh.js')(MetaNum);
+const MetaNum = require('./index.js');
+const SGH = MetaNum.sgh;
 
 // ordinal → value
 SGH.g('z_0').value;                     // 10↑↑↑12 (base 10 is the default)

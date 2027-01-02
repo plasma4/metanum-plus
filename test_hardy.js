@@ -215,6 +215,36 @@ for (const options of [SGH, PSI, ONE, { ...ONE, ascii: true }, { ...ONE, ordinal
   check('both end at once', Date.now() - began < 5000, Date.now() - began + ' ms');
 }
 
+// The other half of it
+{
+  const P = MetaNum.parseNotation, H = MetaNum.parseHierarchy, G = MetaNum.formatHierarchy, B = MetaNum.createBandScorer();
+  const near = (a, b) => check(a + ' is ' + b, Math.abs(B.score(P(a)) - B.score(P(b))) < 1e-4, P(a).format() + ' and ' + P(b).format());
+  for (const e of ['2', '5', 'ω', 'ω+1', 'ω^ω', 'ω^ω+1', 'ω^(ω·2)']) for (const x of ['10', '9999999999', '1e10', '10^^^5', '10{{1}}10', '1ε2']) {
+    near('f_{' + e + '}^10(' + x + ')', 'f_{' + e + '}(f_{' + e + '}^9(' + x + '))');
+    near('f_{' + e + '}^51(' + x + ')', 'f_{' + e + '}(f_{' + e + '}^50(' + x + '))');
+    check('f_{' + e + '}^n(' + x + ') rises with n', [1, 9, 10, 50, 51, 1000].every((n, i, all) => i === 0 || P('f_{' + e + '}^' + n + '(' + x + ')').gte(P('f_{' + e + '}^' + all[i - 1] + '(' + x + ')'))));
+  }
+  check('f_{ω}^10(x) rises with x', P('f_{ω}^10(10000000000)').gte(P('f_{ω}^10(9999999999)')));
+  for (const e of ['ω^ω', 'ω^(ω+1)', 'ω^(ω^ω)']) {
+    check('f_{' + e + '}(n) rises with n', [3, 9, 10, 11, 1000].every((n, i, all) => i === 0 || H('f_{' + e + '}(' + n + ')').gte(H('f_{' + e + '}(' + all[i - 1] + ')'))));
+    check('H_{' + e + '+1}(n)', [3, 9, 10, 20].every((n) => H('H_{' + e + '+1}(' + n + ')').eq(H('H_{' + e + '}(' + (n + 1) + ')'))));
+  }
+  check('f_{ω^(ω+1)}(11)', H('f_{ω^(ω+1)}(11)').gt(H('f_{ω^ω}(11)')));
+  check('H of small ordinals', H('H_{ω+1}(10)').eq(22) && H('H_{ω·3}(5)').eq(40) && H('H_{2}(10)').eq(12) && H('H_{ω^2+ω}(10)').eq(H('H_{ω^2}(20)')));
+  for (const t of ['H_{\\omega^{\\omega}+1}(10)', 'H_{ω^ω + 1}(10)', 'H_{w^w+1}(10)']) check(t, H(t).eq(H('H_{ω^ω+1}(10)')));
+  check('H with a LaTeX product', H('H_{\\omega^{\\omega}\\cdot 2}(10)').eq(H('H_{ω^ω·2}(10)')));
+  const few = MetaNum.TEN.expande(3);
+  check('formatHierarchy of 10{ω+1}3', G(few) === 'f_{ω+1}(3)' && H(G(few)).eq(few), G(few));
+  check('formatHierarchy of f_{ω^(ω+1)}(10)', G(H('f_{ω^(ω+1)}(10)')) === 'f_{ω^(ω+1)}(10)', G(H('f_{ω^(ω+1)}(10)')));
+  check('10^1000 as a Hardy function', G('1e1000', { hierarchy: 'hh' }) === 'H_{ω²}(1000)' && H('H_{ω²}(1000)').eq('1e1000'), G('1e1000', { hierarchy: 'hh' }));
+  for (const hierarchy of ['fgh', 'hh']) for (let s = 52; s < 109; s += 0.43) {
+    const text = G(B.fromScore(s), { hierarchy }), back = B.score(H(text));
+    check(text + ' stands near ' + s.toFixed(2), Math.abs(back - s) < 1.2, String(back));
+  }
+  const trace = [];
+  check('sgh.read with a trace has a psi', MetaNum.sgh.read('F10', undefined, { trace }).psi === MetaNum.sgh.read('F10').psi && trace.length > 0);
+}
+
 check('f_{1}(Infinity)', MetaNum.parseNotation('f_{1}(Infinity)').eq(Infinity) && MetaNum.parseNotation('(0)[Infinity]').eq(Infinity)); // threw
 check('f_{2}(1e1000000000000) is 2^x·x', Math.abs(MetaNum.parseNotation('f_{2}(1e1000000000000)').log10().div('1e1000000000000').toNumber() - Math.log10(2)) < 1e-3);
 

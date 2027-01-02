@@ -154,5 +154,7 @@ check("-Number.MAX_VALUE comes back", new Decimal(-Number.MAX_VALUE).toNumber(),
 check("above it", new Decimal("1.8e308").toNumber(), Infinity);
 check("NaN in max and min", [new Decimal(1).max(NaN), new Decimal(1).min(NaN), new Decimal(1).clampMin(NaN), new Decimal(NaN).max(1)].join(" "), "1 1 1 NaN");
 check("NaN in the static max and min", [Decimal.max(5, NaN), Decimal.min(5, NaN), Decimal.clampMax(5, NaN), Decimal.max(NaN, 5), Decimal.max(3, 7), Decimal.min(3, 7)].join(" "), "5 5 5 NaN 7 3");
+check("tetr with a payload below 1 is layeradd", new Decimal(10).tetr(0.5, 0.5).eq(new Decimal(0.5).layeradd(0.5, 10)), true);
+check("tetr rises through a payload of 1", new Decimal(10).tetr(0.5, 0.999).lt(new Decimal(10).tetr(0.5, 1)) && new Decimal(10).tetr(0.5, 1).lt(new Decimal(10).tetr(0.5, 1.001)), true);
 console.log(passed + " passed, " + failed + " failed");
 process.exitCode = failed ? 1 : 0;

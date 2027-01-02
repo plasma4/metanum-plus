@@ -514,5 +514,19 @@ for (const options of [ordinal, beaf, braces, { notation: "arrow", layers: "ordi
   is("0x10 is no product", P("0x10").eq(0), false);
 }
 
+// 16. The same review, the other half of the third round
+{
+  const F = (o) => M.createFormatter(o), P = M.parseNotation;
+  for (const [options, ts] of [[{}, ["10{ω×5+1}10{{26}}1e9", "10{ω×5+1}10{{26}}1e20", "10{ω×5+1}10{{26}}F5", "10{ω×5+1}10{{27}}3"]], [{}, ["10{ω×5+1}10{{3}}1e9", "10{ω×5+1}10{{3}}1e20", "10{ω×5+1}10{{4}}3"]],
+    [{ layers: "epsilon", nesting: 1, precision: 1, mantissa: false }, ["Aa1e15", "Aa1e16", "Ab3"]], [{ notation: "beaf", nesting: Infinity, precision: 1 }, ["Aa1e15", "Aa1e16", "Ab3"]]]) {
+    const f = F(options), read = ts.map((t) => f.parse(f.format(M(t))));
+    is(JSON.stringify(options) + " " + ts[0] + " and on", read.every((v, i) => !v.isNaN() && (i === 0 || v.gte(read[i - 1]))), true);
+  }
+  for (const c of [22, 23, 24]) { const f = F({ layers: "ordinal" }), v = M("10{ω×5+1}10{{" + c + "}}5"); is("ordinal layers and a w in the name " + c, f.parse(f.format(v)).eq(v), true); }
+  is("ascii", P("10{w*2+3}5").eq(M("10{ω×2+3}5")) && P("f_{w^w}(10)").eq(P("f_{ω^ω}(10)")), true);
+  is("0x10*2", [P("0x10*2").toNumber(), P("2*0x10").toNumber(), P("0x10^2").eq(0), P("0 x 10").toNumber(), P("10x10").toNumber()].join(), "32,32,false,0,100");
+  is("10{{n}} below 0", [P("10{{1e15}}-1").isNaN(), P("10{{1e20}}-1").isNaN()].join(), "true,true");
+}
+
 console.log("STYLES | checks=" + checks + " failed=" + failed);
 process.exit(failed ? 1 : 0);

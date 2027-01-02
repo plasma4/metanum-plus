@@ -80,5 +80,10 @@ for (const a of [25, 38, 39, 40, 49, 50, 51, 100]) for (const b of [1, 3, 7]) fo
 }
 check("(a,1)|2.5", [30, 60, 100].map((a) => deep.parse("(" + a + ",1)|2.5").format()).join(" "), "{10, 2.500, 1, 31} {10, 2.500, 1, 61} {10, 2.500, 1, 101}");
 
+for (const [a, b] of [["(39,0)|2", "(38,3)|2"], ["(100,0)|2.5", "(99,3)|4.47213595499958"], ["(100,1)|1.5", "(100,0)|3.1622776601683795"]]) {
+  const v = deep.parse(a), w = deep.parse(b);
+  check(a + " is " + b, !v.isNaN() && Math.abs(score.score(v) - score.score(w)) < 1e-6, true);
+}
+
 console.log("psicubed: " + passed + " passed, " + failed + " failed");
 process.exitCode = failed ? 1 : 0;
