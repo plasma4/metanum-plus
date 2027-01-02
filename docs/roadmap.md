@@ -393,6 +393,9 @@ Next, in order:
 - **`ceil` just past ω^ω.** From score 89.5 to 100 a text like `1.003ε2` reads back as up to 0.07 of a score below its value:
   `ordinalPosition()` (the writer) and `_atLevel()` (the reader) place values between two whole levels differently. Correcting the
   writer alone moved `ε20` to `1.001ε20`; both need one shared scale, which changes what existing text reads as.
+- **Ordinal operators with a base past 2^53** and a fractional height above 1 still take the older path, which rounds the
+  height: `aperiote(1.5)` falls from 10^78729 to 10^23.9 as the base passes 2^53 (until 2027-01-02 the border was at 10^10).
+- The shared fixes of the Opus review of 2027-01-02 are upstream PRs #141 to #145.
 - **Formatters go upstream separately** from the speed work, as a discussion first (see `AGENTS.md`).
 
 ## TypeScript?
