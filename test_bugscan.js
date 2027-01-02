@@ -125,8 +125,8 @@ check("tower carry", M.format(M.tetrate(10, 7.99999)), "1.000F8");
 check("a number as the options is the precision", M.format(1234567, 1), "1.2M");
 
 console.log("=== hierarchy text ===");
-check("0.001 is a reciprocal", M.formatHierarchy(0.001), "1/f_{0}(1000)");
-for (const x of [m(0.001), m("1e-500"), m("F10").rec(), m(-0.01)]) check("reads back " + x, M.parseHierarchy(M.formatHierarchy(x)).eq(x), true);
+check("0.001 is a reciprocal", M.formatHierarchy(0.001), "1/f_{0}(999)");
+for (const x of [m(0.001), m("1e-500"), m("F10").rec(), m(-0.01), m(0), m(1), m(42), m(-42)]) check("reads back " + x, M.parseHierarchy(M.formatHierarchy(x)).eq(x), true);
 check("f_{ω}(10) is aperiote", M.parseHierarchy("f_{ω}(10)").eq(m(10).aperiote(10)), true);
 check("f_{ω+1}(10) is expande", M.parseHierarchy("f_{ω+1}(10)").eq(m(10).expande(10)), true);
 check("ascii powers read back", M.parseHierarchy("f_{w^(10)}(10)").isNaN(), false);

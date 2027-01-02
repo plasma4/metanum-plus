@@ -165,8 +165,10 @@
       var highest = r0.length - 1;
       while (highest > 0 && !r0[highest]) highest--;
       if (highest === 0) {
+        // f_0(n) is n + 1, H_0(n) is n
+        if (hierarchy === "fgh" && m.isZero()) return "0";
         ordExpr = "0";
-        argExpr = String(Math.round(r0[0]));
+        argExpr = String(Math.round(r0[0]) - (hierarchy === "fgh" ? 1 : 0));
       } else if (highest === 1 && r0[1] === 1) {
         ordExpr = hierarchy === "hh" ? S.pow(S.omega, 2) : "2";
         argExpr = String(Math.round(r0[0]));
@@ -257,7 +259,7 @@
    * ASCII, Unicode, or LaTeX back into a `MetaNum`.
    *
    * Supported examples:
-   *   - `f_{0}(42)`                     -> 42
+   *   - `f_{0}(42)`                     -> 43, and `H_{0}(42)` -> 42
    *   - `f_{2}(500)`                    -> 1e500
    *   - `f_{3}(100)` / `H_{ω³}(100)`    -> F100
    *   - `f_{4}(10)`  / `H_{\omega^{4}}(10)` -> 10{3}10 (G-level)
@@ -405,6 +407,7 @@
       raw = raw.slice(1).trim();
     }
     if (raw === "NaN") return MetaNum.NaN;
+    if (raw === "0") return MetaNum.ZERO;
     if (raw === "Infinity") return neg ? MetaNum.NEGATIVE_INFINITY : MetaNum.POSITIVE_INFINITY;
 
     if (/^1\s*\/\s*[fHg]_/.test(raw)) {
@@ -430,7 +433,7 @@
       if (fnSym === "H") { // H_k(n) is n + k
         res = MetaNum.from(argVal).add(k);
       } else if (k === 0) {
-        res = MetaNum.from(argVal);
+        res = MetaNum.from(argVal).add(fnSym === "f" ? 1 : 0);
       } else if (k === 1) {
         res = MetaNum.from(argVal * 2);
       } else if (k === 2) {

@@ -190,7 +190,12 @@ check("Fast fractional arrow matches core and accelerates megaLevel", () => {
 // ── 6. Bidirectional Hierarchy Parsing (ASCII / Unicode / LaTeX) ──────────
 check("parseHierarchy parses FGH, Hardy, and SGH in ASCII, Unicode, and LaTeX", () => {
   const { formatHierarchy, parseHierarchy } = require("./metanum-ordinals.js");
-  assert.ok(parseHierarchy("f_{0}(42)").eq(42));
+  assert.ok(parseHierarchy("f_{0}(42)").eq(43)); // n + 1, as H_{ω^0}
+  assert.ok(parseHierarchy("H_{ω^0}(42)").eq(43));
+  assert.ok(parseHierarchy("H_{0}(42)").eq(42));
+  assert.strictEqual(formatHierarchy(42), "f_{0}(41)");
+  assert.strictEqual(formatHierarchy(42, { hierarchy: "hh" }), "H_{0}(42)");
+  assert.strictEqual(formatHierarchy(0), "0");
   assert.ok(parseHierarchy("f_{2}(500)").eq("1e500"));
   assert.ok(parseHierarchy("f_{3}(100)").eq(MetaNum.TEN.tetr(100)));
   assert.ok(parseHierarchy("H_{ω³}(100)").eq(MetaNum.TEN.tetr(100)));
