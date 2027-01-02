@@ -1053,8 +1053,12 @@
         var behind = psiBehind(core);
         if (behind !== null) return behind;
       }
-      if (nesting > 1 && !inner && s.b > 1 - (s.a ? 1 : 0) && s.b <= 1000 && s.u > 2 && s.u < 3 - 1e-9) {
-        var below = Psi.value(s.a, s.b - 1, Math.pow(10, s.u - 2));
+      if (nesting > 1 && !inner && s.b > 1 - (s.a ? 1 : 0) && s.b <= 1000 && s.u >= 2 && s.u < 3 - 1e-9) {
+        // the count as it is stored, or what the level below is applied to: from about level 20 on s.u has lost it
+        var stored = Psi.state(core, "raw"), rows = core.array, last = rows[rows.length - 1];
+        var below = stored && stored.a === s.a && stored.b === s.b - 1 && stored.u >= 1e9 ? new MetaNum.Core(stored.u)
+          : s.a === 0 && last.length === 2 && last[0] === 1 && last[1] === s.b - 1 ? MetaNum.Core.fromArray(rows.slice(0, -1), 1, 0)
+          : Psi.value(s.a, s.b - 1, Math.pow(10, s.u - 2));
         if (below.gte(1e9 - 1)) { // (it is worked out from s.u, so 10^9 is a little less)
           var plain = below.lt(1e300) ? countBehind(below.toNumber()).replace(/^E/, "e") : psiText(below, true) || formatPositive(MetaNum.fromCore(below));
           var head = psiHead(s.a, s.b - 1); // "Fee31" would be the name Fe
@@ -1259,7 +1263,7 @@
       if (/[ωΩψφε_[]|^M[01]:/.test(s)) return null;
       for (var terms = [], from = 0, depth = 0, i = 0; i < s.length; i++) {
         if (/[({]/.test(s[i])) depth++; else if (/[)}]/.test(s[i])) depth--;
-        else if (s[i] === "+" && depth === 0 && /[\dA-Za-z)}!%⁰¹²³⁴⁵⁶⁷⁸⁹]\s*$/.test(s.slice(from, i)) && !/\d[eE]$/.test(s.slice(from, i)) && /^\s*[\d(A-Z]/.test(s.slice(i + 1))) { terms.push(s.slice(from, i)); from = i + 1; }
+        else if (s[i] === "+" && depth === 0 && /[\dA-Za-z)}!%⁰¹²³⁴⁵⁶⁷⁸⁹]\s*$/.test(s.slice(from, i)) && !/(?:\d|^\s*-?[eE-Z]*)[eE-Z]$/.test(s.slice(from, i).replace(/\d[F-Z]$/, "")) && /^\s*(?:[\d(A-Z]|\.\d|e+[\d.]|googol)/.test(s.slice(i + 1))) { terms.push(s.slice(from, i)); from = i + 1; }
       }
       return terms.length ? terms.concat(s.slice(from)) : null;
     }
@@ -1482,7 +1486,7 @@
       if (Parse) {
         var recP = Parse.splitReciprocal(s);
         // "1/X^-1" is X. But 2^3^-1 is 2^(3^-1)
-        var inExponent = /\^\s*-\s*1$/.test(s) && /[\d)}]\s*\^/.test(recP.body.replace(/\([^()]*\)|\{[^{}]*\}/g, "0"));
+        var inExponent = !/^-?[Hfg]_/.test(s) && /\^\s*-\s*1$/.test(s) && /[\d)}]\s*\^/.test(recP.body.replace(/\([^()]*\)|\{[^{}]*\}/g, "0"));
         if (!inExponent && recP.body && (recP.reciprocal || /^[-+]?\s*1\s*\//.test(s))) {
           var recInner = parse(recP.body, parseOpts);
           if (recP.reciprocal) recInner = recInner.rec();

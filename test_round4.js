@@ -287,6 +287,14 @@ check("Roots, logs and remainders of the review", () => {
   for (const [x, h] of [["1e302", 9], ["1e200", 10], ["F100", 2]]) near(MetaNum(x).pent_root(h), MetaNum.megaRoot(x, h, 3));
   for (const [x, y] of [["1", "1e-310"], ["1e-305", "3e-312"]]) assert.ok(MetaNum(x).mod(y).lt(y) && MetaNum(x).mod(y).gte(0));
   near(new Core(1e-16).mod(3e-17).toNumber(), 1e-17);
+  for (const [x, y] of [[13, 0.013], [1.664, 0.026], [1e9, 0.013]]) near(new Core(x).mod(y).add(1).toNumber(), 1 + x % y);
+  for (const h of [0.5, 2, 3, 1000.5]) assert.ok(MetaNum(1).pent_root(h).eq(1));
+  for (const x of [-20, -1, -5]) assert.ok(MetaNum(x).layeradd(0).eq(x));
+  for (const x of [2.71829, 3, 1e10]) { // (just above and far past e, where the root is found by a formula)
+    const roots = [999999, 1000001, 2e6, 1e8].map((degree) => MetaNum(x).linear_sroot(degree));
+    roots.forEach((root, i) => assert.ok(i === 0 || root.lte(roots[i - 1].mul(1 + 1e-15)), x + " " + i));
+  }
+  near(MetaNum(2.7182818).linear_sroot(1e9), Math.exp(1 / Math.E));
   for (const h of [2.0001, 2.5]) near(MetaNum(5).iteratedlog(h), new Core(5).iteratedlog(h).toNumber());
   near(MetaNum(-0.5).layeradd(1), Math.pow(10, -0.5));
   assert.ok(MetaNum(10).slog(0.1).isNaN() && MetaNum(100).slog(0.5).isNaN() && MetaNum(2).pent_log(0.5).isNaN());
@@ -306,9 +314,10 @@ check("A count past the doubles is not a small one", () => {
 check("Typed text: sums, signs, powers, percent, superscripts", () => {
   const P = MetaNum.parseNotation, near = (text, value) => assert.ok(P(text).sub(value).abs().lte(1e-12 * Math.abs(value)), text + " is " + P(text));
   for (const [text, value] of [["-2+3", 1], ["2*2+3", 7], ["2+3*4", 14], ["1/2+3", 3.5], ["10+4%", 10.04], ["-1+2+3", 4], ["1e+5*2", 2e5], ["2^2^-1", Math.SQRT2], ["10^10^-1", Math.pow(10, 0.1)],
-    ["2^-1", 0.5], ["10⁶ million", 1e12], ["10⁶M", 1e12], ["2²K", 4000], ["10^5%", Math.pow(10, 0.05)], ["50%", 0.5], ["1.5e−5", 1.5e-5], ["1.5×10⁻⁵", 1.5e-5], ["+5", 5], ["1/2^-1", 2]]) near(text, value);
+    ["2^-1", 0.5], ["10⁶ million", 1e12], ["10⁶M", 1e12], ["2²K", 4000], ["10^5%", Math.pow(10, 0.05)], ["50%", 0.5], ["1.5e−5", 1.5e-5], ["1.5×10⁻⁵", 1.5e-5], ["+5", 5], ["1/2^-1", 2], ["-e3+e3", 0], ["-1e3+e3", 0], ["2+e3", 1002], [".5+.5+.5", 1.5], ["E+5", 1e5], ["e+5", 1e5], ["1e+5", 1e5]]) near(text, value);
   assert.ok(MetaNum("-2+3").eq(1));
   assert.ok(P("1/F5⁻¹").eq(MetaNum("F5")) && P("F5^-1").eq(MetaNum("F5").rec()));
+  assert.ok(P("F+5").eq(MetaNum("F5")) && P("f_{2}^2(14.846)^-1").eq(P("f_{2}^2(14.846)").rec()));
   assert.ok(P("+Ab5.301").eq(P("Ab5.301")) && P("+AaE9.000").eq(P("AaE9.000")));
   assert.ok(P("FG{4}10").eq(P("FGGGG10")));
   const psi = MetaNum.createFormatter({ notation: "psicubed" });
@@ -329,7 +338,7 @@ check("Text goes up with the value", () => {
     assert.ok(f.parse(f.format(v)).gt(MetaNum.TEN.arrow(level)(1e8)), notation + " " + precision + " " + f.format(v));
   }
   rises({ nesting: 1 }, heights(10, [999999999, 1e9, 1e12, 9e15]));
-  for (const mantissa of [true, false]) for (const level of [5, 8]) rises({ notation: "psicubed", mantissa }, heights(level, [999999000, 999999999.5, 1e9, 1.001e9]));
+  for (const mantissa of [true, false]) for (const level of [5, 8, 20, 39, 60]) rises({ notation: "psicubed", mantissa }, heights(level, [999999000, 999999999.5, 1e9, 1.001e9, 1e10, 1e16]));
   for (const options of [{ layers: "ordinal" }, { notation: "beaf", layers: "braces" }]) rises({ nesting: Infinity, ...options }, ["AaAa1e10", "AaAa1.2e10", "AaAa1e12"].map((t) => P(t)));
 });
 
@@ -349,6 +358,7 @@ check("notation metanum: whole numbers from 1,000 up, and undefined is the defau
 check("A shortened save throws", () => {
   const save = MetaNum("1.5e500").toBase64();
   assert.throws(() => MetaNum.fromBase64(save.slice(0, -1)));
+  for (const text of ["", save.slice(0, 1)]) assert.throws(() => MetaNum.fromBase64(text));
   assert.throws(() => MetaNum.fromBase64("*" + save.slice(1)));
   assert.throws(() => MetaNum.fromBinary(MetaNum("1.5e500").toBinary().slice(0, -2)));
 });

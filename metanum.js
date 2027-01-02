@@ -2497,10 +2497,18 @@
     }
     if (x.eq(MetaNum.ONE)) return MetaNum.ONE.clone();
     if (x.lt(MetaNum.ZERO)) return MetaNum.NaN.clone();
-    // So many levels below x are spent getting past e, which takes pi / sqrt(e*d/2) of them for the base e^(1/e)*(1 + d)
-    if (degreeNum > 1e6 && x.gt(Math.E)) {
-      var passing = degreeNum - x.slog(10).toNumber();
-      if (passing > 1e6) return new MetaNum(Math.exp(1 / Math.E) * (1 + 2 * Math.PI * Math.PI / (Math.E * passing * passing)));
+    // So many levels are spent getting past e. With the base e^(1/e + d/e) a step there is (z - e)^2 / 2e + e*d, so up to x it
+    // takes sqrt(2/d) * (pi/2 + atan((x - e) / (e*sqrt(2d)))) of them. Below e the tower may settle at x: the root is x^(1/x).
+    if (degreeNum > 1e6 && x.gt(MetaNum.ONE)) {
+      var end = x.toNumber(), passing = degreeNum - Math.max(0, x.slog(10).toNumber());
+      if (end < Math.E && degreeNum * (Math.E - end) >= 2 * Math.E) return x.pow(x.rec());
+      if (passing > 1e6) {
+        for (var low = -40, high = 0, k = 0; k < 60; k++) { // log10(d): the number of levels falls with d
+          var middle = (low + high) / 2, d = Math.pow(10, middle);
+          if (Math.sqrt(2 / d) * (Math.PI / 2 + Math.atan((end - Math.E) / (Math.E * Math.sqrt(2 * d)))) > passing) low = middle; else high = middle;
+        }
+        return new MetaNum(Math.exp((1 + Math.pow(10, low)) / Math.E));
+      }
     }
     if (x.gt(MetaNum.ONE)) {
       var solved = MetaNum.hyper_root(x, other, 2);
@@ -2737,7 +2745,7 @@
       if (x.eq(MetaNum.ONE)) return MetaNum.NaN.clone();
       return MetaNum.NaN.clone();
     }
-    if (height.eq(MetaNum.ONE)) return x.clone();
+    if (height.eq(MetaNum.ONE) || x.eq(MetaNum.ONE)) return x.clone();
     if (x.gt(MetaNum.ONE) && height.gt(MetaNum.ZERO) && x.isFinite() && height.isFinite()) {
       var unifiedPentRoot = MetaNum.hyper_root(x, height, 3);
       if (!unifiedPentRoot.isNaN() && unifiedPentRoot.isFinite()) return unifiedPentRoot;
@@ -10519,9 +10527,9 @@
         };
       })(fn);
     }
-    // The divisor as the value below 1 is stored outside: mod(1e-16, 3e-17) was 1e-16
+    // Below 1 the divisor has to be stored as the dividend is: mod(1e-16, 3e-17) was 1e-16. (From 1 on its exact double is better.)
     var rawMod = P.mod;
-    P.mod = function (other) { return rawMod.call(this, new MetaNum(other)); };
+    P.mod = function (other) { return rawMod.call(this, this.sign === 2 || this.sign === -2 ? new MetaNum(other) : other); };
     // Q-level entry points that drive the same structural machinery
     var rawStatics = ['BEAF', '_beafRecursive', 'arrow', 'beaf'];
     for (var si = 0; si < rawStatics.length; si++) {

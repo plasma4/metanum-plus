@@ -1905,7 +1905,7 @@
       var fast = tetrateTenFast(n, this);
       if (fast !== null) return fast;
     }
-    if (n >= 0 && this.lt(0)) {
+    if (n > 0 && this.lt(0)) {
       var up = base === undefined || base === null ? T_TEN : coerce(base);
       if (up.gt(1)) return towerAt(up, heightOf(this, up).add(n));
     }
@@ -2175,7 +2175,7 @@
 
     function fromBinary(bytes) {
       var u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
-      if (u8.length === 0) return MetaNum.ZERO;
+      if (u8.length === 0) throw new Error("[MetaNum+ Codec] No data");
       var header = u8[0];
       var tier = header & 1;
       var code = header >>> 1;
@@ -2231,7 +2231,7 @@
 
     function fromBase64(str) {
       var s = str.replace(/=+$/, "");
-      if (/[^\w-]/.test(s)) throw new Error("[MetaNum+ Codec] Not Base64 text");
+      if (/[^\w-]/.test(s) || s.length % 4 === 1) throw new Error("[MetaNum+ Codec] Not Base64 text");
       var len = s.length;
       var outLen = Math.floor((len * 3) / 4);
       var u8 = new Uint8Array(outLen);
