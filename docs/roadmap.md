@@ -142,6 +142,7 @@ Open:
   stack overflow of `format()` on `10{{20000}}1e20` (`letterArgument`).
   The second round changed a text of the default format: an argument that is an ω-level itself, just past 10{ω×d+c}10 from d = 4 on, is a name,
   `{10, 1.000Bb4, 1, 6}`. It was `{10, 2.000, 2, 6}`, less than the `{10, 1.000Ab5, 1, 6}` before it.
+- **Open, minor:** `tetr` and `slog` with a base within about 1e-12 of e^(1/e) (or at e^(-e)) stop after 10^7 steps: a finite height past that gives the value reached by then, and `slog` gives NaN. It would take an approximation of the slow passage.
 - **Open, minor:** `sgh.forBase(b).read(x)` for bases from about 1,500 up overflows the stack for a value past ε_0: its text nests b deep. Base 10 (all the formatter uses) is not affected.
 - **Open, minor:** `notation: "psicubed"` with `nesting: 1` goes back by a rounding step where a plain count passes 10^9 (`1L999,999,999`, then `2.019M2`).
 - **Open, minor:** `layers: "ordinal"` writes 10{ω+10^9}9 as `10{ω×2}1,000,000,000`, which reads above 10{ω+10^9}10. Only from levels of 10^9 on.

@@ -2257,32 +2257,35 @@
       other = other.sub(MetaNum.ONE);
       if (other.eq(MetaNum.ZERO)) return payload;
     }
-    // Bases in (1, e^(1/e)]: step directly; fractional step interpolates p^(1-f) * (x^p)^f.
-    if (x.gt(MetaNum.ONE) && x.lte(1.444667861009766) && payload.gt(MetaNum.ZERO) && !payload.isInfinite() &&
+    // Without end, a base in (1, e^(1/e)] goes from anywhere up to e to the lower z with z = x^z
+    if (x.gt(MetaNum.ONE) && x.lte(1.444667861009766) && payload.gt(MetaNum.ZERO) && payload.lte(Math.E) && other.gt(MetaNum.MAX_SAFE_INTEGER)) {
+      for (var endLog = Math.log(x.toNumber()), endLow = 1, endHigh = Math.E, endStep = 0; endStep < 80; endStep++) {
+        var endMiddle = (endLow + endHigh) / 2;
+        if (Math.log(endMiddle) / endMiddle < endLog) endLow = endMiddle; else endHigh = endMiddle;
+      }
+      return new MetaNum(endHigh);
+    }
+    // Bases in (1, e^(1/e)], and just above it, where a height for the payload would be thousands of steps: step directly; fractional step interpolates p^(1-f) * (x^p)^f.
+    if (x.gt(MetaNum.ONE) && (x.lte(1.444667861009766) || x.lt(1.5) && payload.neq(MetaNum.ONE) && other.lte(MetaNum.MAX_SAFE_INTEGER)) && payload.gt(MetaNum.ZERO) && !payload.isInfinite() &&
         (other.sign === 1 || other.sign === 2) && (payload.neq(MetaNum.ONE) || other.gt(MetaNum.MAX_SAFE_INTEGER))) {
       var base = x.toNumber(), left = other.floor(), part = other.gt(MetaNum.MAX_SAFE_INTEGER) ? 0 : other.sub(left).toNumber();
       var top = part > 0 ? payload.pow(1 - part).mul(x.pow(payload).pow(part)) : payload;
       var plain = top.toNumber(), steps = left.toNumber();
       // at e^(1/e) itself a value takes thousands of steps to pass e, or to settle
-      for (var done = 0; done < steps && done < 1e5 && plain < 1e300; done++) {
+      for (var done = 0; done < steps && done < 1e7 && plain < 1e300; done++) {
         var next = Math.pow(base, plain);
         if (next === plain) return new MetaNum(plain);
         if (next === Infinity) break;                  // past the double range: go on below
         plain = next;
       }
       if (done > 0) top = new MetaNum(plain);
-      if (done === steps || done === 1e5) return top;
+      if (done === steps || done === 1e7) return top;
       left = left.sub(done);
       while (left.gt(MetaNum.ZERO) && top.lt(MetaNum.E_MAX_SAFE_INTEGER)) {
         top = x.pow(top);
         left = left.sub(MetaNum.ONE);
       }
       return left.eq(MetaNum.ZERO) ? top : MetaNum.TEN.tetr(top.slog(10).add(left));
-    }
-    // Just above e^(1/e) a payload can be thousands of steps up: a few steps need no height for it
-    if (x.gt(MetaNum.ONE) && x.lt(1.5) && payload.neq(MetaNum.ONE) && other.isint() && other.gt(MetaNum.ZERO) && other.lte(100)) {
-      for (var few = other.toNumber(); few > 0; few--) payload = x.pow(payload);
-      return payload;
     }
     if (payload.neq(MetaNum.ONE)) other = other.add(payload.slog(x));
     // Below height 0 the rule goes on as x^^h = log_x(x^^(h+1)): h + 1 down to -1, then its logarithm down to -2.
@@ -9204,6 +9207,25 @@
     if (x.layer !== 0 || x.array.length !== 1 || x.array[0].length !== 1 || x.sign !== 1) return x.eq(MetaNum.ZERO);
     return x.array[0][0] === 0;
   }
+  // 10{k} applied `times` times to an n from 10^10 on: past the first time it is a count. A higher arrow and 10{ω}10 take it in.
+  Q._repeatArrow = function (n, k, times) {
+    var rows = n.array, top = rows[rows.length - 1];
+    if (!(times > 0) || n.layer > 0 || rows.length > 1 && top.length > 2) return n.clone();
+    for (; times > 0; times--) {
+      n = MetaNum.TEN.arrow(k)(n).clone();
+      rows = n.array; top = rows[rows.length - 1];
+      if (n.layer > 0 || rows.length > 1 && top.length > 2) return n;
+      // the count of 10{k} is top[k] in the first row, and top[0] in a row [count, k]
+      var level = rows.length > 1 ? top[1] : top.length - 1;
+      if (level > k) return n;
+      if (level === k) {
+        top[rows.length > 1 ? 0 : k] += times - 1;
+        return n.normalize();
+      }
+    }
+    return n;
+  };
+
   // H_α(n) — ITERATIVE (the original tail recursion grew hundreds of frames
   // deep for inputs like hardy(1e10+20) where n1≈40 makes every ω^j segment
   // take the exact branch: Maximum call stack size exceeded).
@@ -9264,28 +9286,15 @@
       // from there F_j is 10{j-1} at this precision, so the rest is a count.
       if (c[j].gt(HARDY_EXACT_BOUND) && isNumeric(c[j]) && c[j].sign === 1) {
         // (F_2(n) is n·2^n, which is no 10^n before n is a good deal larger)
-        if (isNumeric(n) && (n.lt(1e10) || j === 2 && n.layer === 0 && n.array.length === 1 && n.log10().lt(1e14))) {
+        // (and F_3(n) is F_2 n times, a little more than 10^^n)
+        if (n.layer === 0 && n.array.length === 1 && (n.array[0].length === 1 || j === 2 && n.array[0].length === 2 && n.log10().lt(1e14))) {
           c[j] = c[j].sub(MetaNum.ONE);
           c[j - 1] = n.clone();
           continue;
         }
-        if (n.layer > 0 || n.array.length > 1) {          // from 10{ω}10 on a finite F_j, however often, is taken in
-          c[j] = MetaNum.ZERO.clone();
-          continue;
-        }
-        if (j - 1 < MetaNum.maxCols) {
-          var left = Math.floor(c[j].toNumber());
-          n = MetaNum.TEN.arrow(j - 1)(n);
-          if (n.array.length > 1 || n.array[0].slice(j).some(Boolean)) { // and so by a higher arrow
-            c[j] = MetaNum.ZERO.clone();
-            continue;
-          }
-          while (n.array[0].length < j) n.array[0].push(0);
-          n.array[0][j - 1] += left - 1;
-          n = n.normalize();
-          c[j] = MetaNum.ZERO.clone();
-          continue;
-        }
+        n = Q._repeatArrow(n, j - 1, Math.floor(c[j].toNumber()));
+        c[j] = MetaNum.ZERO.clone();
+        continue;
       }
       if (c[j].gt(HARDY_EXACT_BOUND)) {                    // engine collapse
         // H_{β + ω^j·c}(n) ≈ H_β(2{c}j) — evaluate with the OLD c[j]

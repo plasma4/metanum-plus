@@ -429,7 +429,21 @@
     }
     function inArray(text) { return text.replace(/(\d),(?=\d)/g, "$1"); } // a comma ends the entry there
     // The same as one name, 1.000Ab10 for 10{{1}}10 and 1.000Bb4 for 10{{{1}}}4. An array past the names, {10, 5, 26, 2} for 10{{26}}5
-    function nameText(rows) {
+    // (each is asked for more than once on the way down a long value)
+    var memo = new Map();
+    function remember(kind, rows, write) {
+      var key = [kind, letterDecimals, nameDecimals, beafStyle, oneLevel, insideArray, exponentLetter, JSON.stringify(rows)].join();
+      if (!memo.has(key)) {
+        if (memo.size > 200) memo.clear();
+        var text = write(rows);
+        memo.set(key, text);
+        return text;
+      }
+      return memo.get(key);
+    }
+    function nameText(rows) { return remember("name", rows, writeName); }
+    function innerText(rows) { return remember("inner", rows, writeInner); }
+    function writeName(rows) {
       var core = new MetaNum.Core(0);
       core.sign = 1; core.layer = 0; core.array = rows;
       core.normalize();
@@ -446,7 +460,7 @@
       return tailText(String.fromCharCode(64 + at.level[1], 97 + at.level[0]), nearWhole(at.x), "");
     }
     // One level, and F instead of ee
-    function innerText(rows) {
+    function writeInner(rows) {
       var core = new MetaNum.Core(0);
       core.sign = 1; core.layer = 0; core.array = rows;
       core.normalize();
@@ -466,7 +480,7 @@
       var decimals = region === "scientific" ? sciDecimals : region === "letters" ? letterDecimals : region === "names" ? nameDecimals : epsilonDecimals;
       if (letter === "ω" && x < 2) decimals = Math.max(x < 1.1 ? 4 : 2, decimals + 1); // below ω^2, as in the engine
       if (/^[G-N]$/.test(letter) && x > 2 && x < 3) decimals = Math.max(1, decimals); // 1.1H2 comes after 1G7,000 and is more than 1H2
-      if (letter === "Ab" && x < 3) decimals = Math.max(2, decimals);
+      if (letter === "Ab" && x < 3) decimals = Math.max(x < 2.1 ? 3 : 2, decimals); // Aa1e15 is Ab2.0102
       var places = function (n) { return rule ? rule(String(Math.floor(n)).length, decimals, region) : decimals; };
       if (withMantissa && !withMantissa(letter)) {
         // x carries an error of about 3e-11, more for a large count or a name: that much is not a reason to round
@@ -1224,11 +1238,9 @@
     // "2^3*4", "(2^3)*4", "10{2}5*3", "1.5 × 10^6", "1.5x10^6" as the two sides of the product, which comes after the powers.
     // A capital X is a letter, 1.000X10. Null where there is none: not for the sign inside brackets or an ordinal, nor for ExpantaNum's "(10^^)^3*5".
     function splitProduct(s) {
-      if (/^\s*[+-]?0x[\da-f]+\s*$/i.test(s)) return null; // hexadecimal
       if (/[ωΩψφε]|^\s*[+-]?\s*\(\s*10\s*(?:\^+|\{\s*\d+\s*\})\s*\)\s*\^\s*\d+\s*[*·×]/.test(s)) return null;
       for (var depth = 0, i = 0; i < s.length; i++) {
         if (/[({\[]/.test(s[i])) depth++; else if (/[)}\]]/.test(s[i])) depth--;
-        else if (s[i] === "x" && /(?:^|[^\d.])0$/.test(s.slice(0, i)) && /^[\da-fA-F]/.test(s.slice(i + 1))) continue; // 0x10
         else if (depth === 0 && /[×x*·]/.test(s[i]) && /[\d)}!%⁰¹²³⁴⁵⁶⁷⁸⁹]\s*$/.test(s.slice(0, i)) && /^\s*[+-]?\s*[\d(]/.test(s.slice(i + 1))) return [s.slice(0, i), s.slice(i + 1)];
       }
       return null;
@@ -1358,6 +1370,8 @@
         if (times !== "·" && times !== "×") text = times.trim() === "x" ? text.replace(/g_|psi|ψ/.test(text) ? /([\dωwΩW)}]) ?x ?(?=[\dωwΩWψφ(])/g : /([\dωw)}]) ?x ?(?=[\dωw(])/g, "$1·") : text.split(times).join("·"); // (not the x of 1.5Sx)
         text = text.replace(/ ?× ?/g, "·");
       }
+      // 0x10 is 16, and 0x10x2 is 32 (but 2e0x3 is 6)
+      if (auto && /0x/i.test(text)) text = text.replace(/(^|[^\w.])0[xX]([\da-fA-F]+)(?![\w.])|(^|[^\w.])0[xX]([\da-fA-F]+)(?=x\d)/g, function (all, before, digits, front, more) { return (before || front || "") + parseInt(digits || more, 16); });
       // 1.234,5: a comma that groups nothing is not skipped over
       if (auto && /^[-+]?\d[\d.,]*$/.test(text) && /,/.test(text) && !/^[-+]?\d{1,3}(?:,\d{3})*(?:\.\d+)?$/.test(text) && !/^[-+]?\d+(?:\.\d+)?$/.test(text.replace(/,(?=\d{3}(?!\d))/g, ""))) return MetaNum.NaN;
       var product = auto && /[×x*·]/.test(text) && readSuffixed(text) === null ? splitProduct(text) : null;

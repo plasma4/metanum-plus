@@ -245,6 +245,26 @@ for (const options of [SGH, PSI, ONE, { ...ONE, ascii: true }, { ...ONE, ordinal
   check('sgh.read with a trace has a psi', MetaNum.sgh.read('F10', undefined, { trace }).psi === MetaNum.sgh.read('F10').psi && trace.length > 0);
 }
 
+// Fourth round
+{
+  const P = MetaNum.parseNotation, H = MetaNum.parseHierarchy, rises = (name, values) => check(name + ' rises', values.every((v, i) => !v.isNaN() && (i === 0 || v.gte(values[i - 1]))), values.map((v) => v.format()).join(' '));
+  check('a high power is no list of its zeros', H('H_{ω^1000000000·4}(10)').gt(H('H_{ω^1000000000}(10)'))); // ran out of memory
+  for (const e of [3, 9, 15, 21, 40]) rises('H_{ω^' + e + '·n}(10)', [1, 3, 4, 50, 53, 54, 1000].map((n) => H('H_{ω^' + e + '·' + n + '}(10)')));
+  check('54 times is once more than 53', H('H_{ω^21·54}(10)').eq(MetaNum.TEN.arrow(20)(H('H_{ω^21·53}(10)'))));
+  for (const e of ['ω', 'ω+1', 'ω+2', 'ω·2', 'ω·2+3', 'ω^2', 'ω^2+1', 'ω^2·3+ω', 'ω^ω', 'ω^(ω+1)']) rises('f_{' + e + '}(x)', [2, 2.1, 2.9, 3, 3.01, 3.5, 4, 9, 9.5, 10].map((x) => H('f_{' + e + '}(' + x + ')')));
+  rises('H_{ω^(ω+1)+ω^2}(n)', [13, 14, 15, 16].map((n) => H('H_{ω^(ω+1)+ω^2}(' + n + ')')));
+  check('H_{ω^(ω+1)+ω^2}(15)', H('H_{ω^(ω+1)+ω^2}(15)').eq(H('H_{ω^(ω+1)}(1e15)')));
+  check('f_{ω^ω}(2) is f_{ω^2}(2)', H('f_{ω^ω}(2)').eq(H('f_{ω^2}(2)')) && H('f_{ω^ω}(2)').eq(P('10{ω^2}2')));
+  check('ω^0 and ω^1', ['H_{ω}(10)', 'H_{ω¹}(10)', 'H_{ω¹+1}(10)', 'H_{ω⁰}(10)'].map((t) => H(t).toNumber()).join() === '20,20,22,11');
+  check('ε₀ with its argument', [10, 11, 19, 20].every((n) => MetaNum.formatHierarchy(H('f_{ε₀}(' + n + ')')) === 'f_{ε₀}(' + n + ')'));
+  for (const e of ['ω^(ω+5)', 'ω^ω', 'ω^(ω+1)', 'ω^(ω·2)']) check('f_{' + e + '}^9 after one is ten', P('f_{' + e + '}^9(f_{' + e + '}(10))').eq(P('f_{' + e + '}^10(10)')) && P('f_{' + e + '}^10(10)').gte(P('f_{' + e + '}^9(10)')));
+  for (const k of [2, 3, 5, 9]) {
+    rises('f_{' + k + '}^51(x)', ['9999999999', '1e10', '1e11', '1e15', '1e20', '1e1000'].map((x) => P('f_{' + k + '}^51(' + x + ')')));
+    check('f_{' + k + '}^51(1e10)', P('f_{' + k + '}^51(1e10)').eq(P('f_{' + k + '}(f_{' + k + '}^50(1e10))')));
+  }
+  check('f_{2}^51(1e20)', Math.abs(P('f_{2}^51(1e20)').iteratedlog(10, 51).div(1e20).toNumber() - Math.log10(2)) < 1e-6);
+}
+
 check('f_{1}(Infinity)', MetaNum.parseNotation('f_{1}(Infinity)').eq(Infinity) && MetaNum.parseNotation('(0)[Infinity]').eq(Infinity)); // threw
 check('f_{2}(1e1000000000000) is 2^x·x', Math.abs(MetaNum.parseNotation('f_{2}(1e1000000000000)').log10().div('1e1000000000000').toNumber() - Math.log10(2)) < 1e-3);
 

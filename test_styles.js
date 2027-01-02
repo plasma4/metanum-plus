@@ -528,5 +528,21 @@ for (const options of [ordinal, beaf, braces, { notation: "arrow", layers: "ordi
   is("10{{n}} below 0", [P("10{{1e15}}-1").isNaN(), P("10{{1e20}}-1").isNaN()].join(), "true,true");
 }
 
+// 17. The same review, fourth round
+{
+  const P = M.parseNotation;
+  is("hexadecimal numbers", ["2e0x3", "0xF0x2", "0xFF*2", "2*0xFF", "0x10^2", "0x10", "10x10"].map((t) => P(t).toNumber()).join(), "6,480,510,510,256,16,100");
+  for (const options of [{ precision: 1 }, { precision: 1, nesting: 1 }, { precision: 2, nesting: 1 }]) {
+    const f = M.createFormatter(options), read = (t) => f.parse(f.format(M(t)));
+    for (const front of ["", "10{ω×4+1}10{{3}}"]) is(JSON.stringify(options) + " " + front + "Aa1e16 after Aa1e15", read(front + "Aa1e16").gte(read(front + "Aa1e15")), true);
+  }
+  // each level once, and not twice as often with every one more (this took 1.6 seconds, and the next one 3)
+  let deep = "1e20";
+  for (let i = 4; i <= 26; i++) deep = "10{ω×" + i + "+1}" + deep;
+  const began = Date.now();
+  M(deep).format();
+  is("22 levels in time", Date.now() - began < 1000, true);
+}
+
 console.log("STYLES | checks=" + checks + " failed=" + failed);
 process.exit(failed ? 1 : 0);

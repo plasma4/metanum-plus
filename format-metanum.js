@@ -1089,7 +1089,7 @@ function omegaText(num, precision, small) {
     // 1.05Ab2 and 1.1ω1 are just past 10{ω}10, and 1Ab2 or 1ω1 would be 10{ω}10 itself: two digits there at least
     let few = beta === (name === "ω" ? 1 : 2), significant = FORMAT_OPTIONS.significantDigits | 0
     if (few && name === "ω" && alpha < 1.2 && !significant) digits = Math.max(digits, 3) // 1.1ω1 is 10{ω}10, less than Ab1e9
-    if (few && name === "Ab" && alpha > 1.00005 && !significant) while (digits < 4 && alpha - 1 < 0.5 * Math.pow(10, -digits)) digits++ // and 1.0Ab2 is less than Aa1e15
+    if (few && name === "Ab" && alpha > 1.00005 && !significant) while (digits < 4 && alpha - 1 < 5 * Math.pow(10, -digits)) digits++ // and 1.02Ab2 and 1.0Ab2 is less than Aa1e15
     let text = few && (digits < 1 || significant === 1) ? roundDecimals(alpha, 1, roundingMode(), significant && 2, roundingNoise) : regularFormat(alpha, digits)
     if (Number(text) < 10) return text + name + beta
     if (name === "ω" && beta === 9) return regularFormat(1, FORMAT_OPTIONS.epsilonDecimalPlaces | 0) + "ε2"

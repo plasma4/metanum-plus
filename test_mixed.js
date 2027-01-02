@@ -7379,6 +7379,11 @@ console.log("\n=== G10.109: heights below 0, negative counts, slog out of reach 
     for (var i = 0; i < 1e6; i++) y = Math.pow(b, y);
     checkBool("G10.109 e^(-e) a million times", Math.abs(MetaNum(b).tetr(1e6).toNumber() - y) < 1e-9 && Math.abs(MetaNum(b).tetr(Infinity).toNumber() - 1 / Math.E) < 1e-9, true); // were 0.3699 and 0.3707
   })();
+  checkBool("G10.109 the height of a payload just above e^(1/e)", MetaNum(1.44466786101).tetr(101, 10).eq(MetaNum(1.44466786101).pow(MetaNum(1.44466786101).tetr(100, 10))), true); // was 506 levels
+  (function () {
+    var b = MetaNum(Math.exp(1 / Math.E));
+    checkBool("G10.109 e^(1/e)", b.tetr(1e6, Math.E + 1e-5).gt("F1000") && b.tetr(Infinity).gte(b.tetr(1e6)) && MetaNum(Math.SQRT2).tetr(Infinity).sub(2).abs().lt(1e-9), true);
+  })();
   checkBool("G10.109 the logarithm of 0 to a base below 1", MetaNum(0).logBase(0.5).eq(Infinity) && MetaNum(0.5).tetr(-1, 0).eq(Infinity), true); // was -Infinity
   near("0.5^0.5^0.5^0", MetaNum(0.5).tetr(3, 0), Math.SQRT1_2);                      // was NaN
 })();
