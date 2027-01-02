@@ -138,7 +138,7 @@ Open:
 - **Open, small:** without decimals (`precision: 0`) `names` and `symbols` go back by up to 0.1 of a score in three places (`AaAaAa1e9`, then `1Ab4`); `notation: "beaf"` by 0.005 where the text
   would need an array in an array.
 - **Review of 2027-01-02** (`3c186cd..7347637`, by Gemini Neon and GPT Astra; fixed with tests in `test_styles.js` 13, `test_hardy.js`, `test_words.js`, G10.109, G10.110).
-  In shared files and **not upstream yet**: `tetr` of bases below 1 on a payload of 0 or less, height -1 on a payload of 0 or less, `gamma` of -1e-310, `slog` near e^(1/e) (all since #133 and #134), and the
+  In shared files, upstream as dlsdl/metanum #138 (`tetr`, `slog`), #139 (`gamma`) and #140 (`format()`), open since 2027-01-02: `tetr` of bases below 1 on a payload of 0 or less, height -1 on a payload of 0 or less, `gamma` of -1e-310, `slog` near e^(1/e) (all since #133 and #134), and the
   stack overflow of `format()` on `10{{20000}}1e20` (`letterArgument`).
   The second round changed a text of the default format: an argument that is an ω-level itself, just past 10{ω×d+c}10 from d = 4 on, is a name,
   `{10, 1.000Bb4, 1, 6}`. It was `{10, 2.000, 2, 6}`, less than the `{10, 1.000Ab5, 1, 6}` before it.
