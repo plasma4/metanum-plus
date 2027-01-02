@@ -169,12 +169,17 @@
     if (!all) return '(' + out.join(',') + (options.more === '' ? '' : ',' + (options.more || '…')) + ')[10]';
     return '(' + out.join(',') + ')[' + (zeros ? '10' : constantText(10 + c, options.fraction ? options.places : 0)) + ']';
   }
-  // The y of a sequence, with 10 for ω: (0,1,2) is 10^10. Null for what is none.
+  // A height in a tower, as height() writes it: 5.917, 1.000e9, 1.000E9, and e9.000 without a mantissa. NaN for what is none
+  function readHeight(t) {
+    const m = /^(\d+(?:\.\d+)?)?(?:[eE]\+?(\d+(?:\.\d+)?))?$/.exec(t.replace(/,/g, ''));
+    return m && t ? Number(m[1] === undefined ? 1 : m[1]) * Math.pow(10, Number(m[2] || 0)) : NaN;
+  }
+  // The level of a sequence as { y, terms } (see compose), with 10 for ω: (0,1,2) is 10^10. Null for what is none.
   function sequence(s) {
-    let m = /^0(?:,1)?(?:,2)?,…,(\d+(?:\.\d+)?(?:e\d+)?)$/.exec(s);
-    if (m) return Number(m[1]) <= 1e16 ? towerOf(Number(m[1]) + 1) : null;
+    let m = /^0(?:,1)?(?:,2)?,…,([\d.eE]+)$/.exec(s);
+    if (m) { const h = readHeight(m[1]); return h <= 1e16 ? { y: towerOf(h + 1), terms: null } : null; }
     const list = s.replace(/(,|^)…$/, '');
-    if (list === '') return new M(0);
+    if (list === '') return { y: new M(0), terms: [] };
     if (!/^\d{1,4}(?:,\d{1,4})*$/.test(list)) return null;
     const row = list.split(',').map(Number);
     if (row[0] !== 0 || row.length > 5000 || row.some((e, i) => i > 0 && e > row[i - 1] + 1)) return null;
@@ -189,9 +194,14 @@
         terms.push(e);
         i = end;
       }
+      if (depth === 0) tops = terms;
       return terms.reduceRight((sum, e) => sum.add(new M(10).pow(e)), new M(0));
     };
-    return value(0, row.length, 0);
+    let tops = [];
+    const y = value(0, row.length, 0), joined = [];
+    if (y === null) return null;
+    for (const e of tops) if (joined.length && joined[joined.length - 1].e.eq(e)) joined[joined.length - 1].c++; else joined.push({ e, c: 1 });
+    return { y, terms: joined };
   }
 
   // x >= 10 as text. options: { hierarchy: 'hh' | 'fgh' | 'prss', form: 'ordinal' | 'functions' | 'one', fraction, places,
@@ -241,22 +251,66 @@
 
   // The number in text of write(); null for other text. `number` reads the innermost argument.
   function read(s, number) {
-    const y = index(s, number);
-    return y === null || y.isNaN() ? null : M.hardy(y);
+    const at = index(s, number);
+    return at === null ? null : valueAt(at);
   }
-  function index(s, number) { // the y of H_{ord(y)}(10)
-    const row = /^((?:\([\d.,e…]*\))+)\[(.*)\]$/.exec(s);
+  // What index() finds: { y }, which is H_{ord(y)}(10), or { v }, a number that is not written as one
+  function valueAt(at) {
+    const v = at.v || (at.y.isNaN() ? null : M.hardy(at.y));
+    return v === null || v.isNaN() ? null : v;
+  }
+  // H_α of what `at` is, with α = { y, terms: [{ e, c }] } as Σ ω^e·c. H_α(H_β(10)) is H_{α+β}(10) where the digits of α and β
+  // stand behind each other, as in all that write() writes. f_1(f_2(12)) is not f_2 of something: there f_1 is applied to the number.
+  function compose(level, at) {
+    const terms = level.terms, yOf = (x) => x.y || readHardy(x.v).y;
+    if (!terms) return { y: level.y.add(yOf(at)) };
+    // the terms from the last one on, until the rest of them and what is there stand behind each other
+    for (let i = terms.length - 1; i >= 0; i--) {
+      const { e, c } = terms[i], y = at.y || (e.gte(10) ? yOf(at) : null), front = terms.slice(0, i + 1);
+      const sum = () => front.reduceRight((s, t) => s.add(new M(10).pow(t.e).mul(t.c)), yOf(at));
+      if (y && front.every((t, k) => t.c < 10 && (k === 0 || t.e.lt(front[k - 1].e))) && y.lt(new M(10).pow(e).mul(10 - c))) return { y: sum() };
+      const v = valueAt(at), applied = v === null ? null : applyTerm(e, c, v);
+      if (applied === null) return { y: sum() };
+      if (applied.isNaN()) return null;
+      at = { v: applied };
+    }
+    return at;
+  }
+  // H_{ω^e·c}(v), or null for an e without a rule here
+  function applyTerm(e, c, v) {
+    if (e.eq(0)) return v.add(c);
+    if (e.lt(10) && Number.isInteger(e.toNumber())) {
+      const coeffs = Array(e.toNumber() + 1).fill(0);
+      coeffs[e.toNumber()] = c;
+      return M.fromCore(M.Core._hardyH(coeffs, v.toCore()));
+    }
+    // from ω on f_α(v) is 10{α}v or 10{α-1}v, for a v this large the same
+    if (!(c <= 1000) || v.lt(1e10) || !e.lt(1e15) || !Number.isInteger(e.toNumber())) return null;
+    const level = String(e.toNumber()).split('').reverse().map(Number);
+    if (level[0] > 0) level[0]--;
+    for (let i = 0; i < c; i++) v = M.fromCore(M.Core._hyperopFromOrdinal(M.Core.TEN, v.toCore(), level));
+    return v;
+  }
+  function index(s, number) {
+    const row = /^((?:\([\d.,eE…]*\))+)\[(.*)\]$/.exec(s);
     if (row) { // (0,1,2)[10], and as a matrix of one row (0)(1)(2)[10]
-      const y = sequence(row[1].replace(/\)\(/g, ',').slice(1, -1)), inner = number(row[2]);
-      if (y === null || !inner.gte(10)) return null;
-      return y.add(readHardy(inner).y);
+      const list = row[1].replace(/\)\(/g, ',').slice(1, -1), level = sequence(list);
+      let inner = number(row[2]);
+      if (level === null || !inner.gte(10)) return null;
+      // More terms behind it, so at least one ω: (0,1,…)[10] comes after (0,1)[19.9], and is (0,1)[20] or more
+      if (/(?:^|,)…$/.test(list) && inner.eq(10)) {
+        // one 0 at the cut may begin any term, and more of them are ones (hierarchyForm: "ordinal")
+        const end = level.terms && level.terms[level.terms.length - 1], ones = end && end.e.eq(0) ? level.terms.pop().c : 0;
+        inner = new M(ones > 1 ? 10 + ones : 20);
+      }
+      return compose(level, { y: readHardy(inner).y, v: inner });
     }
     const m = /^([Hf])_\{/.exec(s);
     if (!m) {
-      if (s === '…') return new M(0);
+      if (s === '…') return { y: new M(0) };
       const inner = number(s);
       if (inner.isNaN() || inner.lt(10)) return null;
-      return readHardy(inner).y;
+      return { y: readHardy(inner).y, v: inner };
     }
     let depth = 1, i = 3;
     for (; i < s.length && depth > 0; i++) depth += s[i] === '{' ? 1 : s[i] === '}' ? -1 : 0;
@@ -266,30 +320,36 @@
     if (rest[2] === '(' && rest[3].slice(-1) !== ')') return null;
     const below = index(rest[2] === '∘' ? rest[3] : rest[3].slice(0, -1), number);
     if (below === null) return null;
-    return (m[1] === 'H' ? level : new M(10).pow(level).mul(Number(rest[1] || 1))).add(below);
+    if (m[1] === 'H') return compose(level, below);
+    const times = Number(rest[1] || 1); // f_α^c is H_{ω^α·c}
+    return compose({ y: new M(10).pow(level.y).mul(times), terms: times > 0 ? [{ e: level.y, c: times }] : [] }, below);
   }
-  // "ω^(ω·2+1)·3+ω^ω^2+5.5+…" with ω as 10; null for other text
+  // "ω^(ω·2+1)·3+ω^ω^2+5.5+…" as { y, terms }, with y the sum for ω = 10; null for other text
   function ordinal(s) {
-    const number = (t) => { const h = Number(t); return h >= 0 && h <= 1e16 ? towerOf(h) : null; };
-    let sum = new M(0), depth = 0, from = 0;
+    let sum = new M(0), depth = 0, from = 0, terms = [];
     for (let i = 0; i <= s.length; i++) {
       if (s[i] === '(') depth++; else if (s[i] === ')') depth--;
       if (i < s.length && (s[i] !== '+' || depth > 0)) continue;
       const part = s.slice(from, i); from = i + 1;
       if (part === '…') continue;
       let m, value;
-      if (/^\d+(?:\.\d+)?$/.test(part)) value = new M(Number(part));
-      else if ((m = /^ω↑↑([\d.,e+]+)$/.exec(part))) { value = number(m[1].replace(/,/g, '')); if (value === null) return null; }
-      else {
+      if (/^\d+(?:\.\d+)?$/.test(part)) { value = new M(Number(part)); if (terms && Number(part) > 0) terms.push({ e: new M(0), c: Number(part) }); }
+      else if ((m = /^ω↑↑([\d.,eE+]+)$/.exec(part))) {
+        const h = readHeight(m[1]);
+        if (!(h >= 0 && h <= 1e16)) return null;
+        value = towerOf(h);
+        terms = null;
+      } else {
         m = /^ω(?:\^(\(.*\)|[^·()]*(?:\(.*\))?))?(?:·(\d+))?$/.exec(part);
         if (!m || m[1] === '') return null;
-        const e = m[1] === undefined ? new M(1) : ordinal(m[1][0] === '(' ? m[1].slice(1, -1) : m[1]);
+        const e = m[1] === undefined ? { y: new M(1) } : ordinal(m[1][0] === '(' ? m[1].slice(1, -1) : m[1]);
         if (e === null) return null;
-        value = new M(10).pow(e).mul(Number(m[2] || 1));
+        value = new M(10).pow(e.y).mul(Number(m[2] || 1));
+        if (terms && m[2] !== '0') terms.push({ e: e.y, c: Number(m[2] || 1) });
       }
       sum = sum.add(value);
     }
-    return depth === 0 ? sum : null;
+    return depth === 0 ? { y: sum, terms } : null;
   }
 
   // The ordinal β with H_β(10) ≈ x, read through MetaNum.hardy. null below 10 = H_0(10).

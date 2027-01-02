@@ -154,7 +154,7 @@
     }
     if (/\d\.\d/.test(t)) return readOne(t);
     if (/^ψ\(\(Ω\^\)/.test(t)) { const v = readOne(t); if (v !== null) return v; }
-    t = t.replace(/\+…/g, '').replace(/…/g, '0');
+    t = t.replace(/\+…/g, '').replace(/φ\(…\)/g, '0').replace(/…/g, '0'); // (φ has two arguments or more, so φ(0) is nothing)
     try { return forBase(10).g(t).value; } catch (e) { return null; }
   }
   // One ψ with a fraction: ψ(ψ(2.5)) is 10^10^2.5, and ψ(Ω^k) is 10{1+k}10 with Ω read as 10

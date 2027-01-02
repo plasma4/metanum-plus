@@ -99,6 +99,7 @@
     ["max", "min", "clampMax", "clampMin"].forEach(function (name) {
       var native = P[name];
       define(P, name, { writable: true, value: function (other) { other = d(other); return other.isNaN() ? this : native.call(this, other); } });
+      D[name] = function (a, b) { return d(a)[name](b); };
     });
 
     define(P, "layer", {

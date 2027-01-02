@@ -153,5 +153,6 @@ check("Number.MAX_VALUE comes back", new Decimal("1.7976931348623157e+308").toNu
 check("-Number.MAX_VALUE comes back", new Decimal(-Number.MAX_VALUE).toNumber(), -Number.MAX_VALUE);
 check("above it", new Decimal("1.8e308").toNumber(), Infinity);
 check("NaN in max and min", [new Decimal(1).max(NaN), new Decimal(1).min(NaN), new Decimal(1).clampMin(NaN), new Decimal(NaN).max(1)].join(" "), "1 1 1 NaN");
+check("NaN in the static max and min", [Decimal.max(5, NaN), Decimal.min(5, NaN), Decimal.clampMax(5, NaN), Decimal.max(NaN, 5), Decimal.max(3, 7), Decimal.min(3, 7)].join(" "), "5 5 5 NaN 7 3");
 console.log(passed + " passed, " + failed + " failed");
 process.exitCode = failed ? 1 : 0;

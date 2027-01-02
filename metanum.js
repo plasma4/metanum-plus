@@ -2037,8 +2037,8 @@
     if (this.sign === -1 || this.sign === -2) {
       if (this.isInfinite() || this.isint()) return MetaNum.NaN.clone();
       // gamma(x) = pi / (sin(pi x) gamma(1 - x)), with the sine of the distance to the nearest whole number
+      if (this.gt(-1e-15)) return this.rec();                         // 1/x - 0.577..., past the doubles from -5e-309 on
       var at = this.toNumber(), nearest = Math.round(at), gap = at - nearest;
-      if (gap === 0) return this.rec();                               // (-1e-400)
       var sine = Math.sin(Math.PI * gap) * (nearest % 2 ? -1 : 1);
       return new MetaNum(Math.PI / sine).div(new MetaNum(1 - at).gamma());
     }
@@ -2219,7 +2219,7 @@
     if (x.isNaN() || other.isNaN() || payload.isNaN()) return MetaNum.NaN.clone();
     if (other.eq(MetaNum.ZERO)) return payload.clone();
     if (other.eq(-1) && x.gt(MetaNum.ZERO) && x.neq(MetaNum.ONE)) {
-      return payload.gt(MetaNum.ZERO) ? payload.logBase(x) : MetaNum.ZERO.clone();
+      return payload.logBase(x); // (one logarithm: NaN below 0, and not finite at 0)
     }
     if (x.eq(MetaNum.ONE)) return other.eq(-1) ? MetaNum.ZERO.clone() : other.lt(MetaNum.ZERO) ? MetaNum.NaN.clone() : MetaNum.ONE.clone();
     // Bases in (0, 1): for [e^(-e), 1) infinite or huge heights converge; below e^(-e) they oscillate (NaN).
@@ -2235,8 +2235,8 @@
       }
       return new MetaNum(subCur);
     }
-    // Bases in (0, 1) with positive payload and finite integer height: step directly (slog does not handle base < 1).
-    if (x.gt(MetaNum.ZERO) && x.lt(MetaNum.ONE) && payload.gt(MetaNum.ZERO) && payload.neq(MetaNum.ONE) &&
+    // Bases in (0, 1) with any payload and finite integer height: step directly (slog does not handle base < 1).
+    if (x.gt(MetaNum.ZERO) && x.lt(MetaNum.ONE) && payload.neq(MetaNum.ONE) &&
         other.isint() && other.gte(MetaNum.ZERO) && other.lte(1000)) {
       var spSteps = other.toNumber(), spCur = payload.clone();
       for (var spI = 0; spI < spSteps; spI++) spCur = x.pow(spCur);
@@ -2524,13 +2524,20 @@
     if (x.lt(MetaNum.ONE)) return base.gt(MetaNum.ONE) ? x.sub(MetaNum.ONE) : MetaNum.NaN.clone();
     // Powers of a base up to e^(1/e) stop at its fixed point, so no height reaches x from there on (10.slog(1.4) was 103.4)
     if (base.gt(MetaNum.ONE) && base.lte(1.444667861009766)) {
-      var lnBase = Math.log(base.toNumber()), limit = base.toNumber();
-      for (var go = 0; go < 1e4; go++) {
-        var step = Math.exp(lnBase * limit);
-        if (step - limit <= 1e-15 * limit) break;
-        limit = step;
+      // the fixed point is the z in (1, e] with ln(z) / z = ln(base), which rises up to e. (Going up to it takes forever at e^(1/e).)
+      var lnBase = Math.log(base.toNumber()), limit = 1, above = Math.E;
+      for (var go = 0; go < 60; go++) {
+        var middle = (limit + above) / 2;
+        if (Math.log(middle) / middle < lnBase) limit = middle; else above = middle;
       }
       if (x.gte(limit)) return MetaNum.NaN.clone();
+      var down = x.toNumber();
+      for (var logs = 0; down > 1; logs++) {
+        var lower = Math.log(down) / lnBase;
+        if (!(lower < down) || logs > 2e5) return MetaNum.NaN.clone(); // as good as at the fixed point
+        down = lower;
+      }
+      return new MetaNum(logs + down - 1);
     }
     var m = x.max(base);
     if (m.gt(hyperLevel(3, MAX_SAFE_INTEGER))) {

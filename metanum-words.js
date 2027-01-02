@@ -104,12 +104,12 @@
   // "one hundred twenty-three million four hundred", "1.5 million", "a million", "2 million 500 thousand" as
   // [[123, 6], [400, 0]]: numbers with the exponents they are to be multiplied by. null for other text.
   function readWords(text) {
-    var words = text.toLowerCase().replace(/(\d)(?=[a-z]{3})/g, "$1 ").split(/[\s-]+/), out = [], now = null, last = Infinity, step = 0;
+    var words = text.toLowerCase().replace(/(\d)(?=[a-z]{3})/g, "$1 ").split(/[\s-]+/), out = [], now = null, power = 0, last = Infinity, step = 0;
     if (text.length > 2000) return null;
     for (var i = 0; i < words.length; i++) {
       var w = words[i], e;
       if (w === "and" && i > 0 && i < words.length - 1) continue;
-      if (/^\d+(?:\.\d+)?(?:e\d+)?$/.test(w)) { if (now !== null) return null; now = Number(w); step = 1; continue; }
+      if (/^\d+(?:\.\d+)?(?:e\d+)?$/.test(w)) { if (now !== null) return null; w = w.split("e"); now = Number(w[0]); power = Number(w[1] || 0); step = 1; continue; } // (1e400 is no double)
       if ((w === "a" || w === "an") && i === 0 && words.length > 1) { now = 1; step = 1; continue; }
       if (ONES.indexOf(w) >= 0) {
         e = ONES.indexOf(w);
@@ -120,9 +120,9 @@
       if (w === "hundred") { if (now === null || step === 100 || now >= 100) return null; now *= 100; step = 100; continue; }
       e = longExponent(w);
       if (e === null || now === null || e >= last) return null;
-      out.push([now, e]); last = e; now = null; step = 0;
+      out.push([now, e + power]); last = e; now = null; power = step = 0;
     }
-    if (now !== null) { if (out.length && now >= Math.pow(10, last)) return null; out.push([now, 0]); }
+    if (now !== null) { if (out.length && (now >= Math.pow(10, last) || Math.log10(now) + power >= last)) return null; out.push([now, power]); }
     return out.length ? out : null;
   }
 

@@ -155,7 +155,7 @@
       if (w === null) return null;
       s = { a: ra, b: rb + 1, u: cnt + w };
     }
-    return counted && s.u >= 10 && s.u < 1e9 ? s : psiCanon(s);
+    return counted === "raw" || counted && s.u >= 10 && s.u < 1e9 ? s : psiCanon(s);
   }
   var PSI_SUCCESSOR = { E: [0, 1], F: [0, 2], G: [0, 3], H: [0, 4], K: [1, 1], L: [1, 2] };
   // { letter, arg } in the universal canonical form (argument in [2,10), J in
@@ -242,7 +242,7 @@
   }
 
   return {
-    // { a, b, u } with value = (a,b)|u; u can be past 10, as it was counted. Null from 10{ω^2}10 on
+    // { a, b, u } with value = (a,b)|u; u can be past 10, as it was counted (past 10^9 too with "raw"). Null from 10{ω^2}10 on
     state: psiState,
     canonical: psiCanon,
     coordinate: psiCoordinate,

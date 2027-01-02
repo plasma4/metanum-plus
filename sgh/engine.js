@@ -230,6 +230,8 @@
   // Rows are sorted by level and compared from the top, so a value is read top-down like digits.
   const COLS = M.maxCols || 20;
   const num = (x) => (x instanceof M ? x : M(x));
+  // what toJSON() returns, whatever serializeMode is (1 makes it a string)
+  const fields = (v) => ({ sign: v.sign, layer: v.layer, array: v.array.map((r) => r.slice()) });
   const mk = (array) => M.fromObject({ sign: 1, layer: 0, array });
   const isBig = (v) => !v.lt(TWO53);
   // number if it fits a double exactly enough to count with, else the MetaNum
@@ -238,7 +240,7 @@
   // What sits on top of v: { kind: 'plain' } | { kind: 'finite', level, count } | { kind: 'omega', count }
   // | { kind: 'beyond' } (a level above ω, or a layer: past this engine).
   function top(v) {
-    const j = v.toJSON();
+    const j = fields(v);
     if (j.layer > 0) return { kind: 'beyond' };
     const a = j.array;
     for (let i = a.length - 1; i >= 1; i--) {
@@ -292,7 +294,7 @@
   // read back from such an array is only known down to its lowest stored row. `floorOf` is that level
   // (0 when nothing was dropped), and `clip` cuts a reference value to the same depth before comparing.
   function floorOf(v) {
-    const a = v.toJSON().array;
+    const a = fields(v).array;
     if (a.length < (M.maxRows || 20)) return 0;
     let lo = Infinity;
     for (let i = 1; i < a.length; i++) if (a[i].length === 2 && a[i][1] < lo) lo = a[i][1];
@@ -300,7 +302,7 @@
   }
   function clip(x, floor) {
     if (!floor) return x;
-    const a = x.toJSON().array;
+    const a = fields(x).array;
     if (a.length < 2 || !a.some((r, i) => i > 0 && r.length === 2 && r[1] < floor)) return x;
     return mk(a.filter((r, i) => i === 0 || r.length !== 2 || r[1] >= floor).map((r) => r.slice()));
   }
@@ -342,12 +344,12 @@
       }
       if (res === null) res = B.arrow(lvl)(z);
       if (!rows.length) return res;
-      const a = res.toJSON().array.map((r) => r.slice());
+      const a = fields(res).array.map((r) => r.slice());
       for (let i = rows.length - 1; i >= 0; i--) a.push(rows[i]);
       return mk(a);
     }
     // the h with b{k}h = v: a number below 2^53, otherwise a MetaNum
-    const vkey = (v) => JSON.stringify(v.toJSON());
+    const vkey = (v) => JSON.stringify(fields(v));
     const hMemo = new Map();
     function height(k, v) {
       if (k === 1) { const l = v.log(b); const s = small(l); return s === null ? l : s; }
@@ -433,9 +435,9 @@
         y = applyLevel(base(L - 1), L, b); // fact 5
       } else {
         // far up only the top rows are kept; this is what the loop above converges to
-        const a = [base(COLS - 1).toJSON().array[0].slice()];
+        const a = [fields(base(COLS - 1)).array[0].slice()];
         const keep = (M.maxRows || 20) - 1;
-        for (let lv = L - keep + 1; lv <= L; lv++) a.push([b, lv]);
+        for (let i = keep - 1; i >= 0; i--) a.push([b, L - i]); // (counted in i: at 2^53 a level plus 1 is the same level)
         y = mk(a);
       }
       baseMemo.set(L, y);
@@ -563,6 +565,7 @@
       const c = Math.floor(n / pk);
       return add(mulNat(omegaPow(maxOrdInt(k)), c), maxOrdInt(n - c * pk));
     }
+    const MAX_DEPTH = 200; // 10^^h takes a level of brackets for each power up to the next ε
     let budget = 0, deadline = 0, lastTrunc = false, cuts = 0;
     let floor = 0; // lowest level the value being read is stored to (see floorOf)
     const ordMemo = new Map();
@@ -580,8 +583,8 @@
       const maxTerms = opt.maxTerms || (depth === 0 ? 6 : depth === 1 ? 3 : depth === 2 ? 2 : 1);
       if (v.lt(1)) return { ord: ZERO, trunc: false };
       if (v.lt(TWO53) && v.lt(base(1))) return { ord: maxOrdInt(v.toNumber()), trunc: false };
-      if (depth > 40 || budget <= 0) { cuts++; return { ord: ZERO, trunc: true }; }
-      const mkey = vkey(v) + '|' + maxTerms;
+      if (depth > MAX_DEPTH || budget <= 0) { cuts++; return { ord: ZERO, trunc: true }; }
+      const mkey = vkey(v) + '|' + maxTerms; // (a result that was cut short is not kept)
       if (!trace && ordMemo.has(mkey)) return ordMemo.get(mkey);
       const cuts0 = cuts;
       const res = maxOrdBody(v, depth, maxTerms, trace);
@@ -616,7 +619,7 @@
       budget--;
       if (Date.now() > deadline) budget = 0;
       const t = top(v);
-      if (t.kind === 'beyond' || v.gte(limit())) throw new Error('value is at or above g(Γ₀) at base ' + b + ': past the binary Veblen notation');
+      if (t.kind === 'beyond' || !(v.lt(base(1)) || v.lt(limit()))) throw new Error('value is at or above g(Γ₀) at base ' + b + ': past the binary Veblen notation');
       if (t.kind === 'omega') {
         // v = 10{ω}(X): the level is X itself, so the first argument is the ordinal of X
         const a = t.array.map((r) => r.slice());
@@ -686,5 +689,5 @@
     };
   }
 
-  return { ZERO, nat, W, phi, omegaPow, add, mul, pow, cmp, fs, isSucc, pred, text, html, parse, forBase, top, applyLevel, applyOmega };
+  return { ZERO, nat, W, phi, omegaPow, add, mul, pow, cmp, fs, isSucc, pred, text, html, parse, forBase, top, fields, applyLevel, applyOmega };
 });

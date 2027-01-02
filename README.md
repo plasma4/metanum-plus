@@ -389,7 +389,7 @@ An ordinal is always whole, so the fraction in `5.021` is not part of the usual 
 
 **Very tall ordinals are one tower with a real height.** `1.000ε10` is `f_{ω↑↑10}(10)`, and `H_{ω↑↑11}(10)`: since `f_α` is `H_{ω^α}`, H always has one ω more. `ω↑↑9.896` is ω^ω^…^(a number between 1 and 10), read with 10 for ω like `10^^9.896`. This starts at `f_{ω↑↑4}`.
 
-**Primitive sequences (PrSS)** are Bashicu matrices with one row. Each 0 begins a term of the ordinal, and the entries behind it are the exponent, one higher: `(0)` is 1, `(0,1)` is ω, `(0,1,1)` is ω², `(0,1,2)` is ω^ω. `(S)[n]` is `H_β(n)`. All of them together reach ε₀, which is as far as these readings go, so a second row is never needed. A tall ordinal is `(0,1,2,…,10)[10]` = `H_{ω↑↑11}(10)`; a fraction in the last entry is that of the height. `(0)(1)(2)[10]` is read too, and a sequence that is not standard, like `(0,0,1)`, is NaN.
+**Primitive sequences (PrSS)** are Bashicu matrices with one row. Each 0 begins a term of the ordinal, and the entries behind it are the exponent, one higher: `(0)` is 1, `(0,1)` is ω, `(0,1,1)` is ω², `(0,1,2)` is ω^ω. `(S)[n]` is `H_β(n)`. All of them together reach ε₀, which is as far as these readings go, so a second row is never needed. A tall ordinal is `(0,1,2,…,10)[10]` = `H_{ω↑↑11}(10)`; a fraction in the last entry is that of the height. `(0)(1)(2)[10]` is read too, and a sequence that is not standard, like `(0,0,1)`, is NaN. One that was cut short, `(0,1,…)[10]`, is read as the least it can be, `(0,1)[20]`.
 
 **Slow-growing** is the other direction: `g_α(10)` is roughly α with every ω read as 10, so it takes huge ordinals. `hierarchyForm` picks how they are written, here for F10, 10^^316 and `10{{8}}6.570`:
 

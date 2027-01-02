@@ -517,7 +517,7 @@
   const levelRow = (lv, count) => (lv.length <= 1 ? [count, lv[0] || 0] : [count].concat(lv));
   // What sits on top of v: { kind: 'plain' } | { kind: 'level', lv, count } | { kind: 'layer', layer, lv, count }
   function top(v) {
-    const j = v.toJSON(), a = j.array;
+    const j = E.fields(v), a = j.array;
     const last = a.length > 1 ? a[a.length - 1] : null;
     if (j.layer > 0) return { kind: 'layer', layer: j.layer, lv: last ? rowLevel(last) : [], count: last ? last[0] : 0, array: a };
     if (last) return { kind: 'level', lv: rowLevel(last), count: last[0], array: a };
@@ -553,7 +553,7 @@
   }
   // MetaNum keeps at most maxRows rows; see sgh/engine.js. `floorOf` is the lowest level that is stored.
   function floorOf(v) {
-    const a = v.toJSON().array;
+    const a = E.fields(v).array;
     if (a.length < ROWS) return null;
     let lo = null;
     for (let i = 1; i < a.length; i++) { const lv = rowLevel(a[i]); if (!lo || cmpLv(lv, lo) < 0) lo = lv; }
@@ -561,7 +561,7 @@
   }
   function clip(x, floor) {
     if (!floor) return x;
-    const j = x.toJSON();
+    const j = E.fields(x);
     if (j.layer > 0 || j.array.length < 2) return x;
     const keep = j.array.filter((r, i) => i === 0 || cmpLv(rowLevel(r), floor) >= 0);
     return keep.length === j.array.length ? x : mk(keep.map((r) => r.slice()));
@@ -583,7 +583,7 @@
     // Only a first row fits there, so higher rows of X are dropped, and an X that is already such a
     // marker stays as it is (MetaNum has no form for 10{ω^ω} applied twice).
     function iterMarker(X) {
-      const j = X.toJSON();
+      const j = E.fields(X);
       return j.layer === 0 ? layered([j.array[0].slice(), [1, 0, 1]]) : X;
     }
 
@@ -728,6 +728,6 @@
   return { psiText, psiArgument, cmpPsi, fromPsi, plain,
     ZERO, nat, W, phi, phiTerm, omegaPow, add, mul, mulNat, pow, cmp, cmpTerm, isSucc, isBinary, asOrd, isOneTerm, isFixedOf, levelArgs,
     text, html, parse, forBase, engine: E, slots, keyCmp,
-    top, applyLevel, peel, floorOf, clip, cmpLv, succLv, lvText, rowLevel, trim, small,
+    top, fields: E.fields, applyLevel, peel, floorOf, clip, cmpLv, succLv, lvText, rowLevel, trim, small,
   };
 });

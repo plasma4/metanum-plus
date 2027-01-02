@@ -66,5 +66,9 @@ for (let x = 60.7; x < 89.9; x += 0.013) {
 check("7.594Ae346", [omega.format(value("7.594Ae346")), names.format(value("7.594Ae346"))].join(" "), "1.4002ω1 7.594Ae346");
 check("6.161Bb19", [omega.format(value("6.161Bb19")), names.format(value("6.161Bb19"))].join(" "), "2.1004ω1 6.161Bb19");
 
+// with braces chosen for the levels their ω is not a letter: 10{P^2×7.200}10 was no number
+const bracedPsi = M.createFormatter({ notation: "psicubed", layers: "braces" });
+check("psicubed with braces", bracedPsi.parse(bracedPsi.format(M("10{ω^2×7.2}10"))).eq(M("10{ω^2×7.2}10")), true);
+
 console.log("psicubed: " + passed + " passed, " + failed + " failed");
 process.exitCode = failed ? 1 : 0;

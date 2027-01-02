@@ -421,5 +421,47 @@ for (const options of [ordinal, beaf, braces, { notation: "arrow", layers: "ordi
   }
 }
 
+// 13. Review of 2027-01-02
+{
+  const F = (o) => M.createFormatter(o), again = (o, t) => { const f = F(o), v = f.parse(t); return f.format(v); };
+  // An argument too small to move the level above still shows, and no call per level: 10{{50}}1e20 was 10{{50}}10, 10{{20000}}1e20 a stack overflow
+  const levels = [1, 10, 11, 20, 50, 150, 20000, 1e8], arguments_ = ["3", "10", "50", "1e8", "1e9", "1e11", "1e20", "ee20", "F5", "G5", "10{50}10", "10{{1}}5"];
+  for (const options of [{}, { layers: "ordinal" }, { nesting: 1 }, { nesting: Infinity }, { notation: "beaf" }, { notation: "psicubed" }, { layers: "symbols" }]) {
+    const f = F(options);
+    let fell = "";
+    for (const k of levels) for (const d of [2, 3]) {
+      let last = M(0);
+      for (const y of arguments_) {
+        const t = f.format(M("10" + "{".repeat(d) + k + "}".repeat(d) + y)), back = f.parse(t);
+        if (!back.gte(last)) fell = fell || k + " " + y + ": " + t;
+        last = back;
+      }
+    }
+    is(JSON.stringify(options) + " 10{{k}}y rises with y", fell, "");
+  }
+  is("10{{50}}1e20", M.format("10{{50}}1e20"), "10{{50}}1.000e20");
+  is("10{{1e9}}10 has a 10", M("10{{1e9}}10").eq(M("10{{1000000000}}10")) && M("10{{1e9}}10").lt(M("10{{1e9}}11")), true); // it was 10{ω+1e9}1e9
+  is("psicubed (2,2)|1e9", again({ notation: "psicubed" }, "(2,2)|1e9"), "(2,2)|1.000e9"); // was N2.2000, (2,2)|10
+  // Every formatter reads its own reciprocals and capital exponents
+  const J = M.parseNotation("2.000J5", { mode: "psicubed" }).rec();
+  for (const [options, want] of [[{ reciprocal: "power", ascii: true }, "2.000J5^-1"], [{ reciprocal: (x) => "1 / (" + x + ")" }, "1 / (2.000J5)"], [{ reciprocal: (x) => "[" + x + "]" }, "[2.000J5]"]]) {
+    const o = { notation: "psicubed", ...options };
+    is("psicubed reciprocal", F(o).format(J) + " " + again(o, want), want + " " + want);
+  }
+  for (const [notation, t] of [["hh", "H_{ω↑↑1.000E10}(10)"], ["fgh", "f_{ω↑↑1.000E10}(10)"], ["prss", "(0,1,2,…,1.000E10)[10]"], ["hypere", "E1#1.000E10"], ["hypere", "1/E1#1#1.000E12"]])
+    is("exponentLetter E, " + notation, again({ notation, exponentLetter: "E" }, t), t);
+  const sgh = F({ notation: "sgh", ordinals: { terms: 2, depth: 3 } });
+  is("sgh with a depth reads back", [36, 41, 46].every((s) => !sgh.parse(sgh.format(bands.fromScore(s))).isNaN()), true);
+  const options = require("./format-metanum.js").FORMAT_OPTIONS;
+  options.useCommas = false;
+  try { is("x.format() without commas", M("F12345").format() + " " + M("10{{2}}12345").format(), "1.00F12345 10{{2}}12345"); } finally { options.useCommas = true; }
+  is("(10^^)^n 100 rises by one", [2000, 2001, 2002, 2003].map((n) => M.parseNotation("(10^^)^" + n + " 100").format()).join(" "), "1.301G2,001 1.301G2,002 1.301G2,003 1.301G2,004");
+  is("times: x leaves suffixes alone", F({ times: "x" }).parse("10{ω}1.500Sx").eq(F({}).parse("10{ω}1.500Sx")) && F({ times: "x" }).parse("10{ωx2+3}4").eq(M("10{{{3}}}4")), true);
+  is("words, rounded up past the names", F({ notation: "words" }).format(M.fromMantissaExponent(999.9999, 3003)), "1.000e3,006");
+  const keys = [];
+  for (const key in M(5)) keys.push(key);
+  is("no method is enumerable", keys.join(), "tier,sign,eLayer,mag,inner");
+}
+
 console.log("STYLES | checks=" + checks + " failed=" + failed);
 process.exit(failed ? 1 : 0);

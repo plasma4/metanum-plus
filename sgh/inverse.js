@@ -182,7 +182,7 @@
     // first row is the level's own digits and the operand is 10.
     // Returns { tree, wraps, arg }: Λ is the tree under `wraps` more ω^ (kept as a count, a layer can be 9e15).
     function layerTree(v) {
-      const j = v.toJSON(), a = j.array;
+      const j = V.fields(v), a = j.array;
       const whole = wholeLevel(v, j.layer);
       if (whole) return { tree: [{ e: whole, c: 1 }], wraps: j.layer - 1, arg: M(10) };
       let tree = [], arg = M(10);
@@ -201,7 +201,7 @@
     // The top row of 10{β}10 is the level below β in base 10, so β is that number plus 1.
     function wholeLevel(v, layer) {
       if (typeof M._atLevel !== 'function') return null;
-      const lv = V.top(M.fromObject({ sign: 1, layer: 0, array: v.toJSON().array })).lv;
+      const lv = V.top(M.fromObject({ sign: 1, layer: 0, array: V.fields(v).array })).lv;
       if (!lv.length || lv.length > 15 || lv.some((d) => !(d >= 0 && d <= 9))) return null;
       const n = lv.reduceRight((sum, d) => sum * 10 + d, 0) + 1;
       if (n < 10 || M._atLevel(n, layer).cmp(v) !== 0) return null;
@@ -248,7 +248,7 @@
       budget = opts.budget || 200;
       let r, kind;
       if (V.top(v).kind === 'layer') return finish(readLayer(v), v);
-      if (v.lt(limit())) { const m = eng.maxOrd(v, opts); r = { ord: m.ord, trunc: m.trunc, approx: m.approx }; kind = 'exact'; }
+      if (v.lt(eng.base(1)) || v.lt(limit())) { const m = eng.maxOrd(v, opts); r = { ord: m.ord, trunc: m.trunc, approx: m.approx }; kind = 'exact'; }
       else { floor = V.floorOf(v); r = high(v, 0); kind = 'counts'; }
       r.kind = kind;
       r.text = V.text(r.ord) + (r.trunc ? ' + …' : '');
@@ -284,13 +284,13 @@
         if (a >= 10) { a = Math.log10(a); n++; }
         return 'ψ('.repeat(n) + digits(a, first) + ')'.repeat(n);
       }
-      const layer = t.kind === 'layer' ? v.toJSON().layer : 0;
+      const layer = t.kind === 'layer' ? V.fields(v).layer : 0;
       if (layer) {
         const whole = readLayer(v).psi;
         if (whole.length < 60 && !/ \+ /.test(whole)) return whole;
       }
       // 1+k is the level; from ω on, so with any ω^ in front, that is k itself
-      const k = levelNumber(layer ? M.fromObject({ sign: 1, layer: 0, array: v.toJSON().array }) : v) - (layer ? 0 : 1);
+      const k = levelNumber(layer ? M.fromObject({ sign: 1, layer: 0, array: V.fields(v).array }) : v) - (layer ? 0 : 1);
       if (!(k >= 0 && k < 1e15)) return null;
       const whole = Math.floor(k + 1e-6), size = String(whole), tree = [];
       for (let i = 0; i < size.length - 1; i++) if (size[i] !== '0') tree.push({ e: NAT(size.length - 1 - i), c: Number(size[i]) });

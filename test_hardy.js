@@ -156,5 +156,36 @@ for (const options of [SGH, PSI, ONE, { ...ONE, ascii: true }, { ...ONE, ordinal
   }
 }
 
+// Review of 2027-01-02
+{
+  const read = (t) => MetaNum.parseNotation(t), again = (options, x) => { const f = MetaNum.createFormatter(options); return f.parse(f.format(x)); };
+  // a function of a number that is no continuation of the ordinal: f_1(f_2(12)) was f_2 of something, 402653184
+  for (const [t, want] of [['f_{1}(f_{2}(12))', 98304], ['(0,1)[(0,1,1)[12]]', 98304], ['(0)[50]', 51], ['H_{1}(50)', 51], ['H_{5}(18)', 23], ['f_{2}(f_{1}(12))', 402653184],
+    ['f_{1}^9(f_{1}^5(12))', 196608], ['f_{1}^14(12)', 196608], ['H_{ω·12}(10)', 40960], ['H_{ω}(H_{ω^2}(12))', 98304]]) check(t, read(t).eq(want), read(t).toString());
+  check('f_{1}(f_{3}(12)) is twice f_{3}(12)', read('f_{1}(f_{3}(12))').gte(read('f_{3}(12)')) && read('f_{1}(f_{ω}(12))').gte(read('f_{ω}(12)')), '');
+  // a sequence that was cut comes after the whole ones before it
+  for (const options of [{ ordinals: { length: 2 } }, { ordinals: { length: 6 } }, {}, { hierarchyForm: 'ordinal' }]) {
+    const f = MetaNum.createFormatter({ notation: 'prss', ...options });
+    let last = MetaNum(0), fell = '';
+    for (let n = 1; n < 1300; n += 3) { const t = f.format(MetaNum.hardy(n)), back = f.parse(t); if (!back.gte(last.mul(1 - 1e-9))) fell = fell || n + ' ' + t; last = back; }
+    check('prss ' + JSON.stringify(options) + ' never reads lower', fell === '', fell);
+  }
+  check('(0,1,…)[10] is at least (0,1)[20]', again({ notation: 'prss', ordinals: { length: 2 } }, MetaNum(40)).eq(40));
+  for (const notation of ['hh', 'fgh', 'prss']) check(notation + ' without a mantissa reads back', !again({ notation, mantissa: false }, '1ε1000000000').isNaN());
+  // SGH: the depth limit lost what was inside, and the result depended on what had been read before
+  let last = 0, fell = '';
+  for (const h of [30.5, 43, 44, 44.5, 35.5, 44.5, 60.5, 120.5]) { const back = again({ notation: 'sgh' }, MetaNum.TEN.tetr(h)).slog().toNumber(); if (Math.abs(back - h) > 0.01 * h) fell = fell || h + ' -> ' + back; }
+  check('sgh reads 10^^h back', fell === '', fell);
+  const far = MetaNum.sgh.g('phi(9007199254740991,0)').value; // memory ran out: 2^53 + 1 is 2^53
+  check('sgh at level 2^53 - 1', MetaNum.sgh.g(MetaNum.sgh.read(far).ord).value.eq(far));
+  check('sgh with a large base', MetaNum.sgh.read(10, 10000).text === '10' && MetaNum.sgh.read(10000, 10000).text === 'ω');
+  const texts = () => [10, 'F5', '10{{2}}5', '10{ω^3}10', '2ε5'].map((v) => MetaNum.format(v, { notation: 'sgh' })).join();
+  const usual = texts(), mode = MetaNum.serializeMode;
+  let strings = '';
+  MetaNum.serializeMode = 1;
+  try { strings = texts(); } catch (e) { strings = e.message; } finally { MetaNum.serializeMode = mode; }
+  check('sgh with serializeMode 1', strings === usual, strings);
+}
+
 console.log('GATE | PASS=' + pass + ' FAIL=' + fail + ' => exit code ' + (fail ? 1 : 0));
 process.exitCode = fail ? 1 : 0;

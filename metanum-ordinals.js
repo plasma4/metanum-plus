@@ -375,7 +375,8 @@
     hereditaryOrdinal: hereditaryOrdinal
   };
 
-  MetaNum.prototype.toHierarchy = function (opts) { return formatHierarchy(this, opts); };
+  // (not enumerable, like the methods of metanum-plus.js)
+  Object.defineProperty(MetaNum.prototype, "toHierarchy", { value: function (opts) { return formatHierarchy(this, opts); }, writable: true, configurable: true, enumerable: false });
   MetaNum.formatHierarchy = formatHierarchy;
   MetaNum.parseHierarchy = parseHierarchy;
   MetaNum.maximize = maximize;

@@ -58,5 +58,10 @@ for (const f of [(v) => v.format(), (v) => M.format(v), (v) => M.format(v, { not
   is("below F5", /^eee9\.99\de9$/.test(f(M("eee9.99e9"))), true); is("F5", f(M("F5")), "1.000F5"); is("past F5", /^1\.\d+F5$/.test(f(M("eee8e15"))) && /^1\.\d+F5$/.test(f(M("eee9.5e15"))), true);
 }
 is("eChainCutoff", text("F4", { eChainCutoff: 3 }), "1.000F4");
+// Review of 2027-01-02: a coefficient past the doubles, and a product is split before its powers are read
+is("1e400 million", M.parseNotation("1e400 million").eq(M("1e406")), true);
+is("1e308 thousand 5 hundred", M.parseNotation("1e308 thousand").eq(M("1e311")), true);
+for (const [t, want] of [["2^3*4", 32], ["(2^3)*4", 32], ["2*3^2", 18], ["2^(3*4)", 4096], ["(2)*(3)", 6], ["-2^3*4", -32], ["10^5*2", 200000], ["1.5*10^3*2", 3000], ["1.5 × 10^6", 1500000], ["1.5x10^6", 1500000], ["2^3^2", 512]])
+  is(t, M.parseNotation(t).toNumber(), want);
 console.log("WORDS | checks=" + checks + " failed=" + failed);
 process.exit(failed ? 1 : 0);

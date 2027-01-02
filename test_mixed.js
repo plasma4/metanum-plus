@@ -5482,6 +5482,7 @@ console.log("\n=== G10.76: choose() with a large n, and k below 1 ===");
 console.log("\n=== G10.110: fact and gamma of negative numbers ===");
 (function () {
   var near = function (name, got, want) { checkBool("G10.110 " + name + " (" + got.toString() + ")", Math.abs(got.toNumber() - want) <= 1e-12 * Math.max(1, Math.abs(want)), true); };
+  near("gamma(x)·x near 0", MetaNum("-1e-310").gamma().mul("-1e-310"), 1);           // gamma was -Infinity
   near("(-0.5)! = sqrt(pi)", MetaNum(-0.5).fact(), Math.sqrt(Math.PI));             // was -0.886
   near("gamma(-0.5) = -2 sqrt(pi)", MetaNum(-0.5).gamma(), -2 * Math.sqrt(Math.PI)); // was NaN
   near("gamma(-2.5)", MetaNum(-2.5).gamma(), -8 / 15 * Math.sqrt(Math.PI));
@@ -7358,6 +7359,14 @@ console.log("\n=== G10.109: heights below 0, negative counts, slog out of reach 
   near("2.iteratedlog(10, -1) = 100", MetaNum(2).iteratedlog(10, -1), 100);         // was Infinity
   checkBool("G10.109 powers of 1.4 never reach 10", MetaNum(10).slog(1.4).isNaN() && MetaNum(100).slog(1.2).isNaN(), true); // was 103.4
   near("slog_1.4 below the limit", MetaNum(1.4).tetr(5).slog(1.4), 5);
+  // bases below 1 take every payload one power at a time: a payload of -1 went through slog, which has no such base
+  checkBool("G10.109 10^^-1 on -2 and 0 is their logarithm", MetaNum(10).tetr(-1, -2).isNaN() && MetaNum(10).tetr(-1, 0).eq(-Infinity), true); // was 0
+  [1.4, Math.exp(1 / Math.E)].forEach(function (b) {                                 // at e^(1/e): 101.67 for 200, NaN for 20000
+    [5, 30, 200, 20000].forEach(function (h) { if (b > 1.4 || h < 40) checkBool("G10.109 slog of " + b + "^^" + h, Math.abs(MetaNum(b).tetr(h).slog(b).toNumber() - h) < 1e-3, true); });
+  });
+  near("0.5^0.5^-1", MetaNum(0.5).tetr(2, -1), 0.25);                                // was 0.707
+  near("0.9^0.9^0.9^-3", MetaNum(0.9).tetr(3, -3), Math.pow(0.9, Math.pow(0.9, Math.pow(0.9, -3))));
+  near("0.5^0.5^0.5^0", MetaNum(0.5).tetr(3, 0), Math.SQRT1_2);                      // was NaN
 })();
 
 // ───────────────────────────────────────────────────────────────────────────
