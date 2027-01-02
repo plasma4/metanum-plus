@@ -544,5 +544,17 @@ for (const options of [ordinal, beaf, braces, { notation: "arrow", layers: "ordi
   is("22 levels in time", Date.now() - began < 1000, true);
 }
 
+// 18. notation "metanum": the letters of base MetaNum, which "letter" had until the braces became the default
+{
+  const f = M.createFormatter({ notation: "metanum" }), F = (o) => M.createFormatter(Object.assign({ notation: "metanum" }, o));
+  const base = [["1234567", "1,234,567"], ["2e35", "2.000E35"], ["1e-34", "1.000E-34"], ["FE1e100", "FE1.000E100"], ["10{{1}}10", "1.000Ab10"], ["10{{{1}}}10{{5}}3", "Bb1.000Af3"], ["10{ω×26+3}5", "1.000Zd5"], ["F5", "1.000F5"]];
+  for (const [t, want] of base) is("base MetaNum " + t, f.format(M(t)), want);
+  is("symbols", /^!/.test(f.format(M("10{ω^2×10}10{ω}10"))) || /^[!@#$%&~<>?]/.test(f.format(bands.fromScore(88))), true);
+  let wrong = "";
+  for (let s = 0; s < 110; s += 0.37) { const v = bands.fromScore(s), t = f.format(v), back = f.parse(t); if (back.isNaN() || Math.abs(bands.score(back) - s) > 0.1) wrong = wrong || s.toFixed(2) + " " + t; if (/10\{|\{10/.test(t)) wrong = wrong || "a brace: " + t; }
+  is("metanum reads back, without braces", wrong, "");
+  is("its options can be set", [F({ exponentLetter: "e" }), F({ nesting: 1 }), F({ precision: 1 })].map((g) => g.format(M("FE1e100"))).join(" ").replace(/^(\S+) \S+ /, "$1 _ "), "FE1.000e100 _ FE1.0E100");
+}
+
 console.log("STYLES | checks=" + checks + " failed=" + failed);
 process.exit(failed ? 1 : 0);

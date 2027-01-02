@@ -151,8 +151,17 @@
     return rule;
   }
 
+  // notation "metanum": the letters as base MetaNum writes them, with every level, its symbols and its decimals. Each option can still be set.
+  function baseMetaNum(cfg) {
+    var places = cfg.precision === undefined ? 3 : cfg.precision;
+    var out = Object.assign({ layers: "symbols", nesting: cfg.oneLevel === undefined ? Infinity : undefined, gradualDecimals: false, exponentLetter: "E" }, cfg, { notation: "letter" });
+    out.decimals = Object.assign({ epsilon: cfg.precision === undefined ? 6 : places, scientific: function (length) { return length > 3 ? 0 : places; } }, cfg.decimals);
+    return out;
+  }
+
   function createFormatter(userConfig) {
     var cfg = userConfig || {};
+    if (cfg.notation === "metanum") cfg = baseMetaNum(cfg);
     var precision = cfg.precision !== undefined ? cfg.precision : 3;
     if (typeof precision !== "number" || !isFinite(precision) || precision < 0 || precision > 100) {
       throw new Error("[MetaNumFormat] precision must be a number in [0, 100], not " + precision);
@@ -173,7 +182,7 @@
     function nameOf(i) { return !words ? suffixes[i] || "" : i < 1 || i > 3e15 ? "" : i === 1 ? " thousand" : " " + Words.illion(i - 1); }
     var eChainCutoff = cfg.eChainCutoff !== undefined ? cfg.eChainCutoff : 4; // so many e's at most: eee9.999e9, and then 1.000F5
     var psiVariant = choice(cfg, "psiVariant", ["prefixed", "lazy", "rle"], "prefixed");
-    var notation = choice(cfg, "notation", ["auto", "suffix", "words", "scientific", "psi", "psicubed", "hypere", "beaf", "arrow", "letter", "full", "hh", "fgh", "prss", "sgh"], "auto");
+    var notation = choice(cfg, "notation", ["auto", "suffix", "words", "scientific", "psi", "psicubed", "hypere", "beaf", "arrow", "letter", "metanum", "full", "hh", "fgh", "prss", "sgh"], "auto");
     var fullPrecision = cfg.fullPrecision === true || notation === "full";
     var rounding = choice(cfg, "rounding", ["floor", "round", "ceil"], "round");
     var significantDigits = cfg.significantDigits > 0 ? cfg.significantDigits : 0;
